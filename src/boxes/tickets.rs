@@ -29,7 +29,7 @@
 //! the reopen; peers transition their copy `in_progress` → `open` (no ranks).
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
@@ -175,7 +175,7 @@ impl TicketMode {
 }
 
 /// One board row.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Ticket {
     pub id: String,
     pub ts: String,
@@ -209,6 +209,10 @@ pub struct Ticket {
     /// rows omit the field and stay claimable; only an explicit `true` gates.
     #[serde(default, skip_serializing_if = "is_false")]
     pub owner_gated: bool,
+    /// Unknown/future keys kept verbatim so a stale binary rewriting the board
+    /// cannot silently drop fields introduced by a newer build.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
 }
 
 fn is_false(v: &bool) -> bool {
@@ -363,7 +367,7 @@ impl Default for ScenarioBench {
 }
 
 /// Result of placing tickets from a catalog / roadmap / plan hook.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HookReport {
     pub ok: bool,
     pub source: String,
@@ -1288,6 +1292,7 @@ fn create_with_workflow(
         claimed_jail: String::new(),
         fm_ref: String::new(),
         owner_gated: false,
+        extra: BTreeMap::new(),
     };
     tickets.push(ticket.clone());
     write_tickets(&path, &tickets)?;
@@ -2718,6 +2723,35 @@ mod unit {
     }
 
     #[test]
+    fn board_rewrite_preserves_unknown_fields() {
+        let kit = std::env::temp_dir().join(format!(
+            "gsv-forward-compat-{}-{}",
+            std::process::id(),
+            unix_now()
+        ));
+        let path = tickets_path(&kit);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        std::fs::write(
+            &path,
+            "{\"id\":\"t-fc\",\"ts\":\"now\",\"title\":\"x\",\"status\":\"open\",\"product\":\"gsv\",\"owner_gated\":true,\"future_field\":{\"keep\":true}}\n",
+        )
+        .expect("seed");
+        let rows = read_tickets(&path).expect("read");
+        assert_eq!(rows.len(), 1, "row must parse despite the unknown field");
+        write_tickets(&path, &rows).expect("write");
+        let raw = std::fs::read_to_string(&path).expect("reread");
+        assert!(
+            raw.contains("\"future_field\":{\"keep\":true}"),
+            "unknown field dropped on rewrite: {raw}"
+        );
+        assert!(
+            raw.contains("\"owner_gated\":true"),
+            "typed field dropped on rewrite: {raw}"
+        );
+        let _ = fs::remove_dir_all(&kit);
+    }
+
+    #[test]
     fn expired_when_missing_or_past() {
         let mut t = Ticket {
             id: "t".into(),
@@ -2733,6 +2767,7 @@ mod unit {
             claimed_jail: String::new(),
             fm_ref: String::new(),
             owner_gated: false,
+            extra: BTreeMap::new(),
         };
         assert!(lease_is_expired(&t, 100));
         t.lease_until = Some(50);
