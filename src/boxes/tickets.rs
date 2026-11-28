@@ -205,6 +205,14 @@ pub struct Ticket {
     /// GSV never stores FM prose — ids only.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub fm_ref: String,
+    /// Owner decision required before a worker may claim this row. Legacy
+    /// rows omit the field and stay claimable; only an explicit `true` gates.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub owner_gated: bool,
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 fn default_product() -> String {
@@ -1072,7 +1080,7 @@ pub fn next_action(
             reason: "Godfather hint record-bench".into(),
         };
     }
-    let mut open: Vec<&Ticket> = tickets.iter().filter(|t| t.status == "open").collect();
+    let mut open: Vec<&Ticket> = tickets.iter().filter(|t| is_claimable(t)).collect();
     open.sort_by_key(|t| ticket_sort_key(t));
     if let Some(t) = open.first() {
         let next = if envelope_next.is_empty() {
@@ -1279,6 +1287,7 @@ fn create_with_workflow(
         lease_until: None,
         claimed_jail: String::new(),
         fm_ref: String::new(),
+        owner_gated: false,
     };
     tickets.push(ticket.clone());
     write_tickets(&path, &tickets)?;
@@ -1838,6 +1847,11 @@ fn set_status(
         .iter()
         .position(|t| t.id == id)
         .ok_or(TicketError::NotFound)?;
+    if tickets[pos].owner_gated && step.to == "in_progress" {
+        return Err(TicketError::BadRequest(
+            "ticket is owner-gated: owner decision required before claim".into(),
+        ));
+    }
     if !step.from.contains(&tickets[pos].status.as_str()) {
         return Err(TicketError::BadRequest(format!(
             "ticket is {}",
@@ -2285,6 +2299,12 @@ fn is_github_ticket(t: &Ticket) -> bool {
     t.scenario == "github-issues" || t.title.starts_with("GH#")
 }
 
+/// A row a worker may pick up. Owner-gated rows stay visible on the board as
+/// decisions awaiting the owner, but must never be auto-claimed by a free lane.
+fn is_claimable(t: &Ticket) -> bool {
+    t.status == "open" && !t.owner_gated
+}
+
 fn ticket_sort_key(t: &Ticket) -> (u8, String, String) {
     (u8::from(is_github_ticket(t)), t.ts.clone(), t.id.clone())
 }
@@ -2313,7 +2333,7 @@ pub fn solo_walk(
     let filter = scenario.trim();
     let mut open: Vec<Ticket> = read_tickets(&tickets_path(repo_root))?
         .into_iter()
-        .filter(|t| t.status == "open")
+        .filter(is_claimable)
         .filter(|t| filter.is_empty() || t.scenario == filter)
         .collect();
     open.sort_by_key(ticket_sort_key);
@@ -2712,6 +2732,7 @@ mod unit {
             lease_until: None,
             claimed_jail: String::new(),
             fm_ref: String::new(),
+            owner_gated: false,
         };
         assert!(lease_is_expired(&t, 100));
         t.lease_until = Some(50);
@@ -2896,6 +2917,70 @@ mod unit {
         assert_eq!(bench.tool, "gsv_tickets_bench");
         assert_eq!(ph_s_token("Scope PH-S2469 close"), "PH-S2469");
         assert!(ph_s_token("no sprint").is_empty());
+    }
+
+    #[test]
+    fn next_action_skips_owner_gated_and_claim_refuses() {
+        let kit = std::env::temp_dir().join(format!(
+            "gsv-owner-gate-{}-{}",
+            std::process::id(),
+            unix_now()
+        ));
+        let data = kit.join("data");
+        let _ = std::fs::create_dir_all(kit.join("docs/gsv"));
+        let _ = std::fs::create_dir_all(&data);
+        settings::save(
+            &data,
+            &settings::SettingsFile {
+                workflows: settings::Workflows {
+                    enabled: vec!["ticket-claim".into()],
+                },
+                ..Default::default()
+            },
+        )
+        .expect("wf");
+        let who = ClaimedBy {
+            actor: "agent".into(),
+            ide: "opencode".into(),
+            model: "hy4".into(),
+            agent: "orchestrator".into(),
+        };
+        let gated = create(&kit, "sec owner-gated: rotate token", "body", "gsv").expect("gated");
+        let open = create(&kit, "PH-S0001 claimable", "body", "gsv").expect("open");
+        let path = tickets_path(&kit);
+        let mut rows = read_tickets(&path).expect("read");
+        let gated_row = rows
+            .iter_mut()
+            .find(|t| t.id == gated.id)
+            .expect("gated row");
+        gated_row.owner_gated = true;
+        gated_row.ts = "2000-01-01T00:00:00Z".into();
+        write_tickets(&path, &rows).expect("write");
+
+        let next = next_action(&kit, &data, None, &who, "", "");
+        assert_eq!(
+            next.ticket_id, open.id,
+            "next_action handed out an owner-gated row: {next:?}"
+        );
+        let refused = claim_with(&kit, &data, &gated.id, who.clone(), None);
+        assert!(
+            matches!(refused, Err(TicketError::BadRequest(ref m)) if m.contains("owner-gated")),
+            "owner-gated row was claimable: {refused:?}"
+        );
+        let walked = solo_walk(&kit, &data, None, who.clone(), "").expect("walk");
+        assert!(
+            !walked.walked.iter().any(|s| s.ticket_id == gated.id),
+            "solo_walk touched an owner-gated row: {walked:?}"
+        );
+        let rows = read_tickets(&path).expect("read after walk");
+        assert_eq!(
+            rows.iter()
+                .find(|t| t.id == gated.id)
+                .expect("gated still present")
+                .status,
+            "open"
+        );
+        let _ = fs::remove_dir_all(&kit);
     }
 
     #[test]

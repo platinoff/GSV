@@ -127,6 +127,8 @@ DNA, коли це домінує по релевантності.
 2. **pick / 0r** — Step 0: скан + вибір продукту; папка поза списком → реєстраційне питання 0r.
 3. **claim** — `gsv_tickets_next` → `gsv_tickets_claim`; чужий `claimed_by` **не чіпати**,
    stale повертає в open **тільки** `gsv_tickets_reclaim` (lease TTL дивитись у board-wire).
+   Рядки з `"owner_gated":true` лишаються видимими на дошці, але `next_action`/`solo_walk`
+   їх пропускають, а `claim` відмовляє: рішення власника не є роботою free-lane.
 4. **drain** — працювати в **вибраному** дереві; паралельний cargo між різними `target/` —
    можна, два cargo на один `target/` — ні (file lock).
 5. **done** — `gsv_tickets_done` з нотаткою (+1 rank claimerу; error −1); далі одразу
