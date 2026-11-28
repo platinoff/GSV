@@ -47,17 +47,39 @@ pub struct SpeedSummary {
     pub recorded_at: Option<String>,
 }
 
-/// List `target/debug/deps/*.exe` test binaries (read-only).
+/// List test-harness `.exe` files under either Cargo test layout (read-only):
+/// - ≤1.99: `target/debug/deps/<pkg>-<hash>.exe`
+/// - ≥1.100: `target/debug/build/<pkg>/<hash>/out/<pkg>-<hash>.exe`
 ///
-/// A deps artifact counts as a test harness unless its stem (minus the cargo
-/// hash suffix) is one of the crate's declared lib / bin / bench stems. Legacy
+/// An artifact counts as a test harness unless its stem (minus the cargo hash
+/// suffix) is one of the crate's declared lib / bin / bench stems. Legacy
 /// `poolai*` / `test_*` prefixes stay accepted for cross-repo reuse.
 pub fn test_bins(repo_root: &Path) -> Vec<String> {
-    let dir = repo_root.join("target/debug/deps");
-    let Ok(read) = fs::read_dir(&dir) else {
+    let declared = declared_artifact_stems(repo_root);
+    let mut bins = test_bins_in(&repo_root.join("target/debug/deps"), &declared);
+
+    // Cargo 1.100 groups build artifacts by build step; final harnesses land in
+    // build/<pkg>/<hash>/out rather than deps/.
+    if let Ok(packages) = fs::read_dir(repo_root.join("target/debug/build")) {
+        for package in packages.flatten() {
+            let Ok(hashes) = fs::read_dir(package.path()) else {
+                continue;
+            };
+            for hash in hashes.flatten() {
+                bins.extend(test_bins_in(&hash.path().join("out"), &declared));
+            }
+        }
+    }
+    bins.sort();
+    bins.dedup();
+    bins
+}
+
+/// Filter one artifact directory against the declared non-test stems.
+fn test_bins_in(dir: &Path, declared: &std::collections::HashSet<String>) -> Vec<String> {
+    let Ok(read) = fs::read_dir(dir) else {
         return Vec::new();
     };
-    let declared = declared_artifact_stems(repo_root);
     let mut bins: Vec<String> = read
         .flatten()
         .filter_map(|e| {
@@ -66,7 +88,7 @@ pub fn test_bins(repo_root: &Path) -> Vec<String> {
                 return None;
             }
             let stem = name.strip_suffix(".exe")?;
-            is_test_artifact(artifact_base(stem), &declared).then_some(name)
+            is_test_artifact(artifact_base(stem), declared).then_some(name)
         })
         .collect();
     bins.sort();
@@ -232,6 +254,31 @@ mod tests {
         // Not a hex-hash suffix → keep the whole stem.
         assert_eq!(artifact_base("gsv_dev"), "gsv_dev");
         assert_eq!(artifact_base("weird-1a"), "weird-1a");
+    }
+
+    #[test]
+    fn test_bins_lists_cargo_1_100_build_dir_harnesses() {
+        // Cargo 1.100 moved test harnesses from target/debug/deps to
+        // target/debug/build/<pkg>/<hash>/out (the hash is in the filename too).
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/hooks_test_bins_1_100");
+        let _ = fs::remove_dir_all(&root);
+        let deps = root.join("target/debug/deps");
+        let out = root.join("target/debug/build/gsv/00fafe78ae448fa8/out");
+        fs::create_dir_all(&deps).unwrap();
+        fs::create_dir_all(&out).unwrap();
+        fs::write(deps.join("gsv_legacy-abcdef0123456789.exe"), b"").unwrap();
+        fs::write(out.join("gsv_new-00fafe78ae448fa8.exe"), b"").unwrap();
+
+        let bins = test_bins(&root);
+        assert!(
+            bins.iter().any(|n| n == "gsv_legacy-abcdef0123456789.exe"),
+            "legacy deps harness missing: {bins:?}"
+        );
+        assert!(
+            bins.iter().any(|n| n == "gsv_new-00fafe78ae448fa8.exe"),
+            "1.100 build-dir harness missing: {bins:?}"
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
