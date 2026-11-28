@@ -81,10 +81,10 @@
 - `cargo xtask record-speed --skip-run` — ok (останній повний `cargo test` 518s, exit 0).
 - `cargo fmt --all -- --check` — ok.
 - `gsv-loc-audit --stretch-96` → **99.68%** (виміряно 2026-11-27; rust 76888 / product 77138; wasm 0%, ui_html 250; Rust-first ≥ 95% ✅).
-- `cargo test -q` → **52 suites / 0 failed**; `cargo xtask rules-check` → **5/5**; `cargo xtask sync` rev **516**, next **PH-S3129**.
+- `cargo test -q` → **52 suites / 0 failed**; `cargo xtask rules-check` → **5/5**; `cargo xtask sync` rev **516**, next **PH-S3139** (звірка 2026-11-28).
 - `cargo xtask mirrors --check` → **ok** (canon `.agents/skills` == `.cursor/skills` + `.opencode/skills`).
 - `cargo xtask fingerprint-recheck` → advisory: historical `unknown_model`/`missing_band` rows 148–150 (2026-11-15), `missing_band` on `eae0003` (fingerprint без `--band`), 1 duplicate line 89 (0.232.0). Не hard gate; не чіпаємо без owner/drain-кроку.
-- Vision rev (canonical) — **516**, next **PH-S3129**; `sync` green.
+- Vision rev (canonical) — **516**, next **PH-S3139** (звірка 2026-11-28); `sync` green.
 - FWD/LOAD canaries: per-expert `3.47e-18`, 1-layer `6.94e-18`, pack/GGUF A/B `5.35e-11` (біт-ідентичний output), 2-layer proof PASS; SCALE-1a 3-tier TTL; PEER-1 partial-less guard. NUMERICS ONLY — жодного quality-claim (G13 blocked).
 - 4-bit MoE canaries: g-721 `6.94e-18`, g-730 `3.47e-18`, g-736 `1.73e-18` (all < 1e-4); 122/122 huge experts addressable.
 - Q4_K vision canaries g-739 `1.39e-17`, g-740 `6.94e-18`; full vision forwards 23/23 (557 cluster ops, 2304-dim) and 27/27 (653 ops, 2048-dim, real PNG). No runnable-full-LLM/quality claim (G13 blocked).
