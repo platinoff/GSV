@@ -1912,7 +1912,18 @@ pub fn render_tickets(d: &Value) -> String {
             .map(|t| {
                 let id = s(&t["id"]);
                 let title = s(&t["title"]);
-                let action = if col == "open" && !id.is_empty() {
+                let owner_gated = t["owner_gated"].as_bool() == Some(true);
+                let title_bit = if owner_gated {
+                    format!(
+                        "<span class='badge off' title='Owner decision required; free-lane workers cannot claim this row.'>owner-gated</span> {} ",
+                        esc(&title)
+                    )
+                } else {
+                    esc(&title)
+                };
+                let action = if owner_gated && col == "open" {
+                    "<kbd>owner-gated</kbd>".to_string()
+                } else if col == "open" && !id.is_empty() {
                     format!(
                         "<button type='button' data-action='tickets-claim' data-ticket-id='{}'{}>claim</button>",
                         esc(&id),
@@ -1950,7 +1961,7 @@ pub fn render_tickets(d: &Value) -> String {
                 } else {
                     format!("<kbd>{}</kbd>", esc(&id))
                 };
-                vec![esc(&title), action]
+                vec![title_bit, action]
             })
             .collect();
         out.push_str(&format!("<div class='dim'>{col}</div>"));
@@ -3503,6 +3514,31 @@ fn render_fullscreen(d: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn render_tickets_marks_owner_gated_rows() {
+        let html = render_tickets(&serde_json::json!({
+            "ok": true,
+            "tickets": [
+                {"id":"t-gated","title":"sec owner-gated rotate token","status":"open","owner_gated":true},
+                {"id":"t-open","title":"PH-S0001 normal","status":"open"},
+                {"id":"t-legacy","title":"legacy row","status":"open"}
+            ]
+        }));
+        assert_eq!(
+            html.matches(">owner-gated</span>").count(),
+            1,
+            "only the owner-gated row must carry the badge: {html}"
+        );
+        assert!(
+            !html.contains("data-ticket-id='t-gated'"),
+            "owner-gated row must not offer a claim button: {html}"
+        );
+        assert!(
+            html.contains("data-ticket-id='t-open'"),
+            "normal open row must stay claimable: {html}"
+        );
+    }
 
     #[test]
     fn esc_matches_js_helper_and_escapes_quotes() {
