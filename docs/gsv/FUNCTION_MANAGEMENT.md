@@ -99,7 +99,7 @@
 
 1. **G13 — runnable full LLM**: потрібен owner-approved runtime target/RAM node + infer/quality gate; 4-bit MoE artifact готовий, але quality/infer не заявляється.
 2. **RAM/EDR** — Defender exclusion `target/live/gsv-server.exe` або розвантаження box (historical hub падіння); зараз стабільно ~30–45 MB RSS після G22/G23 fix.
-3. **Vision rev mirror rule** (GSV 516 vs poolAI 499), next PH-S3129.
+3. **Vision rev mirror rule** (GSV 516 vs poolAI 499), next PH-S3139 (звірка 2026-11-28).
 4. **P4 protocol federation** (FM↔tickets deep-link через hub).
 5. **Plugin remotes**: `gsv-wgpu` (HEAD `9c65f59`) і `mesh-node` (`08cf81b`) не мають remote — створити `github.com/platinoff/<name>` і запушити (owner gate).
 6. **omniroute** — policy-down (`:20128`), не піднімати без owner.

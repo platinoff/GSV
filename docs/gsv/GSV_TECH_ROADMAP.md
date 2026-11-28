@@ -2361,9 +2361,9 @@ Not a versioned band (crate stayed **0.244.0**; PH-S queue не змінювал
 | G22 | Huge Q4_K `g-730` 8/8 shards, `3.47e-18` on #37 | G22 MCP evidence |
 | G23 | Huge Q6_K `g-736` 8/8 shards, `1.73e-18` on [39,37] | G23 MCP evidence |
 | G24 | Durable device_key→peer_id map, stable IDs/metrics across reconnect | `wgpu_peer_ids.json`, `peer_rejoin_after_prune_keeps_durable_id` |
-| Kit gates | rust 1.100.0 · record-rust 0/0 · **cargo test 52 suites/0** · loc-audit **99.66%** · rules-check **5/5** · sync rev 516 next **PH-S3129** · FM rows 43–49 · HEAD `cc7158a` | `FUNCTION_MANAGEMENT.md` §2 |
+| Kit gates | rust 1.100.0 · record-rust 0/0 · **cargo test 52 suites/0** · loc-audit **99.66%** · rules-check **5/5** · sync rev 516 next **PH-S3139** (звірка 2026-11-28) · FM rows 43–49 · HEAD `cc7158a` | `FUNCTION_MANAGEMENT.md` §2 |
 
-**Next:** PH-S3129 (1.100 standardization + eco-check automation, plan above). **Blocked:** G13 (runnable full LLM — owner runtime/RAM + infer/quality). **Not started:** G19 (no safe patch candidate per G17). Canonical artifact remains F32 `25fadfbb…`; 4-bit MoE is a versioned companion.
+**Next:** PH-S3139 (звірка 2026-11-28; попередній покажчик PH-S3129 застарів у vision manifest). **Blocked:** G13 (runnable full LLM — owner runtime/RAM + infer/quality). **Not started:** G19 (no safe patch candidate per G17). Canonical artifact remains F32 `25fadfbb…`; 4-bit MoE is a versioned companion.
 
 ## Addendum 2026-11-24 — GASV G25–G42: Q4_K vision on cluster
 

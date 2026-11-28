@@ -4,6 +4,15 @@
 Оновлюється в кінці кожного band. Лічильники — вимірювані (`wc -l`, `cargo test`,
 `cargo run --bin gsv-loc-audit`), не з пам'яті.
 
+## Стан (звірка 2026-11-28 — HEAD `5d6d058`)
+
+- **Crate/хаб:** `0.249.0`, 61 MCP tool, `version_lag=false` / `update_available=true` (mtime-відставання бінарника, версію для багфіксу не bump-или); S: 41 GiB вільно, `target/` 18 GiB.
+- **Борд:** 1000 рядків — 968 `done`, 9 `open`, 16 `blocked`, 4 `cancelled`, 2 `skipped`; 6 open-рядків мають `owner_gated:true` (поле в коді з `9779592`).
+- **Плагіни (усі clean за `products --state`):** rusty `81262f8` · LinFS `19dd53f` · poolAI `1fb78d485` · omniroute `32b1b08` · telenetis `bc81a69` · llama-rs `1b754b4` · sport `8ec013c` · adoreble `141ede0` · rebook `869bef8` · ORR `337b2b1` · CoreBoard `a60a446`. Remote **нема** в gsv-wgpu `9c65f59` і mesh-node `08cf81b`.
+- **Keep-live:** gsv up; telenetis / llama-rs / rusty / omniroute down (omniroute `policy-down`, не піднімати).
+- **Гейти:** ratio **99.68%** (stretch-96), vision rev **516** (1261 nodes / 562 edges), next **PH-S3139**, sync drift `ok`.
+- **План:** [`superpowers/plans/2026-11-28-steady-state-convergence-bands.md`](superpowers/plans/2026-11-28-steady-state-convergence-bands.md).
+
 ## Стан (2026-10-16 · bands 230–244 + post-244)
 
 - **Bands 230–244** (per-band tables в [`gsv/GSV_TECH_ROADMAP.md`](gsv/GSV_TECH_ROADMAP.md)): **230** Firefox UI interactivity (`gsv-ui-probe`, `boxes/ui_errors.rs` client-error ring, aria-busy, targeted notify); **231** framework refresh wave 1 (reqwest 0.13/toml 1.1/tokio 1.53/axum 0.8.9 + mimalloc, zero API drift) + `TrackerStore::save` atomic tmp+rename; **232** perf wave 2 (rayon `ratio::audit`, loc-audit 222→194 ms); **233** LAN-first session flow; **234** refresh wave 2 (poolAI + telenetis deps); **235** transport modes + host hardening; **236** Cursor 3.20.21 kit + OpenBot catalog lockstep (**59** tools); **237** hub single-entry edge proxy (`boxes/edge.rs`); **238** env hub lockstep (global-first, toolchain pin, plugin AGENTS); **239** host close (`sli` usage detection + `gsv_grid` worker dedup); **240** Rust-intel #A OSV core; **241** #A.2a CVSS + HARD `rustsec` gate + MCP `gsv_rust_updates`; **242** #A.2b Galaxy card; **243** #B framework freshness; **244** #C cadence tick + patch-proposals.
