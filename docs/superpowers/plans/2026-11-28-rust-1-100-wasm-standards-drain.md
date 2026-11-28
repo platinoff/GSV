@@ -105,9 +105,27 @@ via MCP `gsv_tickets_create`; **all are `open`, none claimed**. Owner-gated rows
 - No quality claim, no model run, no image→answer claim; G13 / PH-406 / PH-1206
   unchanged. No locked or owner-gated work claimed.
 
-## Current state
+## Execution status (2026-11-28, end of drain)
 
-All 12 rows open, none claimed. `PH-1202` is open again after lease expiry
-(board reclaim `02d6b00`); its structural + real-mmproj code is already in
-rusty-engine `bc236ac`, only mtmd golden parity remains blocked. Nothing in this
-plan has been executed yet beyond filing the tickets and this plan document.
+| Ticket | Product | Status | Evidence (HEAD) |
+|---|---|---|---|
+| ECO-9.3a | gsv | **done** | `5bd5171` kit/toolchain canon |
+| ECO-9.3b | poolai | **done** | `d3319b78d` local exports removed, CI exception kept |
+| ECO-9.6a | gsv | **done** | `3da97c5` 28 035 B / 1.100.x prose |
+| ECO-9.6b | poolai | **done** | `53ec21f4d` stale 1.87/1.92 sweep |
+| ECO-9.5a | gsv | **done** | `c18a118` Cargo 1.100 build-dir harness fix (TDD) |
+| ECO-9.5b | linfs | **done** | `19dd53f` `[workspace.lints.cargo]` + warning triage |
+| ECO-9.8a | poolai | **done** | `1fb78d485` wasm-bindgen CLI/crate aligned at 0.2.130, artifact 599 704 B |
+| ECO-9.9b | omniroute | **done** | `32b1b08` rust-toolchain.toml + wasm-check workflow |
+| ECO-9.9a | llama-rs | **done** | `1b754b4` checkout@v7 / cache@v6 |
+| ECO-9.10 | gsv | **done** | `b075e9f` edition-2024 scouting, no migration |
+| ECO-9.4 | gsv | **open, owner-gated, NOT claimed** | exact 1.100.1 pin vs floating channel decision |
+| ECO-9.7 | gsv | **open, owner-gated, NOT claimed** | Binaryen install + wasm-opt post-build |
+
+All executables were closed with evidence via `gsv_tickets_done`; board-state
+commits are in GSV (`221dd6a`, `fc6f140`, `1f929c6`, `7869985`, `8a620e0`,
+`b075e9f`). Every product tree is clean/pushed. Gates green throughout: fmt
+`--check`, clippy `--all-targets -D warnings`, `cargo test` exit 0 where run,
+loc-audit 99.68%, sync rev 516. `PH-1202` is open again after lease expiry
+(board reclaim `02d6b00`); its structural + real-mmproj code is in rusty-engine
+`bc236ac`, only mtmd golden parity remains blocked. Owner gates not touched.
