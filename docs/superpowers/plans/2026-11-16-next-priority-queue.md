@@ -1,5 +1,10 @@
 # Next-priority queue (owner-driven order, post 2026-11-16 drain)
 
+> **SUPERSEDED (звірка 2026-11-28):** черга була owner-driven станом на 2026-11-16 і вже
+> звірена. Поточний порядок — [`2026-11-28-standardization-and-plan-register.md`](2026-11-28-standardization-and-plan-register.md)
+> і [`2026-11-28-steady-state-convergence-bands.md`](2026-11-28-steady-state-convergence-bands.md).
+> Тіло лишається історичним записом і не переписується.
+
 **Date:** 2026-11-16 (після logging ecosystem pass + WASM LAN + ChatML + MC-2 close) · **Owner steer:** «постав по логічності в плани і продовжуємо» · **Канон:** цей документ + [`2026-11-16-ecosystem-review.md`](2026-11-16-ecosystem-review.md)
 
 ## 1. Goal

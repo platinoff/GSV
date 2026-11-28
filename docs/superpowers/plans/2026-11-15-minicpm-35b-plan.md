@@ -1,5 +1,10 @@
 # Plan: MiniCPM-V 4.7-35B-A3B (35B-A3B) — rusty-engine MoE flagship
 
+> **SUPERSEDED / CONTEXT-ONLY (звірка 2026-11-28):** рядок «запуск тут і зараз неможливий»
+> більше не є цілим планом — streaming FWD-1…8 + LOAD-0…6 реалізовані. Робоча ціль, межі й
+> послідовність у [`../../gsv/research/VERSUS_WORKING_MODEL_PLAN_2026-11-27.md`](../../gsv/research/VERSUS_WORKING_MODEL_PLAN_2026-11-27.md).
+> Тіло лишається історичним записом і не переписується.
+
 **Дата:** 2026-11-15 · **Owner:** скачати на диск (наявність), далі — розселити експертів по девайсах
 **Продукти:** `rusty-engine` · `gsv-wgpu` · `gsv` · `poolai` · `llama-rs`
 **Статус:** stage = model on disk; **запуск тут і зараз неможливий** (RAM)
