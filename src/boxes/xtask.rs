@@ -1500,6 +1500,36 @@ pub fn trip_reason(events: &[u64], now: u64, t: &CycleWatchThresholds) -> Option
     None
 }
 
+/// Pure: RAM-pressure signal from `/api/sys/metrics` (read-only; never kills).
+/// Trips on ≥95 % used OR ≤1 GiB free — the range where this box historically
+/// had silent hub deaths under release-LTO builds. Missing fields → no trip.
+pub fn ram_pressure_reason(metrics: &Value) -> Option<String> {
+    let hub = &metrics["hub"];
+    let load = hub["ram_load_pct"].as_u64();
+    let free_mb = match (hub["ram_total_mb"].as_u64(), hub["ram_used_mb"].as_u64()) {
+        (Some(total), Some(used)) => Some(total.saturating_sub(used)),
+        _ => None,
+    };
+    match (load, free_mb) {
+        (Some(pct), _) if pct >= 95 => Some(format!("RAM {pct}% used (поріг 95%)")),
+        (_, Some(free)) if free <= 1024 => Some(format!("RAM free {free} MiB (поріг 1024)")),
+        _ => None,
+    }
+}
+
+/// Pure: short human-readable RAM line for the cycle-watch output.
+pub fn ram_line(metrics: Option<&Value>) -> String {
+    let Some(hub) = metrics.map(|m| &m["hub"]) else {
+        return "ram=probe-failed".into();
+    };
+    let pct = hub["ram_load_pct"].as_u64().unwrap_or(0);
+    let free = match (hub["ram_total_mb"].as_u64(), hub["ram_used_mb"].as_u64()) {
+        (Some(total), Some(used)) => total.saturating_sub(used),
+        _ => 0,
+    };
+    format!("ram={pct}% free={free}MiB")
+}
+
 fn cycle_watch_state_path(data_dir: &Path) -> PathBuf {
     data_dir.join("cycle_watch_state.json")
 }
@@ -1534,6 +1564,19 @@ pub fn cycle_watch(
         Err(e) => return (format!("cycle-watch: console body not JSON ({e})\n"), 2),
     };
     let ring = console_events(&console);
+    // ECO-11.13: read-only RAM pressure signal. A failed probe is reported but
+    // never aborts the mesh watch (fail-open).
+    let (ram_status, ram_body, _) = crate::boxes::keep_live::http_get_blocking_timeout(
+        &format!("{}/api/sys/metrics", base.trim_end_matches('/')),
+        Duration::from_millis(5000),
+    );
+    let metrics = if ram_status == 200 {
+        serde_json::from_str::<Value>(&ram_body).ok()
+    } else {
+        None
+    };
+    let ram_reason = metrics.as_ref().and_then(ram_pressure_reason);
+    let ram_line = ram_line(metrics.as_ref());
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -1561,7 +1604,7 @@ pub fn cycle_watch(
     let reason = if blackout >= t.blackout_secs {
         Some(format!("blackout {blackout}s (поріг {}s)", t.blackout_secs))
     } else {
-        trip_reason(&merged, now, t)
+        trip_reason(&merged, now, t).or_else(|| ram_reason.clone())
     };
     let last_alert_ts = state["last_alert_ts"].as_u64().unwrap_or(0);
     let rate_ok =
@@ -1569,7 +1612,7 @@ pub fn cycle_watch(
 
     let mut out = if verbose || reason.is_some() {
         format!(
-            "cycle-watch: unreachable(60m)={last_hour} (10m)={last_10} blackout={blackout}s trip={} alert=",
+            "cycle-watch: unreachable(60m)={last_hour} (10m)={last_10} blackout={blackout}s {ram_line} trip={} alert=",
             reason.as_deref().unwrap_or("none"),
         )
     } else {
@@ -1578,9 +1621,15 @@ pub fn cycle_watch(
     let mut alert_outcome = "not-needed";
     if let Some(reason) = &reason {
         if rate_ok {
-            let msg = format!(
-                "🔴 mesh watchdog: {reason} · hub {base} unreachable для peer-ів (див. /api/wgpu/console)"
-            );
+            let msg = if reason.contains("RAM ") {
+                format!(
+                    "🔴 hub watchdog: {reason} · {ram_line} · read-only сигнал, не вбивайте процеси (RAM/EDR — owner-рішення)"
+                )
+            } else {
+                format!(
+                    "🔴 mesh watchdog: {reason} · hub {base} unreachable для peer-ів (див. /api/wgpu/console)"
+                )
+            };
             alert_outcome = if alert {
                 send_godfather_blocking(&data, &msg)
             } else {
@@ -1597,12 +1646,21 @@ pub fn cycle_watch(
             .iter()
             .filter(|ts| now.saturating_sub(**ts) <= t.quiet_secs)
             .count();
-        if quiet == 0 {
-            let msg = format!(
-                "✅ mesh restored: тиша > {}s після: {}",
-                t.quiet_secs,
-                state["last_alert_reason"].as_str().unwrap_or("?")
-            );
+        let last_reason = state["last_alert_reason"]
+            .as_str()
+            .unwrap_or("?")
+            .to_string();
+        let was_ram = last_reason.contains("RAM ");
+        let recovered = quiet == 0 && (!was_ram || ram_reason.is_none());
+        if recovered {
+            let msg = if was_ram {
+                format!("✅ RAM-тиск знято: {ram_line} (було: {last_reason})")
+            } else {
+                format!(
+                    "✅ mesh restored: тиша > {}s після: {}",
+                    t.quiet_secs, last_reason
+                )
+            };
             alert_outcome = if alert {
                 send_godfather_blocking(&data, &msg)
             } else {
@@ -2187,6 +2245,26 @@ mod tests {
         // 150 older than 24 h is dropped when now is far ahead.
         let pruned = merge_events(vec![1, 2], &[], 200_000);
         assert_eq!(pruned, Vec::<u64>::new());
+    }
+
+    #[test]
+    fn ram_pressure_signal_trips_on_high_load_or_low_free() {
+        let metrics =
+            json!({"hub": {"ram_load_pct": 97, "ram_total_mb": 7560, "ram_used_mb": 6890}});
+        let reason = ram_pressure_reason(&metrics).expect("97% used must trip");
+        assert!(reason.contains("97%"), "{reason}");
+
+        let low_free =
+            json!({"hub": {"ram_load_pct": 88, "ram_total_mb": 7560, "ram_used_mb": 6890}});
+        let reason = ram_pressure_reason(&low_free).expect("670 MiB free must trip");
+        assert!(reason.contains("MiB"), "{reason}");
+
+        let healthy =
+            json!({"hub": {"ram_load_pct": 50, "ram_total_mb": 7560, "ram_used_mb": 3000}});
+        assert!(ram_pressure_reason(&healthy).is_none());
+        assert!(ram_pressure_reason(&json!({})).is_none());
+        assert!(ram_line(Some(&metrics)).contains("free=670MiB"));
+        assert_eq!(ram_line(None), "ram=probe-failed");
     }
 
     #[test]

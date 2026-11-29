@@ -2415,3 +2415,25 @@ Vision companions: `gsv-versus-ai-vision-q4k.gguf` (2048), `inkling2-vision-q4k.
 | BENCH-2 | частково: gate `g-7363` 130.98 MFLOPS, up `g-7364` 187.06 MFLOPS (3.47e-18); down environmental (телефони офлайн). |
 | Gates @ 51b1512 | fmt/clippy, cargo test 0 failed, sync rev 516, loc-audit **99.68%** (76888/77138), Moe numerics only. Ecosystem repair 22/22 closed — [`research/ECOSYSTEM_REPAIR_AND_MODERNIZATION_PLAN_2026-11-27.md`](research/ECOSYSTEM_REPAIR_AND_MODERNIZATION_PLAN_2026-11-27.md). |
 | Research | [`research/ECOSYSTEM_REPAIR_AND_MODERNIZATION_PLAN_2026-11-27.md`](research/ECOSYSTEM_REPAIR_AND_MODERNIZATION_PLAN_2026-11-27.md) — inventory 22 items + Rust 1.100/WASM shortlist. |
+
+## Addendum 2026-11-29 — ECO-11: ecosystem problem analysis → tickets
+
+**План:** [`../superpowers/plans/2026-11-29-eco11-ecosystem-hardening.md`](../superpowers/plans/2026-11-29-eco11-ecosystem-hardening.md) · **Звіт:** [`reports/ECOSYSTEM_PROBLEM_AUDIT_2026-11-29.md`](reports/ECOSYSTEM_PROBLEM_AUDIT_2026-11-29.md). Read-only аудит 16 проєктів (S0 чистий, 61/61 tools, `/sys` RAM 88 %, 24 h max 97 %).
+
+| Ряд / ticket | Продукт | Що виправляємо | Lane |
+|---|---|---|---|
+| ECO-11.1 `t-1795943657384872500` | gsv-wgpu | grant forgeable + task bounds ignored (`lib.rs:133-139,159`, `dispatch.rs:81-108`) | free-lane code, push owner-gated (немає remote) |
+| ECO-11.2 `t-1795943657508850100` | mesh-node | manifest panic/OOM в Pi-агента (`main.rs:267-279,304`) | free-lane code, push owner-gated |
+| ECO-11.3 `t-1795943657591014300` | rusty-engine | CI відсутній | **OWNER-GATED** (registry чекає власного drain-циклу) |
+| ECO-11.4 `t-1795943657694624500` | llama-rs | clippy без `-D warnings`, немає permissions/concurrency | free-lane, CI-only |
+| ECO-11.5 `t-1795943657803207100` | poolai | clippy `continue-on-error`, checkout@v6/cache@v5 | free-lane, CI-only |
+| ECO-11.6 `t-1795943657914305600` | poolai | seed `admin/admin123` + plaintext password | **OWNER-GATED** |
+| ECO-11.7 `t-1795943658033215900` | telenetis | CI відсутній | free-lane, CI-only |
+| ECO-11.8 `t-1795943658163444200` | telenetis | HANDOFF/NEXT stale vs `bc81a69` / `:9800` down | free-lane, docs-only |
+| ECO-11.9 `t-1795943658319972600` | adoreble_wifi | CI majors + `/ui` headers | free-lane |
+| ECO-11.10 `t-1795943658477761800` | gsv | ECO-9.5c `[lints.cargo]` у 7 workspaces (umbrella) | free-lane, planning |
+| ECO-11.11 `t-1795943658587592600` | sport-forcast | `UNLICENSED` → `LicenseRef-Proprietary` | free-lane, metadata |
+| ECO-11.12 `t-1795943658718260800` | orr_desktop | description overclaim (explorer/ffmpeg legacy) | free-lane, docs |
+| ECO-11.13 `t-1795943658848677700` | gsv | RAM-поріг у cycle-watch/sys-history | free-lane, read-only сигнал |
+
+**Не дублюємо:** ORR CI `3f20f6a`, ECO-9.4/9.7, ECO-8.2/7.3, ECO-4/7.7/8.4, RB-*; жодного image→answer/quality-claim (G13 blocked).
