@@ -1,8 +1,9 @@
 # Передача контексту новій сесії (GSV)
 
 **Оновлення 2026-11-29 (ECO-11):** 20 тікетів `ECO-11.x` створено з read-only аудиту
-16 проєктів; **18 free-lane закрито**, 2 owner-gated лишились open (rusty-engine CI, poolAI
-dev-креди), включно з warn-only `[lints.cargo]` у 7 workspaces (ECO-11.14…11.20). Звіт `docs/gsv/reports/ECOSYSTEM_PROBLEM_AUDIT_2026-11-29.md`, план
+16 проєктів; **усі 20 закрито** — 18 free-lane + rusty-engine CI і poolAI credentials за явним
+owner go «продовжуй». Включно з warn-only `[lints.cargo]` у 7 workspaces (ECO-11.14…11.20),
+`sha256$` hash у poolAI замість plaintext. Hard-rotation/KDF — окремі owner-рішення. Звіт `docs/gsv/reports/ECOSYSTEM_PROBLEM_AUDIT_2026-11-29.md`, план
 `docs/superpowers/plans/2026-11-29-eco11-ecosystem-hardening.md`, GSV RAM-сигнал у
 `src/boxes/xtask.rs` (`ram_pressure_reason` + `/api/sys/metrics`, read-only). GSV
 `cargo test` 615/0, clippy `-D warnings`, loc-audit 99.68 %. Усі remote-репо pushed;

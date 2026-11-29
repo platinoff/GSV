@@ -1,8 +1,8 @@
 # Plan — ECO-11 ecosystem hardening (2026-11-29)
 
-**Status 2026-11-29:** фази 0–3 виконано для 18 free-lane тікетів; 2 owner-gated
-( ECO-11.3 rusty-engine CI, ECO-11.6 poolAI dev-креди ) лишились `open`. Деталі — розділ 7
-звіту. Per-product `[lints.cargo]` з ECO-11.10 — усі 7 спліт-тікетів (ECO-11.14…11.20)
+**Status 2026-11-29:** усі **20** тікетів закрито — фази 0–3 для 18 free-lane плюс
+ECO-11.3 (rusty-engine CI) і ECO-11.6 (poolAI credentials) за явним owner go «продовжуй».
+Деталі й застереження (hard-rotation/KDF) — розділ 7 звіту. Per-product `[lints.cargo]` з ECO-11.10 — усі 7 спліт-тікетів (ECO-11.14…11.20)
 виконано; warn-only, без видалення залежностей і без зміни ECO-9.4 pin.
 
 **Input:** [`docs/gsv/reports/ECOSYSTEM_PROBLEM_AUDIT_2026-11-29.md`](../../gsv/reports/ECOSYSTEM_PROBLEM_AUDIT_2026-11-29.md)

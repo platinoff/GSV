@@ -82,9 +82,9 @@ poolAI tokio 1.49 = ECO-7.3, точний toolchain pin = ECO-9.4, Binaryen = EC
 | — | `t-1795943657591014300` | rusty-engine | **OWNER-GATED** — не claim без go |
 | — | `t-1795943657914305600` | poolai | **OWNER-GATED** — не claim без go |
 
-**Caveat board:** `gsv_tickets_create` (MCP) не вміє ставити прапорець `owner_gated`; на двох
-рядках він позначений у **title + body** («OWNER-GATED»), тому `gsv_tickets_next` може їх
-показувати — не брати в роботу без явного `go` власника.
+**Caveat board (історичний):** `gsv_tickets_create` (MCP) не вміє ставити прапорець
+`owner_gated`; два рядки були позначені в **title + body** («OWNER-GATED»). Owner дав go
+окремою відповідстю «продовжуй» — обидва закрито з нотаткою про це.
 
 **Правила виконання:** presence вже зафіксовано; `claim` тільки через `gsv_tickets_next` /
 `gsv_tickets_claim`, чужі `claimed_by` не чіпати; owner-gated рядки лишаються видимими, але
@@ -104,10 +104,10 @@ free-lane їх не бере. Один close = один локальний ко�
 |---|---|---|
 | ECO-11.1 gsv-wgpu | **done** | `dca119b` (local, no remote) · 20 unit + 7 integration green |
 | ECO-11.2 mesh-node | **done** | `d11c330` (local, no remote) · 12/12 green |
-| ECO-11.3 rusty-engine CI | open, **OWNER-GATED** | не брали — registry чекає власного drain-циклу |
+| ECO-11.3 rusty-engine CI | **done** (owner go «продовжуй») | `93c4924` pushed · новий `ci.yml`, fmt/clippy `-D`/test; ratio лишається docs-claim (audit-бінарника немає) |
 | ECO-11.4 llama-rs | **done** | `a9eb503` pushed · strict clippy + permissions/concurrency |
 | ECO-11.5 poolai | **done** | `e818b98eb` pushed · pre-push fmt/vision gate ok |
-| ECO-11.6 poolai credentials | open, **OWNER-GATED** | не брали — залежить від pa11y/e2e `admin123` |
+| ECO-11.6 poolai credentials | **done** (owner go «продовжуй») | `48df9770e` pushed · `sha256$` hash замість plaintext + `POOLAI_BOOTSTRAP_ADMIN_PASSWORD` override, 6/6 targeted tests; hard-rotation policy лишається owner-рішенням |
 | ECO-11.7 telenetis CI | **done** | `5a72f31` pushed · новий `ci.yml` |
 | ECO-11.8 telenetis docs | **done** | `8f40cd6` pushed · HEAD/`:9800` звірено |
 | ECO-11.9 adoreble_wifi | **done** | `ce51265` pushed · 30/30 green, `/ui` headers + тест |
@@ -132,7 +132,9 @@ free-lane їх не бере. Один close = один локальний ко�
 --no-deps --format-version 1` + `git diff --check`. Жодного видалення dep, жодного зміни
 owner-gated ECO-9.4 pin.
 
-**Разом:** 18 free-lane тікетів закрито з 20 створених; 2 owner-gated лишились `open`.
+**Разом:** усі **20** тікетів `ECO-11.x` закрито (18 free-lane + 2 за явним «продовжуй» від owner).
+Hard-rotation policy для poolAI (блокування логіну до зміни пароля) і KDF argon2/bcrypt —
+окремі owner-рішення, не частина цього закриття.
 Усі репо з remote — clean/pushed; `gsv-wgpu` і `mesh-node` — локальні коміти без remote
 (owner-gate). Підняття сервісів, `:8091`/`:20128`, релізів і quality-claim не було.
 Після split ECO-11.10 усі 7 workspaces мають warn-only cargo lint (GSV/LinFS вже мали).
