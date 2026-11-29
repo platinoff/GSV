@@ -41,8 +41,17 @@ fmt + check/clippy + ratio, GITHUB_TOKEN (contents:read)». Тобто пере�
 5. Гейти: `fmt --check`, clippy `-D warnings`, `cargo test`; CI-authoritative, локально
    heavy build не запускати.
 
-**Не зроблено тут:** тікет не створювався (запит S4 — read-only звіт), плагін не змінювався,
-registry не оновлювався. Створення тікета — окремий бенд за рішенням черги.
+**Не зроблено в межах S4:** плагін не змінювався, registry не оновлювався.
+
+## 3a. Виконання після звіту (2026-11-29)
+
+За окремим тікетом `t-1795933396430992700` (продукт `orr_desktop`) рекомендацію виконано:
+ORR_DESKTOP `3f20f6a`, запушено в `origin/master`. Зміни: `checkout@v7`, `actions/cache@v6`
+з key за `Cargo.lock`, `permissions: contents: read`, `concurrency.cancel-in-progress`,
+`clippy --all-targets -- -D warnings`. GNU target, MinGW PATH, нуль секретів, тригери
+main+PR, fmt/test gate лишились без змін. Перед додаванням strict-гейту локально
+перевірено: `fmt --check` OK, `clippy -D warnings` OK, `cargo test` **33 passed / 0 failed /
+2 ignored**. Саме CI на GitHub лишається авторитетним гейтом.
 
 ## 4. Межі
 
