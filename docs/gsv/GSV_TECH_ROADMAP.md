@@ -2437,3 +2437,5 @@ Vision companions: `gsv-versus-ai-vision-q4k.gguf` (2048), `inkling2-vision-q4k.
 | ECO-11.13 `t-1795943658848677700` | gsv | RAM-поріг у cycle-watch/sys-history | free-lane, read-only сигнал |
 
 **Не дублюємо:** ORR CI `3f20f6a`, ECO-9.4/9.7, ECO-8.2/7.3, ECO-4/7.7/8.4, RB-*; жодного image→answer/quality-claim (G13 blocked).
+
+**Спліт ECO-11.10 (виконано 2026-11-29):** ECO-11.14 poolai `9bcf75777` · 11.15 rusty-engine `db4be31` · 11.16 llama-rs `0807942` · 11.17 orr_desktop `7ca9fd0` · 11.18 sport-forcast `66b5259` · 11.19 coreboard `2000a70` · 11.20 gsv-wgpu `6400b01` (local) — warn-only `[lints.cargo] unused_dependencies = "warn"` у всіх 7 workspaces; ECO-9.4 pin не змінено. Разом ECO-11: **18 done / 2 open owner-gated**.

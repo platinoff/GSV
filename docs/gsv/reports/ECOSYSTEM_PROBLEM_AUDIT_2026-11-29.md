@@ -111,11 +111,28 @@ free-lane їх не бере. Один close = один локальний ко�
 | ECO-11.7 telenetis CI | **done** | `5a72f31` pushed · новий `ci.yml` |
 | ECO-11.8 telenetis docs | **done** | `8f40cd6` pushed · HEAD/`:9800` звірено |
 | ECO-11.9 adoreble_wifi | **done** | `ce51265` pushed · 30/30 green, `/ui` headers + тест |
-| ECO-11.10 gsv umbrella | **done** | інвентар 7 workspaces; план [`2026-11-29-eco11-ecosystem-hardening.md`](../../superpowers/plans/2026-11-29-eco11-ecosystem-hardening.md); пер-продуктні коміти — окремі тікети після пріоритизації |
+| ECO-11.10 gsv umbrella | **done** | інвентар 7 workspaces; план [`2026-11-29-eco11-ecosystem-hardening.md`](../../superpowers/plans/2026-11-29-eco11-ecosystem-hardening.md); усі 7 спліт-тікетів виконано нижче |
 | ECO-11.11 sport-forcast | **done** | `2437215` pushed · `LicenseRef-Proprietary` |
 | ECO-11.12 orr_desktop | **done** | `6d9b7fd` pushed · чесний Cargo description |
 | ECO-11.13 gsv RAM signal | **done** | `ram_pressure_reason` + `/api/sys/metrics` у cycle-watch, read-only; GSV `cargo test` **615 passed / 0 failed / 5 ignored**, clippy `-D warnings`, loc-audit **99.68 %** |
 
-**Разом:** 11 free-lane тікетів закрито з 13 створених; 2 owner-gated лишились `open`.
+### Продовження (split ECO-11.10) — `[lints.cargo]` у 7 workspaces
+
+| Ticket | Продукт | Коміт / доказ |
+|---|---|---|
+| ECO-11.14 | poolai | `9bcf75777` pushed · pre-push fmt/vision gate ok |
+| ECO-11.15 | rusty-engine | `db4be31` pushed |
+| ECO-11.16 | llama-rs | `0807942` pushed |
+| ECO-11.17 | orr_desktop | `7ca9fd0` pushed |
+| ECO-11.18 | sport-forcast | `66b5259` pushed |
+| ECO-11.19 | coreboard_labs_shop | `2000a70` pushed |
+| ECO-11.20 | gsv-wgpu | `6400b01` local (no remote) |
+
+Усі — warn-only `[lints.cargo] unused_dependencies = "warn"`; валідація `cargo metadata
+--no-deps --format-version 1` + `git diff --check`. Жодного видалення dep, жодного зміни
+owner-gated ECO-9.4 pin.
+
+**Разом:** 18 free-lane тікетів закрито з 20 створених; 2 owner-gated лишились `open`.
 Усі репо з remote — clean/pushed; `gsv-wgpu` і `mesh-node` — локальні коміти без remote
 (owner-gate). Підняття сервісів, `:8091`/`:20128`, релізів і quality-claim не було.
+Після split ECO-11.10 усі 7 workspaces мають warn-only cargo lint (GSV/LinFS вже мали).
