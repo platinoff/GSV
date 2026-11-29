@@ -1,31 +1,22 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-11-16",
+  "generated_at": "2026-11-29",
   "host_label": "PLATINOV",
-  "git_head": "3f00a86",
+  "git_head": "9262d35",
   "notes": [
     "Machine-readable wall-clock index for cargo test-ci + Criterion medians.",
     "Record via poolai-speed-index or bin/record-test-ci-speed.sh (abrakadabra drain)."
   ],
   "latest": {
-    "test_ci_wall_secs": 518.0,
+    "test_ci_wall_secs": 632.0,
     "test_ci_ok": true,
-    "test_ci_recorded_at": "2026-11-16T00:05:02Z",
+    "test_ci_recorded_at": "2026-11-29T06:46:00Z",
     "test_ci_command": "cargo test",
     "last_bench_label": "gsv_dev::pick_assignee_squad",
     "last_bench_median_ns": 4,
     "last_bench_recorded_at": "2026-08-19T07:36:49Z"
   },
   "test_ci_history": [
-    {
-      "kind": "test_ci",
-      "command": "cargo test",
-      "wall_secs": 412.0,
-      "ok": true,
-      "recorded_at": "2026-09-14T23:00:48Z",
-      "host_label": "PLATINOV",
-      "git_head": "12f58e0"
-    },
     {
       "kind": "test_ci",
       "command": "cargo test",
@@ -232,6 +223,15 @@
       "recorded_at": "2026-11-16T00:05:02Z",
       "host_label": "PLATINOV",
       "git_head": "3f00a86"
+    },
+    {
+      "kind": "test_ci",
+      "command": "cargo test",
+      "wall_secs": 632.0,
+      "ok": true,
+      "recorded_at": "2026-11-29T06:46:00Z",
+      "host_label": "PLATINOV",
+      "git_head": "9262d35"
     }
   ],
   "bench_history": [
