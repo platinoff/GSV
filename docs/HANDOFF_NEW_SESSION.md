@@ -13,6 +13,20 @@ Binaryen 133 + `cargo xtask wasm-opt`, `mesh-wasm.wasm` **20 084 B** / sha256
 Усі remote-репо pushed;
 `gsv-wgpu`/`mesh-node` локальні коміти без remote (owner-gate).
 
+**AGI-12 — звірка сталого стану 2026-11-30 (owner pick GSV, relay down → fail-open).** Живий
+зріз: хаб `:9999` up v0.249.0 · watchdog pid 8592 alive · S: 24.3 GiB free / target 30 GiB ·
+**16/16 репо чисті**, 0 ahead/behind (GSV `20ef7be`, poolAI `98492357b`) · clippy 0 warnings ·
+61/61 MCP tools. keep-live: gsv up, **telenetis (required relay) down** (owner fail-open),
+llama-rs/rusty down, omniroute policy-down, poolAI `:8091` down (owner-gate). P6.2 module 1–3
+закрито з CI-доказом (runs 1719/1720), лишились module 4 (ui-admin) + ≥40-suite collapse
+(CI-only). Хендсофф + адаптований план:
+[`gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md`](gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md)
+та RECONCILED-блок у [`2026-11-21-ecosystem-next-tasks.md`](superpowers/plans/2026-11-21-ecosystem-next-tasks.md).
+Хендсофф-тікети (open): `t-1796069074573518000` (P6.2 module 4), `t-1796069074739681100`
+(telenetis relay, owner-gated), `t-1796069074862894600` (CNV-1 W22); board `next` = ECO-4
+`t-1793795030452014000`. Сесійний тікет `t-1796069061668321300`. Межа без змін: `:8091`,
+токени, `target/live`, `git add -A` — не чіпати.
+
 ## Сталий стан (2026-11-28 — GSV `5d6d058` / rusty-engine `81262f8` / LinFS `19dd53f` / sport-forcast `8ec013c` / adoreble_wifi `141ede0` · crate `0.249.0` (звірка 2026-11-28); GASV G32–G49 done; **streaming 4-bit MoE FWD-1…8 + LOAD-0…6 + SCALE-1a + PEER-1 завершено**; **ecosystem repair 22/22 items закрито**; G13 blocked, G19 blocked; vision rev 516, next PH-S3139)
 
 | Що | Значення |

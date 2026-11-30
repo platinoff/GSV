@@ -5,6 +5,18 @@
 
 # Ecosystem next tasks — logical execution order (2026-11-21)
 
+> **RECONCILED 2026-11-30 (AGI-12):** live steady-state audit is in
+> [`docs/gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md`](../gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md).
+> **N14 is in progress, not untouched** — poolAI P6.2 modules 1–3 are `done` with CI proof
+> (runs 1719/1720); only module 4 (ui-admin) + ≥40-suite collapse remain → handoff ticket
+> `t-1796069074573518000` (CI runner only). **N3 satisfied** by the 2026-11-28 HANDOFF/NEXT
+> blocks (no duplicate row). **N12 still blocked** (ECO-8.2 MTP regression), **N15 stays
+> owner/env-gated**. ECO-11 20/20 and owner go 9.4/9.7 are applied — do not re-open them.
+> Telenetis relay down is the steady state; owner chose fail-open; O7 handoff
+> `t-1796069074739681100`. N1 (CNV-1 W22) remains the top unblocked code band →
+> `t-1796069074862894600`. Board `next` = ECO-4 hygiene `t-1793795030452014000`
+> (remaining bands owner-gated).
+
 **Source review:** `docs/HANDOFF_NEW_SESSION.md`, `docs/NEXT_SESSION_PROMPT.md`, `docs/gsv/MESH_ROADMAP_TASKS_2026-11-19.md`, `docs/gsv/ECOSYSTEM_2026_11_18_PLAN.md`, `docs/gsv/FORMAT_INVENTORY_2026-11-20.md`, `docs/superpowers/plans/2026-11-20-format-hygiene-tickets.md`, `docs/superpowers/plans/2026-11-20-omniroute-cnv1-wave1.md`, `docs/gsv/tickets.jsonl` (open set), `docs/gsv/SESSION_PRESET.md`, `docs/gsv/ECOSYSTEM_CI_REGISTRY_2026-11-18.md`, `docs/superpowers/plans/2026-11-16-next-priority-queue.md` (historical, reconciled).
 
 **Rules:** Rust-first, MSYS2 bash only, no `git add -A`, one meaningful commit per repo, push+summary after each, no secrets/`rebook/**`/weights/`.env`, poolAI full tests CI-authority (local `fmt+clippy+check`), CNV-1 additive/opt-in (no default runtime wiring). Do not kill `target/live/gsv-server.exe` before tests/build in GSV.
