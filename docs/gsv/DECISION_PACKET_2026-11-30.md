@@ -1,0 +1,29 @@
+# Owner decision packet — 2026-11-30 (залишкові open-рядки)
+
+**Призначення:** критичний шлях після ECO-11 (20/20) і ECO-9.4/9.7 (обидва done).
+Жодне рішення тут не прийнято; жоден гейт не відкрито. Достатньо рядка:
+`PH-1202 = A (шлях …); G19 = B; 8.4 = A; 7.7 = B; remotes = A; telenetis = B; KDF = B; P6.2 = go; ECO-4 = go`.
+
+| Пункт / ticket | Стан | Рішення A / B | Рекомендація |
+|---|---|---|---|
+| **PH-1202** vision tower | `t-1792860678736698200` open; structural ViT/prefill уже в `81262f8`→`93c4924` | **A** owner дає шлях до golden-фіксйтів `llama.cpp-omni mtmd` → TDD-реалізація; **B** закрити як задокументований gap | B, доки немає фіксйтів — не вигадувати oracle |
+| **G19** patch candidate | `t-1795349626351586200` blocked, безпечного кандидата за G17 немає | **A** обрати кандидата + доступ до canary → staged pack-mint/serve; **B** залишити blocked / deferred | B (ability-gap, не obstacle-gap) |
+| **ECO-8.4 `:8091`** | `t-1794211240000000000` open, coordinator down | **A** owner дозволяє рестарт через poolAI tooling + ре-верифікація keep-live; **B** policy-down | B — без tunnel/off-box |
+| **ECO-7.7 rebook** | `t-1793990508000000000` open, `workspace/books` gitignored | **A** un-ignore per-book `.sh`; **B** лишати ignored (книги — контент) | B; RB-* на GSV не брати |
+| **Remotes** `gsv-wgpu` / `mesh-node` | `6400b01` / `d11c330` локальні коміти, `git remote -v` порожній | **A** owner створює `github.com/platinoff/GSV-WGPU` і `…/mesh-node`, потім push; **B** local-only | A (інакше код не зберегти поза боксом) |
+| **Telenetis keep-live** | `alive:false`, `required:true`, `:9800` down | **A** owner рестартує `:9800`; **B** fail-open | B (хаб живий, relay не критичний для аудиту) |
+| **poolAI KDF / hard rotation** | ECO-11.6 закрито з `sha256$` + env override; блокування логіну не вмикалось | **A** argon2/bcrypt у `_core/user_manager.rs` + міграція CI-креденшелів; **B** лишати SHA-256 + banner | B — A ламає pa11y/e2e/stand-smoke без окремого drained-band |
+| **P6.2 poolAI tests rewrite** | `t-1794882494678007700` open, тільки CI/окремий runner | **go** — взяти перший модуль (orchestrator) окремим drain-ом; або **no** — не брати | go, але тільки CI-authoritative (RAM/EDR забороняє локальний test-ci) |
+| **ECO-4 hygiene** | `t-1793795030452014000` open; залишок — owner-review незареєстрованих тек + toolchain/disk | **go** — read-only інвентар + звіт (без видалень); **no** — не чіпати | go (read-only), будь-яке видалення — окремий owner-крок |
+
+## Вже вирішено (не перепитувати)
+
+- 9.4 = **A** → floating GNU + `rustup update` → 1.100.1 (`aa80945`).
+- 9.7 = **A** → Binaryen 133 + `cargo xtask wasm-opt`, wasm **20 084 B** (`aa80945`).
+- ECO-11 = **20/20 done**; усі plugin-репо clean/pushed; `gsv-wgpu`/`mesh-node` локальні.
+
+## Межі
+
+Жодного image→answer/quality-claim (G13 blocked), жодного підняття `:8091`/`:20128` без go,
+жодного `git add -A`, секретів і RB-* тікетів. Кожен вибраний пункт = окремий тікет,
+один коміт у дереві продукту, push тільки за законом продукту.
