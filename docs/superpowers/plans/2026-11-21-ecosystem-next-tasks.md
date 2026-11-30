@@ -15,7 +15,9 @@
 > Telenetis relay down is the steady state; owner chose fail-open; O7 handoff
 > `t-1796069074739681100`. N1 (CNV-1 W22) remains the top unblocked code band →
 > `t-1796069074862894600`. Board `next` = ECO-4 hygiene `t-1793795030452014000`
-> (remaining bands owner-gated).
+> (remaining bands owner-gated). **N1 executed 2026-11-30:** the W22 handoff label was
+> stale (W22–W28 already done), so the actual next wave **W29** (portable chunk/value
+> utility parity) landed in omniroute `7885e01`; plan synced, next = W30 exposure.
 
 **Source review:** `docs/HANDOFF_NEW_SESSION.md`, `docs/NEXT_SESSION_PROMPT.md`, `docs/gsv/MESH_ROADMAP_TASKS_2026-11-19.md`, `docs/gsv/ECOSYSTEM_2026_11_18_PLAN.md`, `docs/gsv/FORMAT_INVENTORY_2026-11-20.md`, `docs/superpowers/plans/2026-11-20-format-hygiene-tickets.md`, `docs/superpowers/plans/2026-11-20-omniroute-cnv1-wave1.md`, `docs/gsv/tickets.jsonl` (open set), `docs/gsv/SESSION_PRESET.md`, `docs/gsv/ECOSYSTEM_CI_REGISTRY_2026-11-18.md`, `docs/superpowers/plans/2026-11-16-next-priority-queue.md` (historical, reconciled).
 
