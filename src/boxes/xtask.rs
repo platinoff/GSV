@@ -52,6 +52,10 @@ pub const TASKS: &[(&str, &str)] = &[
         "S0 disk guard (free GiB/MiB + target/ size; --clean keeps live)",
     ),
     (
+        "wasm-opt",
+        "Post-build mesh-wasm with Binaryen wasm-opt (-Oz --enable-simd); writes ui/assets/mesh-wasm.wasm + size/sha256",
+    ),
+    (
         "live",
         "Always-on supervisor: copy debug → live and loop :9999",
     ),
@@ -1862,6 +1866,83 @@ pub fn vault_note(
     Ok(format!("gsv-vault-note: {}", note_path.display()))
 }
 
+/// Pure: post-build args for the mesh kernel. `-Oz` keeps the artifact small,
+/// `--enable-simd` preserves SIMD128; relaxed SIMD is deliberately NOT enabled
+/// because it breaks bit-identical Q4_K golden parity (ECO-9.7 owner decision).
+pub fn wasm_opt_args(input: &Path, output: &Path) -> Vec<String> {
+    vec![
+        "-Oz".to_string(),
+        "--enable-simd".to_string(),
+        "--strip-debug".to_string(),
+        "-o".to_string(),
+        output.to_string_lossy().into_owned(),
+        input.to_string_lossy().into_owned(),
+    ]
+}
+
+/// Build `crates/mesh-wasm` for wasm32 and post-process it with Binaryen.
+/// The JS fallback in `/wgpu` is untouched; only the served artifact changes.
+pub fn build_mesh_wasm(repo_root: &Path) -> Result<String, String> {
+    // `.output()` (not `.status()`) keeps child stdout/stderr pipes owned by
+    // this process — an inherited pipe can keep an agent shell alive forever.
+    let build = Command::new("cargo")
+        .current_dir(repo_root)
+        .args([
+            "build",
+            "--release",
+            "-p",
+            "mesh-wasm",
+            "--target",
+            "wasm32-unknown-unknown",
+        ])
+        .output()
+        .map_err(|e| format!("cargo build mesh-wasm failed: {e}"))?;
+    if !build.status.success() {
+        return Err(format!(
+            "cargo build mesh-wasm returned non-zero: {}",
+            String::from_utf8_lossy(&build.stderr)
+        ));
+    }
+    let input = repo_root.join("target/wasm32-unknown-unknown/release/mesh_wasm.wasm");
+    if !input.is_file() {
+        return Err(format!("built artifact missing: {}", input.display()));
+    }
+    let output = repo_root.join("ui/assets/mesh-wasm.wasm");
+    if let Some(parent) = output.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("create assets dir: {e}"))?;
+    }
+    let opt = std::env::var("GSV_WASM_OPT").unwrap_or_else(|_| {
+        let bundled = PathBuf::from("C:/msys64/ucrt64/bin/wasm-opt.exe");
+        if cfg!(windows) && bundled.is_file() {
+            bundled.to_string_lossy().into_owned()
+        } else {
+            "wasm-opt".to_string()
+        }
+    });
+    let args = wasm_opt_args(&input, &output);
+    let ran = Command::new(&opt)
+        .current_dir(repo_root)
+        .args(&args)
+        .output()
+        .map_err(|e| format!("wasm-opt ({opt}) failed: {e} — install Binaryen with pacman -S mingw-w64-ucrt-x86_64-binaryen"))?;
+    if !ran.status.success() {
+        return Err(format!(
+            "wasm-opt returned non-zero ({args:?}): {}",
+            String::from_utf8_lossy(&ran.stderr)
+        ));
+    }
+    use sha2::Digest;
+    let bytes = fs::read(&output).map_err(|e| format!("read optimized wasm: {e}"))?;
+    let hex = sha2::Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    Ok(format!(
+        "mesh-wasm: {} B sha256 {hex} (wasm-opt -Oz --enable-simd, JS fallback untouched)",
+        bytes.len()
+    ))
+}
+
 /// Usage text for `cargo xtask` / `--help`.
 pub fn help_text() -> String {
     let mut s = String::from("Usage: cargo xtask <task> [args]\n\nTasks:\n");
@@ -2180,6 +2261,18 @@ mod tests {
             .find(|p| p["id"] == 81)
             .unwrap();
         assert_eq!(p81["ready_stale"], 1);
+    }
+
+    #[test]
+    fn wasm_opt_args_keep_simd_and_avoid_relaxed_simd() {
+        let args = super::wasm_opt_args(
+            Path::new("target/wasm32-unknown-unknown/release/mesh_wasm.wasm"),
+            Path::new("ui/assets/mesh-wasm.wasm"),
+        );
+        assert!(args.iter().any(|a| a == "-Oz"));
+        assert!(args.iter().any(|a| a == "--enable-simd"));
+        assert!(!args.iter().any(|a| a.contains("relaxed-simd")));
+        assert!(args.iter().any(|a| a == "ui/assets/mesh-wasm.wasm"));
     }
 
     #[test]

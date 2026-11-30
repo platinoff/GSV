@@ -2436,7 +2436,16 @@ Vision companions: `gsv-versus-ai-vision-q4k.gguf` (2048), `inkling2-vision-q4k.
 | ECO-11.12 `t-1795943658718260800` | orr_desktop | description overclaim (explorer/ffmpeg legacy) | free-lane, docs |
 | ECO-11.13 `t-1795943658848677700` | gsv | RAM-поріг у cycle-watch/sys-history | free-lane, read-only сигнал |
 
-**Не дублюємо:** ORR CI `3f20f6a`, ECO-9.4/9.7, ECO-8.2/7.3, ECO-4/7.7/8.4, RB-*; жодного image→answer/quality-claim (G13 blocked).
+**Owner-рішення 2026-11-29 (9.4 = A, 9.7 = A) — виконано:** toolchain лишається floating
+`stable-x86_64-pc-windows-gnu`, локально `rustup update` → **rustc/cargo 1.100.1**; Binaryen
+**version_133** встановлено, додано `cargo xtask wasm-opt` (`-Oz --enable-simd --strip-debug`,
+без relaxed SIMD). `ui/assets/mesh-wasm.wasm` **28 035 → 20 084 B**, sha256
+`96e250bd23e1ad23205db196f7e62d56c99d74d248a431138563870a2b769360`; JS fallback і Q4_K
+golden (`cargo test -p mesh-wasm` 2/2 + `diag_wasm_q4k_golden` ok) без змін. Live
+`/assets/mesh-wasm.wasm` віддає 20 084 B після `POST /api/update/apply`. GSV `cargo test`
+**616 passed / 0 failed / 5 ignored** на 1.100.1.
+
+**Не дублюємо:** ORR CI `3f20f6a`, ECO-8.2/7.3, ECO-4/7.7/8.4, RB-*; жодного image→answer/quality-claim (G13 blocked).
 
 **Owner go 2026-11-29 («продовжуй») для двох gated рядків:** ECO-11.3 rusty-engine CI
 `93c4924` pushed · ECO-11.6 poolAI `sha256$` hash + `POOLAI_BOOTSTRAP_ADMIN_PASSWORD`

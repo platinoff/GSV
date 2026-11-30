@@ -6,7 +6,11 @@ owner go «продовжуй». Включно з warn-only `[lints.cargo]` у 
 `sha256$` hash у poolAI замість plaintext. Hard-rotation/KDF — окремі owner-рішення. Звіт `docs/gsv/reports/ECOSYSTEM_PROBLEM_AUDIT_2026-11-29.md`, план
 `docs/superpowers/plans/2026-11-29-eco11-ecosystem-hardening.md`, GSV RAM-сигнал у
 `src/boxes/xtask.rs` (`ram_pressure_reason` + `/api/sys/metrics`, read-only). GSV
-`cargo test` 615/0, clippy `-D warnings`, loc-audit 99.68 %. Усі remote-репо pushed;
+`cargo test` 615/0, clippy `-D warnings`, loc-audit 99.68 %. **Оновлення 2026-11-30:**
+owner go 9.4 = A → rustc/cargo **1.100.1** (floating GNU pin без зміни файлів); 9.7 = A →
+Binaryen 133 + `cargo xtask wasm-opt`, `mesh-wasm.wasm` **20 084 B** / sha256
+`96e250bd…76360`, live `:9999` віддає новий артефакт, GSV `cargo test` **616/0 / 5 ignored**.
+Усі remote-репо pushed;
 `gsv-wgpu`/`mesh-node` локальні коміти без remote (owner-gate).
 
 ## Сталий стан (2026-11-28 — GSV `5d6d058` / rusty-engine `81262f8` / LinFS `19dd53f` / sport-forcast `8ec013c` / adoreble_wifi `141ede0` · crate `0.249.0` (звірка 2026-11-28); GASV G32–G49 done; **streaming 4-bit MoE FWD-1…8 + LOAD-0…6 + SCALE-1a + PEER-1 завершено**; **ecosystem repair 22/22 items закрито**; G13 blocked, G19 blocked; vision rev 516, next PH-S3139)

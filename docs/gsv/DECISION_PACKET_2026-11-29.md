@@ -53,3 +53,16 @@ C0–C4 і S1–S4 закриті; живий бінарник перекопі�
 
 Достатньо рядка на кшталт: «9.4 = A; 9.7 = B; PH-1202 = A, шлях …; ремоти = A».
 Кожен вибраний пункт стає окремим тікетом з одним комітом і доказами.
+
+## 7. Прийняті рішення (2026-11-29, owner через `question`)
+
+- **9.4 = A** — лишаємо floating `stable-x86_64-pc-windows-gnu`; локально виконано
+  `rustup update stable-x86_64-pc-windows-gnu` → `rustc/cargo 1.100.1` (було 1.100.0).
+  Точний pin у `rust-toolchain.toml` НЕ вводимо; `RUSTUP_TOOLCHAIN` не експортуємо.
+- **9.7 = A** — Binaryen встановлено (`pacman -S mingw-w64-ucrt-x86_64-binaryen`,
+  `wasm-opt version 133`). Додано `cargo xtask wasm-opt` (post-build `mesh-wasm` → `ui/assets`),
+  `-Oz --enable-simd --strip-debug`, без relaxed SIMD. Артефакт: **20 084 B**
+  (було 28 035 B), sha256 `96e250bd23e1ad23205db196f7e62d56c99d74d248a431138563870a2b769360`.
+  JS fallback і Q4_K native golden без змін; live-застосування — окремий крок `POST /api/update/apply`.
+- PH-1202 / G19 / `:8091` / rebook / ремоти / telenetis restart — **рішень не оголошено**,
+  рядки лишаються відкритими.

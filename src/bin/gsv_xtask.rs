@@ -1744,6 +1744,16 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        "wasm-opt" => match xtask::build_mesh_wasm(&root) {
+            Ok(report) => {
+                println!("{report}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("wasm-opt: {e}");
+                ExitCode::FAILURE
+            }
+        },
         other => {
             eprintln!("gsv-xtask: unknown task '{other}'\n{}", xtask::help_text());
             ExitCode::FAILURE
