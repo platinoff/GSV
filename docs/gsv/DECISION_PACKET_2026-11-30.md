@@ -27,3 +27,26 @@
 Жодного image→answer/quality-claim (G13 blocked), жодного підняття `:8091`/`:20128` без go,
 жодного `git add -A`, секретів і RB-* тікетів. Кожен вибраний пункт = окремий тікет,
 один коміт у дереві продукту, push тільки за законом продукту.
+
+## 8. Owner-відповідь і виконання (2026-11-30)
+
+Owner: **«Рекомендований набір»** — PH-1202/B, G19/B, 8.4/B, 7.7/B, remotes/A,
+telenetis/B, KDF/B, P6.2/go, ECO-4/read-only go.
+
+**Закрито B-рядки:** PH-1202 `t-1792860678736698200` (документований gap, без oracle),
+G19 `t-1795349626351586200` (deferred), ECO-7.7 `t-1793990508000000000` (workspace лишається
+ignored), ECO-8.4 `t-1794211240000000000` (`:8091` policy-down). `owner_gated` прапорець для
+двох останніх знято прямим редагуванням `tickets.jsonl` (MCP не має API), що зафіксовано в нотатках.
+
+**Remotes/A — підготовка (створити репо має owner; `gh` на цьому боксі відсутній):**
+
+```bash
+git -C /s/rust/GSV-WGPU remote add origin https://github.com/platinoff/GSV-WGPU.git
+git -C /s/rust/GSV-WGPU push -u origin main      # HEAD 6400b01
+git -C /s/rust/mesh-node remote add origin https://github.com/platinoff/mesh-node.git
+git -C /s/rust/mesh-node push -u origin main     # HEAD d11c330
+```
+
+**ECO-4a** `t-1796027647990820400` — read-only інвентар:
+[`reports/ECO4_READONLY_INVENTORY_2026-11-30.md`](reports/ECO4_READONLY_INVENTORY_2026-11-30.md);
+жодного видалення. P6.2 (оркестратор, перший модуль) — окремий CI-only дренаж.
