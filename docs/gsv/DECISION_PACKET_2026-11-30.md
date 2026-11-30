@@ -59,5 +59,9 @@ git -C /s/rust/mesh-node push -u origin main     # HEAD d11c330
 
 **P6.2b** `t-1796044943601361800` — CI run **1719** green (14 ✅ / 0 ❌ / 2 path-filter skips)
 для модуля 1; модуль 2 (raid) additive: `tests/p62_raid_wire_contracts.rs` (P62-RAID-01…03) +
-FM-рядок `MODULE-P62-RAID`; push `707f785d9` (vision rev 501 drift green). Залишились модулі
-3–4 (discovery/ui-admin) і саме згортання ≥40 ceremony-сьютів — CI-робота.
+FM-рядок `MODULE-P62-RAID`; push `707f785d9` (vision rev 501 drift green).
+
+**P6.2c** `t-1796066814401871200` — CI run **1720** green для модуля 2; модуль 3 (discovery)
+additive: `tests/p62_discovery_negative_contracts.rs` (P62-DISC-01…02 — blank `peer_id` → 400)
++ FM-рядок `MODULE-P62-DISC`; push `98492357b` (vision rev 502 drift green, targeted test 1/1).
+Залишились модуль 4 (ui-admin) і саме згортання ≥40 ceremony-сьютів — CI-робота.
