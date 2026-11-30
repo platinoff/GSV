@@ -49,4 +49,10 @@ git -C /s/rust/mesh-node push -u origin main     # HEAD d11c330
 
 **ECO-4a** `t-1796027647990820400` — read-only інвентар:
 [`reports/ECO4_READONLY_INVENTORY_2026-11-30.md`](reports/ECO4_READONLY_INVENTORY_2026-11-30.md);
-жодного видалення. P6.2 (оркестратор, перший модуль) — окремий CI-only дренаж.
+жодного видалення.
+
+**P6.2a** `t-1796029553211388500` — перший модуль (orchestrator) зроблено additive-слайсом:
+`tests/p62_orchestrator_parametric.rs` (4 кейси) + FM-рядок `MODULE-P62-ORCH`; пуш
+`810d02169` (pre-push vision drift rev 500 green). Батьківський **P6.2 лишається
+`in_progress`**: повний `cargo test-ci` і згортання ≥40 ceremony-сьютів — тільки на CI/окремому
+вузлі (RAM/EDR), без CI-доказу тести не видаляємо.
