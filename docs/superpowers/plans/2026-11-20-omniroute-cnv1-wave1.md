@@ -1,6 +1,6 @@
-# CNV-1 — omniroute TS→Rust (Wave 1–29 progress)
+# CNV-1 — omniroute TS→Rust (Wave 1–30 progress)
 
-**Status:** Wave 1–29 done (bounded slices) · **Date:** 2026-11-30 (W29 sync)  
+**Status:** Wave 1–30 done (bounded slices) · **Date:** 2026-11-30 (W30 sync)  
 **Ticket:** CNV-1 (owner: exempt-till-epic → epic started)  
 **Repo:** `S:\rust\omniroute` (origin `https://github.com/platinoff/OmniRoute` fork in use, branch `release/v3.8.50`)  
 **Scope reality:** 8,263 tracked TS/JS-family files deferred under CNV-1 (Next.js 16 app + `open-sse/` streaming engine + Electron + CLI + tests + scripts). Full migration is a multi-wave epic; waves deliver additive, bounded, testable ports without breaking existing npm/Node runtime.
@@ -349,12 +349,25 @@
 `/usr/bin/link.exe` (coreutils) shadows the MSVC linker — gates ran with
 `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu` (session-local override, no file change).
 
+## Wave 30 (opt-in napi/wasm/adapter exposure for W29 helpers) — done
+
+| ID | Deliverable | Status |
+|----|-------------|--------|
+| W30-NAPI | Opt-in napi exports: `compressionClamp01`, `compressionClampPercentage`, `compressionClampComboDepth`, `compressionRoundCurrency`, `compressionNormalizeGttsLang`, `compressionChunkGttsText` | done (`ee851e6`) |
+| W30-WASM | Same six exports via `wasm-bindgen` under `#[cfg(target_arch = "wasm32")]` | done |
+| W30-ADAPTER-SMOKE | `NativeBinding` fields + typed wrappers in `open-sse/services/compression/nativeRust.ts`; `compression_value_utils_ok` golden assertions in `scripts/cnv1-smoke-rust-bridge.mjs` | done |
+| W30-GATES | `cargo fmt --all -- --check`, clippy `-D warnings` for napi/compression/sse/gcf, tests compression **66** / sse **16** / gcf **16**, `cargo build -p omniroute-wasm --target wasm32-unknown-unknown --release` ok | done |
+| W30-COMMIT | Conventional commit in omniroute + push | done (`ee851e6`) |
+
+**W30 implementation:** additive, opt-in boundaries only; no default runtime wiring and
+no TS call-site changes. Smoke script not executed here (node/npm absent in this env);
+the graceful exit-2 bridge-unavailable path is unchanged.
+
 ## Proposed next waves (owner-prioritized, in order)
 
 | Wave | Candidate | Rationale | Risk |
 |------|-----------|-----------|------|
-| W30 | Protocol/primitives continued — opt-in napi/wasm/adapter exposure for the W29 value/chunk helpers (adapter ergonomics), with parity smoke where useful | deepen hot-path/core leverage behind opt-in boundaries | M/L |
-| W31+ | Services/handlers/routes/domain slices, incremental strangler-fig | broad app impact | L/XL |
+| W31+ | Services/handlers/routes/domain slices, incremental strangler-fig — needs explicit owner prioritization before starting | broad app impact | L/XL |
 | W31+ | Services/handlers/routes/domain slices, incremental strangler-fig | broad app impact | L/XL |
 
 > W2 hardening option open: TS-shared golden vectors/fixture harness for GCF.
