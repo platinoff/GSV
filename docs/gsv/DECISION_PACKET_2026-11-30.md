@@ -56,3 +56,8 @@ git -C /s/rust/mesh-node push -u origin main     # HEAD d11c330
 `810d02169` (pre-push vision drift rev 500 green). Батьківський **P6.2 лишається
 `in_progress`**: повний `cargo test-ci` і згортання ≥40 ceremony-сьютів — тільки на CI/окремому
 вузлі (RAM/EDR), без CI-доказу тести не видаляємо.
+
+**P6.2b** `t-1796044943601361800` — CI run **1719** green (14 ✅ / 0 ❌ / 2 path-filter skips)
+для модуля 1; модуль 2 (raid) additive: `tests/p62_raid_wire_contracts.rs` (P62-RAID-01…03) +
+FM-рядок `MODULE-P62-RAID`; push `707f785d9` (vision rev 501 drift green). Залишились модулі
+3–4 (discovery/ui-admin) і саме згортання ≥40 ceremony-сьютів — CI-робота.
