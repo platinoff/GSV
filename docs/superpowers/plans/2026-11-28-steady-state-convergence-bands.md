@@ -73,6 +73,13 @@
 | **C4c** | telenetis / adoreble_wifi | T23.1/T26.1/T32.1 і QR-онбординг пірів — тільки з живими телефонами; без них чесно `blocked` | live-перевірка | телефони — owner |
 | **C5** | owner | ECO-9.4 pin, ECO-9.7 Binaryen, `:8091`, rebook RB-*, PH-1202 oracle, G19, PH-1206 | рішення власника, не планується | **так** |
 
+**Звірка 2026-12-01:** **C1 ✅** (MEMORY plugin HEADs/disk звірено з `products --state`),
+**C2 ✅** (wire/UI `owner_gated` присутній живо — перевірено `GET /api/tickets`),
+**C3 ✅** (`docs/gsv/GSV_LIVE_LOCKSTEP_RUNBOOK.md`),
+**C4b ✅** (`docs/gsv/FORWARD_PLUGIN_LOCAL_COMMITS_INVENTORY.md`; remote **не** створювався),
+C4a — HEAD `08079424` уже запушено, MTP-блок ECO-8.2 лишається; C4c — без живих телефонів;
+C5 — owner. Кожен виконаний бенд = окремий тікет і коміт у GSV.
+
 ## 5. Definition of done (кожен бенд)
 
 - `gsv_tickets_done` з evidence: команди + exit codes, змінені файли, HEAD, artifact hash якщо wasm.
