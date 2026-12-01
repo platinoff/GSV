@@ -59,4 +59,21 @@ do not kill `target/live/` before GSV tests/builds; do not start `:8091` / tunne
 User-scope MCP; do not claim a row held by another worker; stale rows return to `open`
 only via `gsv_tickets_reclaim`.
 
-**Recommended next action:** claim CI-2 (smallest unblocked red), fix, verify CI, then CI-1.
+## 6. CI-2 reproduction attempt (2026-12-01, execution start)
+
+Claimed CI-2 and attempted local reproduction:
+
+- `cargo clippy --all-targets -- -D warnings` with the GNU host toolchain on Windows →
+  **green, 0 warnings**. The failure is genuinely Linux-only code.
+- Cross-check with `--target x86_64-unknown-linux-gnu` (target installed) fails before
+  reaching the crate: `openssl-sys 0.9.118` needs a Linux sysroot / `PKG_CONFIG_SYSROOT_DIR`.
+  GitHub logs for the failing job are sign-in gated (API logs endpoint 403), so the exact
+  clippy diagnostic is only available on an Ubuntu runner.
+
+**Conclusion:** CI-2 needs an Ubuntu runner (or a prepared Linux sysroot); the ticket was
+returned to `open` via `gsv_tickets_reclaim` — no false "fixed" claim. Same constraint
+likely applies to CI-1's failing `windows` job (reproduce on the matching host). Execute
+those two via CI-capable environment; CI-3/CI-4 additionally need Node/npm.
+
+**Recommended next action:** run CI-2 on an Ubuntu runner / prepared sysroot, then CI-1,
+then CI-3/CI-4 with CI-runner access.
