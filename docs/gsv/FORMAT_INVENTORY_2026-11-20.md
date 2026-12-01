@@ -107,6 +107,46 @@ Canon allowed formats: `.rs`, `.md`, `.mdc`, `.json`, `.js`, `.wasm`. Classifica
 | 1 | vale-config |
 | 2140 | vendored llama.cpp (owner) |
 
+## 2026-12-01 recheck — тези та рекомендації
+
+Свіжий `cargo xtask inventory` (той самий канон і класифікатор):
+
+| Метрика | 2026-11-20 | **2026-12-01** | Коментар |
+|---|---:|---:|---|
+| allowed | 4,494 | **4,627** | +133 — нові `.rs`/`.md`/`.json` від CNV-1 W29/W30, P6.2 module 4, GSV-утиліт |
+| violating | 22,570 | **24,162** | зростання майже повністю генерати (`data/*.bin` тощо), не source |
+| tracked violating | 9,266 | **9,271** | +5 — тікети/плани (`.jsonl`/`.md` уже в exempt/allowed межах) |
+| exempt | 1,329 | **2,917** | зростання згенерованих артефактів, класифікованих за реєстром |
+| deferred | 21,241 | **21,244** | без змін по суті (CNV-1 8,265; CMake 7,985; LLVM 256; llama.cpp 2,140; rebook 2,555) |
+| **actionable** | **0** | **2 → 1** | див. нижче; **tracked actionable = 0** |
+| untracked | 13,304 | **14,891** | згенеровані/vendor-дерева — не ціль прибирання без owner |
+
+### Тези (дозволене / не дозволене)
+
+1. **Канон не порушено:** `.rs`, `.md`, `.mdc`, `.json`, `.js`, `.wasm` — дозволені; усе інше —
+   violation, який має причину **exempt** або **deferred**. Tracked actionable = **0**, тобто
+   жодного зареєстрованого файлу, який треба терміново конвертувати/видалити, немає.
+2. **SEC-правило тримає:** tracked `.env`/`.pem`/`.key`/`.token` ніколи не ви звільняються;
+   у поточному скані таких у tracked-індексі немає.
+3. **Два нові actionable — оба в GSV, оба untracked:**
+   - `data/vision_chat_prefix.f32` (16 384 B, сирий f32-вектор) — FMT-1: додано `.f32` до
+     `binary-artifact` у класифікаторі + реєстрі + юніт-тест; файл **не видалявся**.
+   - `./1` (3.2 MB ASCII, список шляхів, mtime 2026-12-01 14:30) — схоже на випадковий
+     shell-redirect артефакт; **FMT-2 чекає owner-рішення** — не чіпати без явного go.
+4. **CNV-1 (omniroute 8,265 deferred):** W29/W30 додали Rust-порти й opt-in napi/wasm
+   експозицію; рекомендація — продовжувати bounded `.rs`-порти + `.wasm`/тонкий `.js`,
+   без масового TS→Rust і без npm/Node у нашому середовищі.
+5. **Vendored toolchains і upstream** (CMake 7,985 · LLVM 256 · llama.cpp 2,140 · ECO-8.2
+   patch-set 9) — owner-managed build dependencies; **не конвертувати, не видаляти**,
+   зміни лише разом із owner-апгрейдом.
+6. **rebook 2,555** — недоторканний books track; **mesh-node 16** — owner gated;
+   **rusty-engine model artifacts 18** — ваги, never convert.
+7. **Згенероване (untracked 14,891, exempt 2,917)** — результат роботи інструментів/тестів;
+   рекомендація: тримати `data/*` gitignored, не робити `git add -A`, не чистити без S0-disk
+   і owner-рішення.
+8. **Для нових файлів**: перед додаванням не-дозволеного типу — або новий exempt у реєстрі +
+   код + тест в одному коміті, або свідомий deferred із тікетом; silence = actionable.
+
 ## CNV status (recheck)
 
 - **CNV-1:** omniroute `*.ts/tsx/mjs/jsx/cjs/mts/cts` — **exempt-till-epic** (deferred **8,265** після CNV-1 W1–W16, incl. opt-in bridge `.ts/.mjs`). Логічний шлях: bounded Rust `.rs` + opt-in `.wasm`/`.js` інтеграції, strangler-fig. Runtime TS лишається source of truth.
