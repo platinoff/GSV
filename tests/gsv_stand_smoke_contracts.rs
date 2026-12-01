@@ -297,3 +297,36 @@ fn boot_verify_bin_declared_with_four_probes() {
         assert!(src.contains(probe), "boot-verify must define {probe}");
     }
 }
+
+/// FW-1 / LOAD-5: the live `wgpu_page_r3` case must check the same octet-stream
+/// chunk path the `/wgpu` page actually fetches. Regression for the 2026-12-01
+/// false negative: the checker still looked for the legacy base64 `chunk?key=`.
+#[test]
+fn stand_smoke_wgpu_chunk_path_matches_page() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let smoke_src = std::fs::read_to_string(root.join("src/bin/gsv_http_stand_smoke.rs"))
+        .expect("stand smoke source readable");
+    let page_src =
+        std::fs::read_to_string(root.join("src/boxes/wgpu.rs")).expect("wgpu page source readable");
+
+    const RAW: &str = "api/wgpu/weights/chunk/raw?key=";
+    assert!(
+        page_src.contains(RAW),
+        "/wgpu page must use the LOAD-5 raw chunk path"
+    );
+    assert!(
+        smoke_src.contains(RAW),
+        "stand-smoke must check the LOAD-5 raw chunk path"
+    );
+    assert!(
+        !smoke_src.contains(".find(\"api/wgpu/weights/chunk?key=\")"),
+        "stale legacy chunk path must not remain in the checker"
+    );
+
+    let cached = page_src.find("idbGet(c)").expect("R3 read in page source");
+    let net = page_src.find(RAW).expect("network fetch in page source");
+    assert!(
+        cached < net,
+        "R3 read must precede network fetch in /wgpu page"
+    );
+}

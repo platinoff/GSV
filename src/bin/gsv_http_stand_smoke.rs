@@ -225,8 +225,11 @@ async fn check_wgpu_page_r3(client: &Client, base: &str) -> Result<(), String> {
     let cached = body
         .find("idbGet(c)")
         .ok_or_else(|| format!("{url}: idbGet(c) not found"))?;
+    // LOAD-5 replaced the base64 `chunk?key=` GET with the octet-stream
+    // `chunk/raw?key=` path in the /wgpu page. Keep the checker pinned to the
+    // same canonical path the page actually uses (gsv_wgpu_contracts test).
     let net = body
-        .find("api/wgpu/weights/chunk?key=")
+        .find("api/wgpu/weights/chunk/raw?key=")
         .ok_or_else(|| format!("{url}: chunk fetch path not found"))?;
     if cached >= net {
         return Err(format!("{url}: R3 read must precede network fetch"));
