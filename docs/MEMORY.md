@@ -6,9 +6,9 @@
 
 ## Стан (звірка 2026-11-28 — HEAD `5d6d058`)
 
-- **Crate/хаб:** `0.249.0`, 61 MCP tool, `version_lag=false` / `update_available=true` (mtime-відставання бінарника, версію для багфіксу не bump-или); S: 41 GiB вільно, `target/` 18 GiB.
+- **Crate/хаб:** `0.249.0`, 61 MCP tool, `version_lag=false` / `update_available=true` (mtime-відставання бінарника, версію для багфіксу не bump-или); S: ~23 GiB вільно, `target/` ~30 GiB (звірка 2026-12-01).
 - **Борд:** 1000 рядків — 968 `done`, 9 `open`, 16 `blocked`, 4 `cancelled`, 2 `skipped`; 6 open-рядків мають `owner_gated:true` (поле в коді з `9779592`).
-- **Плагіни (усі clean за `products --state`):** rusty `81262f8` · LinFS `19dd53f` · poolAI `1fb78d485` · omniroute `32b1b08` · telenetis `bc81a69` · llama-rs `1b754b4` · sport `8ec013c` · adoreble `141ede0` · rebook `869bef8` · ORR `337b2b1` · CoreBoard `a60a446`. Remote **нема** в gsv-wgpu `9c65f59` і mesh-node `08cf81b`.
+- **Плагіни (усі clean за `products --state`, звірка 2026-12-01):** rusty `93c4924` · LinFS `19dd53f` · poolAI `dfa092ab3` · omniroute `ee851e6` · telenetis `8f40cd6` · llama-rs `08079424` · sport `66b5259` · adoreble `ce51265` · rebook `869bef8` · ORR `7ca9fd0` · CoreBoard `2000a70`. Remote **нема** в gsv-wgpu `6400b01` і mesh-node `d11c330` (інвентар: `docs/gsv/FORWARD_PLUGIN_LOCAL_COMMITS_INVENTORY.md`).
 - **Keep-live:** gsv up; telenetis / llama-rs / rusty / omniroute down (omniroute `policy-down`, не піднімати).
 - **Гейти:** ratio **99.68%** (stretch-96), vision rev **516** (1261 nodes / 562 edges), next **PH-S3139**, sync drift `ok`.
 - **План:** [`superpowers/plans/2026-11-28-steady-state-convergence-bands.md`](superpowers/plans/2026-11-28-steady-state-convergence-bands.md).
