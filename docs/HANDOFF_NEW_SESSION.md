@@ -27,6 +27,13 @@ llama-rs/rusty down, omniroute policy-down, poolAI `:8091` down (owner-gate). P6
 `t-1793795030452014000`. Сесійний тікет `t-1796069061668321300`. Межа без змін: `:8091`,
 токени, `target/live`, `git add -A` — не чіпати.
 
+**Закриття сесії 2026-11-30 (пізній зріз):** усі хендсофф-рядки закрито — omniroute W29
+`7885e01` + W30 `ee851e6`, poolAI P6.2 module 4 `97656fb12` (vision rev 503), GSV-board
+`64a4bab`. Усі репо чисті; хаб up, 61/61 tools, 23.3 GiB free. poolAI CI run **1722** ще
+`in_progress` — вердикту немає. Розблокованих рядків більше немає: PH-S3139 = покажчик черги,
+W31+ — owner-пріоритет, решта — owner/runtime-gated. Нова сесія = свіжий product pick.
+Деталі: [`gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md`](gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md) §6.
+
 ## Сталий стан (2026-11-28 — GSV `5d6d058` / rusty-engine `81262f8` / LinFS `19dd53f` / sport-forcast `8ec013c` / adoreble_wifi `141ede0` · crate `0.249.0` (звірка 2026-11-28); GASV G32–G49 done; **streaming 4-bit MoE FWD-1…8 + LOAD-0…6 + SCALE-1a + PEER-1 завершено**; **ecosystem repair 22/22 items закрито**; G13 blocked, G19 blocked; vision rev 516, next PH-S3139)
 
 | Що | Значення |
