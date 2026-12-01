@@ -216,9 +216,9 @@ fn exempt_reason(rel: &str) -> Option<&'static str> {
         "http" => Some("ide-http-client"),
         "csv" => Some("data-export"),
         "exe" | "dll" => Some("release-binary"),
-        "bin" | "gguf" | "safetensors" | "img" | "xz" | "pth" | "onnx" | "mp4" | "mov" | "webm"
-        | "pdf" | "icns" | "mp3" | "wav" | "m4a" | "gz" | "bz2" | "zst" | "zip" | "7z" | "tar"
-        | "tgz" | "qch" | "inv" | "hex" | "sig" => Some("binary-artifact"),
+        "f32" | "bin" | "gguf" | "safetensors" | "img" | "xz" | "pth" | "onnx" | "mp4" | "mov"
+        | "webm" | "pdf" | "icns" | "mp3" | "wav" | "m4a" | "gz" | "bz2" | "zst" | "zip" | "7z"
+        | "tar" | "tgz" | "qch" | "inv" | "hex" | "sig" => Some("binary-artifact"),
         "log" | "pid" => Some("runtime-output"),
         "patch" => Some("patch-set"),
         "sh" => Some("shell-ops-script"),
@@ -645,6 +645,18 @@ mod tests {
         assert_eq!(
             classify("rusty-engine/data/models/m.gguf", false),
             Class::Deferred("model weights/source artifacts")
+        );
+    }
+
+    #[test]
+    fn classify_generated_f32_is_binary_artifact() {
+        assert_eq!(
+            classify("GSV/data/vision_chat_prefix.f32", false),
+            Class::Exempt("binary-artifact")
+        );
+        assert_eq!(
+            classify("GSV/data/moe_forward_checkpoint.f32", true),
+            Class::Exempt("binary-artifact")
         );
     }
 

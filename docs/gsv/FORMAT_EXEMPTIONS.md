@@ -28,7 +28,7 @@ below would otherwise match.
 | `ui-glue` | `*.html`, `*.css` | Thin UI glue (AGENTS.md; `ratio.rs` exempt). |
 | `docs-assets` | `*.svg`, `*.png`, `*.jpg`, `*.jpeg`, `*.gif`, `*.webp`, `*.ico` | Binary/pixel assets for docs (CNV-5: png/jpg exempt, svg not touched). |
 | `metadata-ring` | `*.jsonl` | Append-only rings/telemetry/tickets metadata. |
-| `binary-artifact` | `*.exe`, `*.dll`, `*.bin`, `*.gguf`, `*.safetensors`, `*.img`, `*.xz`, `*.pth`, `*.onnx`, `*.mp4`, `*.mov`, `*.webm`, `*.pdf`, `*.icns`, `*.mp3`, `*.wav`, `*.m4a`, `*.gz`, `*.bz2`, `*.zst`, `*.zip`, `*.7z`, `*.tar`, `*.tgz`, `*.qch`, `*.inv`, `*.hex`, `*.sig` | Build/model/media/compressed/binary artifacts (weights never converted). |
+| `binary-artifact` | `*.exe`, `*.dll`, `*.bin`, `*.f32`, `*.gguf`, `*.safetensors`, `*.img`, `*.xz`, `*.pth`, `*.onnx`, `*.mp4`, `*.mov`, `*.webm`, `*.pdf`, `*.icns`, `*.mp3`, `*.wav`, `*.m4a`, `*.gz`, `*.bz2`, `*.zst`, `*.zip`, `*.7z`, `*.tar`, `*.tgz`, `*.qch`, `*.inv`, `*.hex`, `*.sig` | Build/model/media/compressed/binary artifacts (weights and raw f32 tensors never converted; `*.f32` added 2026-12-01 for `data/vision_chat_prefix.f32`). |
 | `release-binary` | `*.exe`, `*.dll` | Covered by `binary-artifact` (kept for registry clarity). |
 | `runtime-output` | `*.log`, `*.pid` | Process output. |
 | `db-migrations` | `*.sql` | Native migration dialect. |
