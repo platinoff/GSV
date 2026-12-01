@@ -585,3 +585,20 @@ fn page_forces_wasm_for_phone_weights_matvec() {
         "WASM cache guard must stay present"
     );
 }
+
+/// Axe/Lighthouse 2026-12-01: the sticky worker start button had white text on
+/// #16a34a (3.29:1) and the page had no main landmark. Both are a11y regressions.
+#[test]
+fn page_a11y_contrast_and_main_landmark() {
+    let page = gsv::boxes::wgpu::page();
+    assert!(
+        page.contains(".sticky button.go{background:#15803d}"),
+        "worker start button must use a >=4.5:1 white-on-green background"
+    );
+    assert!(
+        !page.contains(".sticky button.go{background:#16a34a}"),
+        "the old 3.29:1 green must not come back"
+    );
+    assert!(page.contains("<main>"), "page needs a main landmark");
+    assert!(page.contains("</main>"), "main landmark must be closed");
+}

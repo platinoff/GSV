@@ -2806,7 +2806,7 @@ details[open] summary::after{content:'▾'}
 .detail-body{padding:6px 10px 10px;border-top:1px solid var(--line)}
 .sticky{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:8px env(safe-area-inset-right) 8px env(safe-area-inset-left);background:rgba(11,15,26,.92);backdrop-filter:blur(8px);border-top:1px solid var(--line);z-index:70}
 .sticky button{flex:1;min-height:52px;font-size:13px;font-weight:600}
-.sticky button.go{background:#16a34a}
+.sticky button.go{background:#15803d}
 .sticky button.stop{background:#dc2626}
 .netbar{position:fixed;bottom:72px;left:0;right:0;display:none;background:#7f1d1d;color:#fecaca;padding:6px 10px;font-size:11px;text-align:center;z-index:60}
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -2818,6 +2818,7 @@ details[open] summary::after{content:'▾'}
   <h1>GSV · mesh worker</h1>
   <span id="cap" class="badge">checking…</span>
 </header>
+<main>
 <section class="kp">
   <div class="row"><span class="k">Local model (peers)</span><span class="k" style="color:var(--accent2)">● Live</span></div>
   <div class="v" id="kpStats">—</div>
@@ -2861,6 +2862,7 @@ details[open] summary::after{content:'▾'}
   <summary>Diagnostic log</summary>
   <div class="detail-body"><pre id="out">idle</pre></div>
 </details>
+</main>
 <div id="netbar" class="netbar">⚠ hub unreachable — retrying…</div>
 <div class="sticky">
   <button id="wjoin" class="go" onclick="startWorker()">Start mesh worker</button>
