@@ -39,7 +39,7 @@ The tracking-issue step failure is a second, separate defect.
 |---|---|---|---|---|
 | **P0.1** | `t-1796147172570432900` **CI-2** Ubuntu Clippy | adoreble_wifi | smallest, unblocked, platform-only lint | `cargo clippy --all-targets -- -D warnings` + fmt/test; one commit + push; verify next CI green |
 | **P0.2** | `t-1796147172455411300` **CI-1** xtask check | llama-rs | engine gate red on master | reproduce with GNU toolchain; **do not touch llama-cpp-2 `=0.1.154` pin** (ECO-8.2 is owner-gated) |
-| **P1** | `t-1796147172719339200` **CI-3** release-green HARD | omniroute | real quality drift on release branch | needs CI-runner artifact (`_artifacts/release-green`) or authorized API; Node/npm absent locally; never weaken HARD checks to force green |
+| **P1** | `t-1796147172719339200` **CI-3** release-green HARD | omniroute | real quality drift on release branch | **CI-runner only**: read HARD list from the CI artifact (`_artifacts/release-green`) via API; no local npm/Node by ecosystem rule; never weaken HARD checks to force green |
 | **P2** | `t-1796147172832407900` **CI-4** tracking-issue step | omniroute | workflow robustness | owner-review recommended before changing notification semantics; keep verdict authoritative |
 
 ## 4. Definition of done per ticket
@@ -73,7 +73,9 @@ Claimed CI-2 and attempted local reproduction:
 **Conclusion:** CI-2 needs an Ubuntu runner (or a prepared Linux sysroot); the ticket was
 returned to `open` via `gsv_tickets_reclaim` — no false "fixed" claim. Same constraint
 likely applies to CI-1's failing `windows` job (reproduce on the matching host). Execute
-those two via CI-capable environment; CI-3/CI-4 additionally need Node/npm.
+those two via a CI-capable environment. CI-3/CI-4 are CI-runner/API-only — no local
+npm/Node execution is allowed by the ecosystem rules (global `AGENTS.md`), so the
+gate list must be read from the CI artifact and the fix verified by a new CI run.
 
 **Recommended next action:** run CI-2 on an Ubuntu runner / prepared sysroot, then CI-1,
 then CI-3/CI-4 with CI-runner access.
