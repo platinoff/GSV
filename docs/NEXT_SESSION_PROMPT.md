@@ -19,7 +19,7 @@ module 4, **CI-only**), `t-1796069074739681100` (telenetis relay, **owner-gated*
 **Закриття сесії 2026-11-30 (пізній зріз):** усі хендсофф-рядки виконано — omniroute
 **W29** (`7885e01`) + **W30** (`ee851e6`), poolAI **P6.2 module 4** (`97656fb12`, FM
 MODULE-P62-UIADMIN, vision rev 503), GSV-board `64a4bab`. Усі три репо чисті; хаб up,
-61/61 tools, 23.3 GiB free. CI run **1722** для poolAI ще `in_progress` — вердикту немає.
+61/61 tools, 23.3 GiB free. CI run **1722** для poolAI `success` (14 ✅ / 0 ❌ / 2 skips) — FM MODULE-P62-UIADMIN = CI green.
 Більше розблокованих рядків немає: PH-S3139 = лише покажчик черги, W31+ — owner-пріоритет,
 решта — owner/runtime-gated. Нова сесія починається зі свіжого product pick, не з
 неявного продовження. Фінальний зріз: [`gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md`](gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md) §6.

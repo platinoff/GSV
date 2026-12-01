@@ -86,9 +86,10 @@ unblocked work. Final verified state:
 | Tickets closed | `t-1796069061668321300` (AGI-12) · `t-1796069074862894600` (W29/W30 handoff) · `t-1796071921283713100` (W30) · `t-1796069074573518000` (P6.2 module 4) |
 | Still open | ECO-4 (owner decisions) · telenetis relay ×3 (owner-gated) · P6.2 parent (final ≥40-suite collapse, CI/runner) |
 
-**CI proof still pending:** poolAI GitHub Actions run **1722** for `97656fb12`
-was `in_progress` at close (previous full runs take ~2 h). No conclusion is claimed
-here; the ticket note records the pending status explicitly.
+**CI proof closed 2026-12-01:** poolAI GitHub Actions run **1722** for `97656fb12`
+completed **`success`** at 2026-11-30T23:30:14Z — **14 jobs success** (incl. Test Suite
+`ubuntu-latest` + `windows-latest`), **0 failures**, 2 path-filter skips (Pa11y WCAG /
+Playwright E2E). FM row MODULE-P62-UIADMIN updated to "CI green" accordingly.
 
 **No further unblocked code lane exists this session:** PH-S3139 is only a queue
 pointer (no concrete band), W31+ needs explicit owner prioritization (L/XL

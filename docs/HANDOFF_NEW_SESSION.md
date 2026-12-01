@@ -29,8 +29,8 @@ llama-rs/rusty down, omniroute policy-down, poolAI `:8091` down (owner-gate). P6
 
 **Закриття сесії 2026-11-30 (пізній зріз):** усі хендсофф-рядки закрито — omniroute W29
 `7885e01` + W30 `ee851e6`, poolAI P6.2 module 4 `97656fb12` (vision rev 503), GSV-board
-`64a4bab`. Усі репо чисті; хаб up, 61/61 tools, 23.3 GiB free. poolAI CI run **1722** ще
-`in_progress` — вердикту немає. Розблокованих рядків більше немає: PH-S3139 = покажчик черги,
+`64a4bab`. Усі репо чисті; хаб up, 61/61 tools, 23.3 GiB free. poolAI CI run **1722** `success`
+(14 ✅ / 0 ❌ / 2 skips) — FM MODULE-P62-UIADMIN = CI green. Розблокованих рядків більше немає: PH-S3139 = покажчик черги,
 W31+ — owner-пріоритет, решта — owner/runtime-gated. Нова сесія = свіжий product pick.
 Деталі: [`gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md`](gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md) §6.
 
