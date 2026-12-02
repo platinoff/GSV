@@ -10,7 +10,7 @@
 |---|---|
 | GSV | HEAD `4396bd6` (WASM-1 native Q4_K dequant), `origin/main` синхронний; робоче дерево — незакомічений BENCH/STREAM slice (див. §7) |
 | rusty-engine | HEAD `34b3363` (PH-1204 `--vision-at`, PH-1205 `vision_prefix_b64`), чистий |
-| Екосистема | 14 registered Rust products + 2 unregistered git; усі мають `rust-toolchain.toml` (11 × `stable-x86_64-pc-windows-gnu`, 2 × `stable` host-agnostic); факточний rustc **1.100.0** всюди |
+| Екосистема | 14 registered Rust products + 2 unregistered git; усі мають `rust-toolchain.toml` (11 × `stable-x86_64-pc-windows-gnu`, 2 × `stable` host-agnostic); факточний rustc **1.100.1** всюди |
 | Кластер | pіри `#43` PC + `#39` bifrost + `#44` valhall `alive/ready`; `#43` authoritative для Q4_K reshape matvec |
 | Артефакт | `gsv-versus-ai-full-q4k.gguf` 733/733, sha `2f37d609…`; канон F32 `25fadfbb…` не змінено |
 | Vision | Q4_K companions 2048 / 2304 / 1024; повні forwards 23/23, 27/27, 27/27 × 4 токени; `vision_prefix_1024_mt4_fixed.f32` (архітектурно виправлений) |
