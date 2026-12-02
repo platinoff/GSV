@@ -14,7 +14,7 @@
 | Кластер | pіри `#43` PC + `#39` bifrost + `#44` valhall `alive/ready`; `#43` authoritative для Q4_K reshape matvec |
 | Артефакт | `gsv-versus-ai-full-q4k.gguf` 733/733, sha `2f37d609…`; канон F32 `25fadfbb…` не змінено |
 | Vision | Q4_K companions 2048 / 2304 / 1024; повні forwards 23/23, 27/27, 27/27 × 4 токени; `vision_prefix_1024_mt4_fixed.f32` (архітектурно виправлений) |
-| Гейти | `cargo test` 52 suites / 0 failed · clippy `-D warnings` · loc-audit 99.66 % · rules-check 5/5 · sync rev 516 · MCP tool_count 61 |
+| Гейти | `cargo test` 52 suites / 0 failed · clippy `-D warnings` · loc-audit 99.66 % · rules-check 5/5 · sync rev 516 · MCP tool_count 62 |
 
 ## 2. Метод (не змінювати)
 
