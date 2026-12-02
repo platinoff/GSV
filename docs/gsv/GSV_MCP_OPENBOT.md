@@ -131,6 +131,7 @@ Do **not** `cargo run --bin gsv-mcp` from the client: it is slow, takes the carg
 | `gsv_tickets_error` | `in_progress` → `blocked` + event `kind:error` |
 | `gsv_tickets_presence` | Heartbeat this MCP as online (TTL 120s); renews your leases. Flow: presence → claim → done/error, heartbeat at least every 5 min or leases auto-reclaim to open. New workers refused when online ≥ squad_cap |
 | `gsv_tickets_reclaim` | Stale/explicit `in_progress` → `open` + `kind:reclaimed` |
+| `gsv_tickets_reopen` | `blocked` → `open` (unblock) + `kind=reopened`, claim cleared, no rank change |
 | `gsv_tickets_walk` | Walk open tickets (optional `scenario_id` creates the band); Godfather dual line+JSON envelopes (`hint`/`next`); live sendMessage 1/s |
 | `gsv_tickets_hook` | Parse `run mcp bot hook up scenario <id|band N|plan stem> [walk]` and place ≤10 tickets from catalog / roadmap / plan |
 | `gsv_tickets_bench` | Read or run Instant `abrakadabra-session` create+walk; persist `docs/gsv/scenario_bench.json` |

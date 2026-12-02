@@ -2029,6 +2029,45 @@ pub fn reclaim_remote(
     Ok(updated)
 }
 
+/// `blocked` → `open` (reopen / unblock). Clears any claim; `kind=reopened`.
+/// No rank change (reopening is not a `done` or `error`). Symmetric with
+/// `in_progress` → `open` `reclaim`, but for `blocked` rows that previously
+/// had no MCP reopen path. Requires ticket-claim.
+pub fn reopen_ticket(
+    repo_root: &Path,
+    data_dir: &Path,
+    id: &str,
+    who: ClaimedBy,
+    note: &str,
+) -> Result<Ticket, TicketError> {
+    let _board = board_lock();
+    let id = id.trim();
+    if id.is_empty() {
+        return Err(TicketError::BadRequest("id required".into()));
+    }
+    let file = settings::load_result(data_dir).map_err(TicketError::Io)?;
+    if !settings::ticket_claim_enabled(&file) {
+        return Err(TicketError::Forbidden);
+    }
+    let path = tickets_path(repo_root);
+    let mut tickets = read_tickets(&path)?;
+    let pos = tickets
+        .iter()
+        .position(|t| t.id == id)
+        .ok_or(TicketError::NotFound)?;
+    if tickets[pos].status != "blocked" {
+        return Err(TicketError::BadRequest(format!(
+            "ticket is {}",
+            tickets[pos].status
+        )));
+    }
+    clear_claim(&mut tickets[pos]);
+    let updated = tickets[pos].clone();
+    write_tickets(&path, &tickets)?;
+    append_event(repo_root, &updated.id, &who, "reopened", note)?;
+    Ok(updated)
+}
+
 /// `in_progress` → `blocked` (error). Returns the blocked ticket plus the rank
 /// move (delta / grace-held) for a legible merit reason.
 pub fn error_ticket(
@@ -2297,6 +2336,29 @@ pub fn wire_reclaim(repo_root: &Path, data_dir: &Path, body: &Value) -> Result<V
     };
     let updated = reclaim_remote(repo_root, data_dir, id, who.clone(), "lease")?;
     telegram::maybe_federate_reclaim(&file, &who, &updated.id);
+    Ok(json!({ "ok": true, "ticket": updated }))
+}
+
+/// HTTP POST reopen wire. `blocked` → `open`. Requires ticket-claim.
+/// `kind=reopened`, claim cleared, no rank change, no federation requirement.
+pub fn wire_reopen(repo_root: &Path, data_dir: &Path, body: &Value) -> Result<Value, TicketError> {
+    let file = settings::load_result(data_dir).map_err(TicketError::Io)?;
+    if !settings::ticket_claim_enabled(&file) {
+        return Err(TicketError::Forbidden);
+    }
+    let id = body.get("id").and_then(Value::as_str).unwrap_or("").trim();
+    let note = body
+        .get("note")
+        .and_then(Value::as_str)
+        .unwrap_or("reopened");
+    let who = match read_tickets(&tickets_path(repo_root))?
+        .into_iter()
+        .find(|t| t.id == id)
+    {
+        Some(t) => t.claimed_by.unwrap_or_else(resolve_claimed_by),
+        None => resolve_claimed_by(),
+    };
+    let updated = reopen_ticket(repo_root, data_dir, id, who, note)?;
     Ok(json!({ "ok": true, "ticket": updated }))
 }
 

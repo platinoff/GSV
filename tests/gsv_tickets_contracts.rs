@@ -912,6 +912,37 @@ fn reclaim_remote_releases_in_progress_without_ranks() {
 }
 
 #[test]
+fn reopen_blocked_to_open_clears_claim() {
+    let kit = temp_kit("reopen-blocked");
+    enable_claim(&kit.join("data"));
+    let data = kit.join("data");
+    let t = tickets::create(&kit, "Blocked row", "body", "gsv").expect("create");
+    let who = ClaimedBy {
+        actor: "agent".into(),
+        ide: "opencode".into(),
+        model: String::new(),
+        agent: "orchestrator".into(),
+    };
+    tickets::claim_with(&kit, &data, &t.id, who.clone(), None).expect("claim");
+    let (blocked, _mv) =
+        tickets::error_ticket(&kit, &data, &t.id, who.clone(), "needs owner", None).expect("block");
+    assert_eq!(blocked.status, "blocked");
+    let updated =
+        tickets::reopen_ticket(&kit, &data, &t.id, who.clone(), "reopened").expect("reopen");
+    assert_eq!(updated.status, "open");
+    assert!(updated.claimed_by.is_none());
+    assert!(updated.lease_until.is_none());
+    let claims_raw = std::fs::read_to_string(tickets::claims_path(&kit)).expect("claims");
+    assert!(claims_raw.contains("\"kind\":\"reopened\""), "{claims_raw}");
+    // reopen requires `blocked`; a second reopen on an `open` row fails
+    let again = tickets::reopen_ticket(&kit, &data, &t.id, who, "x");
+    assert!(
+        matches!(again, Err(tickets::TicketError::BadRequest(_))),
+        "{again:?}"
+    );
+}
+
+#[test]
 fn unexpired_lease_stays_in_progress() {
     let kit = temp_kit("lease-fresh");
     enable_claim(&kit.join("data"));
