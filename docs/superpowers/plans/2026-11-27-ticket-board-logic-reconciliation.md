@@ -418,6 +418,10 @@ Report in chat: `product · ticket ids closed/blocked · HEAD per repo · gates 
 
 ---
 
+## Reconciliation note — 2026-12-02
+
+Original Task 1–6 expected counts are historical baseline (2026-11-27), not current board truth. Live re-check after adapted unblocked queue: total 1077, active 38, in_progress only current non-owner-gated slices, no owner-gated in_progress. `owner_gated` currently preserved on live owner-gated rows (`t-1789606660639448500`, `t-1789606667836911200`); plan register says reapply gated rows before commit when stale live binary is used. Historical Task 1–5 outputs are not re-opened; Task 6 current verification is cited. No owner-gated row executed. Original checkboxes left as historical; this note plus `2026-11-28-standardization-and-plan-register.md` supersedes stale counts.
+
 ## Self-review (spec coverage)
 
 | Spec requirement | Task |

@@ -60,7 +60,7 @@ ECO-9.x drain [`2026-11-28-rust-1-100-wasm-standards-drain.md`](2026-11-28-rust-
 
 | План | Статус | Наступний крок |
 |---|---|---|
-| `2026-11-27-ticket-board-logic-reconciliation` | active, чекбокси не закриті | звірити з бордом, закрити або supersede |
+| `2026-11-27-ticket-board-logic-reconciliation` | verified-current; superseded-by live board + this register | see reconciliation note in that plan; do not re-close original 2026-11-27 counts |
 | `2026-11-28-steady-state-convergence-bands` | active | C1 ✅ → C2 (owner_gated wire/UI) |
 | `2026-11-18-p4-protocol-federation` | owner-gated | «no code until owner go» |
 | `2026-11-18-poolai-p6-2-rewrite-plan` | open, CI-only | GitHub Actions, не локально (RAM/EDR) |
@@ -68,6 +68,8 @@ ECO-9.x drain [`2026-11-28-rust-1-100-wasm-standards-drain.md`](2026-11-28-rust-
 | `2026-11-21-gsv-versus-ai-wgpu-cluster-skeleton` | done/active | G6/G7/G9/G11 факт звірити з HANDOFF |
 | `2026-11-21-gsv-full-4bit-moe-cluster-plan` | active/owner | G10/G12 todo, G13 blocked |
 | `2026-08-27-telenetis-live-app`, `2026-08-31-keep-live-unified`, `2026-09-14-hub-vdc-allbgp` | unverified | не оновлювати числа; тільки якщо з'явиться тікет |
+
+**S3 execution note (ticket `t-1796175537099468800`, 2026-12-02):** superseded pointers are already recorded in §2; no historical plan text is rewritten. Additional verified current facts: poolAI UIX-6.5..6.7 read-only pages done in poolAI `b0ed5b9d4`, poolAI closeout docs `f91a5d5a1`, GSV ticket `t-1796175536773089600` blocked only on unrelated poolAI full `cargo test --lib` failures. Historical counts in `2026-11-27-ticket-board-logic-reconciliation.md` are not current board truth. **S4 execution note (ticket `t-1796175537277481800`, 2026-12-02):** ORR_DESKTOP `.github/workflows/ci.yml` verified read-only: `permissions: contents: read`; concurrency cancel-in-progress; no secrets; `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`; no ORR_DESKTOP changes.
 
 ## 3. Стандартизація: що вже execute-но (ECO-9.x)
 
