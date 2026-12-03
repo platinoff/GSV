@@ -131,7 +131,7 @@ Omni API:     http://127.0.0.1:9999/api/omni/     (returns JSON omni endpoint in
 | `toolchain.clippy` | GET | `/api/toolchain/clippy` | Clippy status |
 | `toolchain.build` | POST | `/api/toolchain/build` | Trigger build (spawns `cargo build`) |
 | `toolchain.test` | POST | `/api/toolchain/test` | Run tests (spawns `cargo test`) |
-| `toolchain.clean` | POST | `/api/toolchain/clean` | Clean build artifacts (spawns `cargo clean`) |
+| `toolchain.clean` | POST | `/api/toolchain/clean` | Clean caches (spawns `cargo xtask disk --clean`; **not `cargo clean`; keeps `target/live`**) |
 | `toolchain.status_detailed` | GET | `/api/toolchain/detailed` | Detailed toolchain status |
 
 ### **7. IDE Commands**

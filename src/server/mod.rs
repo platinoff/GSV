@@ -2353,7 +2353,8 @@ async fn api_toolchain_test(State(state): State<AppState>) -> Response {
 }
 
 async fn api_toolchain_clean(State(state): State<AppState>) -> Response {
-    spawn_cargo(&["clean"], &state.repo_root)
+    // Canon: no `cargo clean`. `cargo xtask disk --clean` keeps `target/live`.
+    spawn_cargo(&["xtask", "disk", "--clean"], &state.repo_root)
 }
 
 async fn api_vision_resync(State(state): State<AppState>) -> Json<Value> {

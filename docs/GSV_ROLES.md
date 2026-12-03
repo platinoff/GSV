@@ -20,7 +20,7 @@
 
 ## Канон сесії (GSV)
 
-1. **S0 — диск/git першим**: `df -h /s` → `cargo clean` якщо <5G (12G дешево) → `git fetch` у **репо продукту** → HANDOFF того продукту ([`PRODUCTS.md`](gsv/PRODUCTS.md)).
+1. **S0 — диск/git першим**: `df -h /s` → `cargo xtask disk` → `cargo xtask disk --clean` (keeps `target/live`, **not `cargo clean`**) якщо <5G (12G дешево) → `git fetch` у **репо продукту** → HANDOFF того продукту ([`PRODUCTS.md`](gsv/PRODUCTS.md)).
 2. **Project scan — warnings першими**: clippy / diagnostics, потім roadmap продукту (`GSV_TECH_ROADMAP` або PoolAI FM §5.12).
 3. **Drain**: до 10 PH-S*. **Rust-first** тести. GSV: не вбивати `target/live/` перед `cargo test`. **без Python**.
 4. **Speeds + Rust panel**: GSV `cargo xtask record-speed` / `cargo xtask record-rust`; PoolAI — `record-test-ci-speed.sh` + `record-rust-diagnostics.sh`.
