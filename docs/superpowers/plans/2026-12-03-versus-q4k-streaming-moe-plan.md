@@ -1,10 +1,10 @@
-# `gsv-versus-ai` 4-bit Q4_K `qwen35moe` on ~24 GB + SSD + partial experts + minimal cluster — Implementation Plan
+# `gsv-versus-ai` 4-bit Q4_K `qwen35moe` on what we have (~7.4 GB total / ~806 MB free + SSD + partial experts + minimal cluster) — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans`. `- [ ]` tracking. **Read-only research has been done; this plan does NOT execute, does NOT claim a runnable model, does NOT unblock `G13`, does NOT push.** 
 
-**Goal (honest):** Run what is actually achievable for `gsv-versus-ai-full-q4k.gguf` (`qwen35moe`, Q4_K/Q6_K 733 tensors, ~21.2 GiB, `runnable=false`) on ~24 GB RAM, **no big node**, **partial expert loading + SSD offloading**, **one hub laptop + proof-bearing peers**, **numerics-only**; and honestly scope what requires **owner-gated `PH-406` + `PH-1206` + `PH-1202` + `G13`**. **`no token; no image→answer; no product-quality; no quality claim.`**
+**Goal (honest):** Run what is actually achievable for `gsv-versus-ai-full-q4k.gguf` (`qwen35moe`, Q4_K/Q6_K 733 tensors, ~21.2 GiB, `runnable=false`) on what we have (**not 24 GB; ~7.4 GB total / ~806 MB free** `gsv_mds`; no big node), **partial expert loading + SSD offloading**, **one hub laptop + proof-bearing peers**, **numerics-only**; and honestly scope what requires **owner-gated `PH-406` + `PH-1206` + `PH-1202` + `G13`**. **`no token; no image→answer; no product-quality; no quality claim.`**
 
-**Premise (user):** ~24 GB RAM total; no such hardware (no ≥24 GiB dedicated node); `PH-A5` closed; need `gsv-versus-ai` 4-bit quant; **partial expert loading + SSD**; **even one hub laptop in a cluster**; research correct methods in **other engines today**; plan.
+**Premise (user):** **not 24 GB; no such hardware; no big node; `PH-A5` closed**; actual `gsv_mds` ~**7.4 GB total / ~806 MB free**; ~28 GB disk free; need `gsv-versus-ai` 4-bit quant; **partial expert loading + SSD**; **even one hub laptop in a cluster**; research correct methods in **other engines today**; plan.
 
 **Architecture:** 
 - **Non-expert + attention + GDN + router + embedding + output + KV + `ssm.*` resident; routed experts `top_k=8/256` streamed;** shared expert resident. 
@@ -22,7 +22,7 @@
 
 - **Honest boundary.** `gsv-versus-ai-full-q4k` `runnable=false`. **`numerics_only`; `no_quality_claim`; `not a model forward`**; `handoff_hidden` no attention/GDN/residual/RMSNorm; `no KV` (GSV lane); no oracle; **no `image→answer`; no `G13`; no `PH-1202/406/1206`; no `G19`; no `PH-A5`.** **`G13 blocked`.** No `blocked→open`, `blocked→done`, no no-start. 
 - **`PH-406`, `PH-1206`, `PH-1306`, `PH-A3`, `PH-A5`, `PH-1202`, `PH-1204`, `PH-1205`, `PH-404` NVMe, `SCALE-1`, `BENCH-2`, `G19`, `G13`, `PH-A5`** are **owner-gated**. Do not execute. 
-- **Owner-closed hardware.** `PH-A5` `closed forever`; no extra hardware; ~24 GB; `S0 disk gate`; no target/live kill; no `cargo clean`. 
+- **Owner-closed hardware.** `PH-A5` `closed forever`; no extra hardware; **not 24 GB; ~7.4 GB total / ~806 MB free**; `S0 disk gate`; no target/live kill; no `cargo clean`. 
 - `stable-x86_64-pc-windows-gnu`; `1.100.1`; `unset RUSTUP_TOOLCHAIN`; `unset CARGO_TARGET_DIR`; `MSYS2 bash`. 
 - **No `git add -A`, no no-verify, no `git push` mid-drain, no `git push` MCP, no `data/*`, no `.env`, no keys, no secrets, no `target/live` kill, no `rebook`, no `:8091`, no `:20128`, no OmniRoute start, no tunnel, no `products/open`, no `products/open` MCP.** 
 - **`numerics-only` evidence `max_err_model < 1e-4`, `golden-x`, sha256, `all_finite`, no NaN/Inf.** No `quality`. 
@@ -101,7 +101,7 @@
 - [ ] **V3.2** `HotExpertSet` `EXPERT_BYTES=2,039,808`, `pin`, `LRU`, `Belady`, `MOD-1`, `MOD-4`, `should_prefetch`, `prefetch_policy`, `watermark`. 
 - [ ] **V3.3** `routing_stats`, `hot_experts`, `gini`, `entropy`, `routing_lookahead`, `next_use`, `routing_profile`, `moe-routing-profile`, `moe-hotset`. 
 - [ ] **V3.4** **Honest:** cache **equivalent output** but `cache 3.03x slower when all fit RAM`; hot-cache pays if concentrated; `PH-404 NVMe` NOT done (=`PH-406`); `SCALE-1` parked. 
-- [ ] **V3.5** hot-set sizing `top-8`, `16 hot`, `256`, `prefill 8/decode 4`, `256MiB`; budget to fit ~24GB. 
+- [ ] **V3.5** hot-set sizing `top-8`, `16 hot`, `256`, `prefill 8/decode 4`, `256MiB`; budget to fit what we have (~7.4 GB total / ~806 MB free; not 24 GB). 
 
 ### SP-V4 — `weights_matvec` + proof + minimal cluster + concurrency
 
@@ -194,11 +194,11 @@
 - **Feasible now (no owner):** numerics-only **streaming 4-bit MoE FFN** + **expert-pack** + **partial expert loading** + **SSD range-read + sha256** + **bounded cache + prefetch + pin** + **`weights_matvec` + `golden-x` + `proof_gate`** + **one hub + one proof peer** + **`numerics-only`**. 
 - **Already implemented in GSV/rusty-engine** (see `VERSUS...`, `GSV_STREAMING...`, `PH-404`, **A1**, **A2**, **LOAD-***, `VERS-MIN`). 
 - **NOT feasible now as stated:** **full runnable `gsv-versus-ai-full-q4k` `qwen35moe`**, **full model forward**, **image→answer**, **quality**, **`G13`**, **`PH-1202`**, **`PH-406`**, **`PH-1206`**, **`PH-A5`**, **`PH-1306`**. **`runnable=false`.** 
-- **~24 GB + SSD + partial experts + minimal cluster is enough for `numerics-only` streaming**, but **not** for unproven full `qwen35moe` + quality without **owner + `PH-406` + `PH-1206` + `PH-1202` + `G13` + `PH-A5` reality + `SCALE-1`**. **`PH-A5` closed.** 
+- **What we have + SSD + partial experts + minimal cluster is enough for `numerics-only` streaming** (not 24 GB; ~7.4 GB total / ~806 MB free), but **not** for unproven full `qwen35moe` + quality without **owner + `PH-406` + `PH-1206` + `PH-1202` + `G13` + `PH-A5` reality + `SCALE-1`**. **`PH-A5` closed.** 
 - **Your premise (partial expert loading + SSD + even one hub + minimal cluster) is correct** for the **numerics-only** lane and matches **SGLang Paged Experts + llama.cpp `--moe-direct-io` + MoE-Infinity + KTransformers + Strata + our `moe_forward`**; it does **not** by itself create model semantics or `G13`. 
 
 **Correct order:** **SP-V0 → SP-V1 → SP-V2 → SP-V3 → SP-V4 → SP-V5 → SP-V6**; then **owner-gated SP-V7 → SP-V8 → SP-V9 → SP-V10.** 
 
-**Bottom line.** Do not claim `gsv-versus-ai` is runnable. On ~24 GB + SSD + partial expert loading + minimal cluster, the honest deliverable today is **numerics-only streaming 4-bit `qwen35moe` FFN evidence**, which **GSV already implements**. Full model + quality + `G13` require **owner-gated `PH-406`/`PH-1206`/`PH-1202`/`G13` + `PH-A5` + oracle + RAM**. 
+**Bottom line.** Do not claim `gsv-versus-ai` is runnable. On what we have + SSD + partial expert loading + minimal cluster (not 24 GB; ~7.4 GB total / ~806 MB free), the honest deliverable today is **numerics-only streaming 4-bit `qwen35moe` FFN evidence**, which **GSV already implements**. Full model + quality + `G13` require **owner-gated `PH-406`/`PH-1206`/`PH-1202`/`G13` + `PH-A5` + oracle + RAM**. 
 
 **Sources.** repo + `GSV_STREAMING_OFFLOAD_RESEARCH`, `GASV_ENGINE_LANDSCAPE`, `VERSUS_*`, `G13`, `PH-*`, `moe_*`, `weight_store`, `wgpu`, `moe_expert_loader`, `q35moe_topology`, `cache`, `moe`, `model`, `runner35`, `q35`, `gdn`, `forward`, `infer`, `quant`, `qmat`, `PolyStrata`, `STREAM-1`, `GSV plan 2026-11-21`, `L:/gsv_mirror`; **external SGLang Paged Experts; llama.cpp mmap/`cpu-moe`/`moe-cache`/`ggml-rpc`/`llama.cpp-WebGPU`/`omni`/`mtmd`/PR#25294/PR#31469; MoE-Infinity; KTransformers; PowerInfer; Strata/PolyStrata; exo; llama.cpp RPC; vLLM; SGLang; Ray/k8s; Transformers.** No changes made; no execution; no `:8091`; no `:20128`; no `git push`; no `git add -A`; no no-verify; no secrets; no `cargo clean`; no `target/live` kill; no no-start; no `PH-*` invented; **no `G13`; no `PH-A5`; no `PH-406`; no `PH-1206`; no `PH-1202`; no `G19`; no `PH-1306`; no `PH-404 NVMe`; no `SCALE-1`; no `BENCH-2`.**
