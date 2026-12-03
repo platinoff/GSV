@@ -227,7 +227,7 @@ OpenCode / Grok: stdio `target/live/gsv-mcp.exe` (copied by `cargo xtask live`).
 `GET /mcp` → `tool_count` 62, `gsv://` resources include **`gsv://docs/agi-path`**.
 If `version_lag` or `catalog_stale`: owner `POST /api/update/apply` / restart Cursor.
 
-Keep-live (`gsv_keep_live`): GSV + Telenetis + llama-rs **up**; OmniRoute **down**
+Keep-live (`gsv_keep_live`): **gsv up**; `telenetis` `:9800` (`required`) + llama-rs + rusty **down** (steady, `fail_open`); OmniRoute `:20128` **policy-down**
 (fail-open). Grid: `gsv_grid` (ALLBGP mirror). Disk: `cargo xtask disk`
 (`--clean` keeps `target/live/`).
 
