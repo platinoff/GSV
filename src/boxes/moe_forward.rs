@@ -965,7 +965,70 @@ async fn run_expert(
             }
             last_err = "group completed without a partial vector".into();
         }
+        // SP-V4-HUB-ONLY (numerics-only): only one hub / no proof-bearing
+        // peer -> hub-local `weights_matvec_reference` golden-x fallback.
+        if let Some(partial) = hub_only_fallback(
+            client,
+            base,
+            key,
+            gt,
+            [dims[0], dims[1]],
+            x_spec.as_deref(),
+            inline_x.as_deref(),
+        )
+        .await
+        {
+            return Ok((partial, 0.0));
+        }
         Err(format!("no partial after 3 attempts: {last_err}"))
+    }
+
+    /// Hub-local numerics-only fallback; no peer; no claim. `dims=[cols,rows]`.
+    async fn hub_only_fallback(
+        client: &reqwest::Client,
+        base: &str,
+        key: &str,
+        gt: u32,
+        dims: [u64; 2],
+        x_spec: Option<&str>,
+        inline_x: Option<&[f64]>,
+    ) -> Option<Vec<f64>> {
+        let cols = dims[0] as usize;
+        let rows = dims[1] as usize;
+        if cols == 0 || rows == 0 {
+            return None;
+        }
+        let mut x = vec![0.0f64; cols];
+        if let Some(v) = inline_x {
+            if v.len() != cols {
+                return None;
+            }
+            x = v.to_vec();
+        } else if let Some(spec) = x_spec {
+            let s = spec.trim();
+            if s == "onehot" {
+                x[0] = 1.0;
+            } else {
+                let rest = s.strip_prefix("onehot:")?;
+                let idx: usize = rest.split(':').next()?.parse().ok()?;
+                if idx >= cols {
+                    return None;
+                }
+                x[idx] = 1.0;
+            }
+        } else {
+            x[0] = 1.0;
+        }
+        let raw = client
+            .get(format!("{base}/api/wgpu/weights/chunk/raw?key={key}"))
+            .send()
+            .await
+            .ok()?
+            .bytes()
+            .await
+            .ok()?
+            .to_vec();
+        hub_only_weights_matvec_reference(&raw, gt, cols, &x, 0, rows * cols)
     }
 
     let mut outputs = std::collections::HashMap::new();
