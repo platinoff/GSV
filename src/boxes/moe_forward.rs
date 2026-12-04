@@ -709,6 +709,32 @@ pub fn concurrency_decision(wall_secs: f64, compute_secs: f64) -> Value {
 }
 
 /// SwiGLU activation `silu(gate) * up`, elementwise (port of rusty-engine moe.rs:280).
+/// **SP-V4-HUB-ONLY (numerics-only):** hub-local `weights_matvec_reference`
+/// fallback for `moe-forward` when **only one hub** is on the network and no
+/// proof-bearing peer is available. Pure; no peer; no cluster; no claim.
+///
+/// Computes `W*x` for a Q4_K (`12`) / Q6_K (`14`) expert slice `raw`, matching
+/// `wgpu::weights_matvec_reference_segment` `golden-x`. `cols` = input width,
+/// `x.len()==cols`, `value_end>value_start`. `max_err` is `0` by construction
+/// (this *is* the reference); still `numerics_only`, no quality claim (`G13`).
+pub fn hub_only_weights_matvec_reference(
+    raw: &[u8],
+    ggml_type: u32,
+    cols: usize,
+    x: &[f64],
+    value_start: usize,
+    value_end: usize,
+) -> Option<Vec<f64>> {
+    if cols == 0 || x.len() != cols || value_end <= value_start {
+        return None;
+    }
+    match ggml_type {
+        12 => crate::boxes::wgpu_dequant::dequant_q4_k_matvec(raw, value_start, value_end, cols, x),
+        14 => crate::boxes::wgpu_dequant::dequant_q6_k_matvec(raw, value_start, value_end, cols, x),
+        _ => None,
+    }
+}
+
 pub fn swiglu(gate: &[f64], up: &[f64]) -> Result<Vec<f64>, String> {
     if gate.len() != up.len() {
         return Err(format!(
@@ -1243,6 +1269,28 @@ fn expert_key(data_dir: &Path, offset: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hub_only_weights_matvec_reference_q4k_and_guards() {
+        // zeroed Q4_K block -> zero output; no peer; numerics-only.
+        let cols = 256;
+        let raw = vec![0u8; 144];
+        let x = vec![1.0f64; cols];
+        let got = hub_only_weights_matvec_reference(&raw, 12, cols, &x, 0, 256);
+        assert_eq!(got, Some(vec![0.0]));
+        // Q6_K zeroed block
+        let raw6 = vec![0u8; 210];
+        assert_eq!(
+            hub_only_weights_matvec_reference(&raw6, 14, cols, &x, 0, 256),
+            Some(vec![0.0])
+        );
+        // guards
+        assert!(hub_only_weights_matvec_reference(&raw, 12, 0, &x, 0, 256).is_none());
+        assert!(hub_only_weights_matvec_reference(&raw, 12, cols, &[1.0; 8], 0, 256).is_none());
+        assert!(hub_only_weights_matvec_reference(&raw, 12, cols, &x, 256, 256).is_none());
+        assert!(hub_only_weights_matvec_reference(&raw, 0, cols, &x, 0, 256).is_none()); // F32 not in this hub-only helper
+        assert!(hub_only_weights_matvec_reference(&raw, 99, cols, &x, 0, 256).is_none());
+    }
 
     #[test]
     #[ignore = "diagnostic: read the live registered router tensor"]
