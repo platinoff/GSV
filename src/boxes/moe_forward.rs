@@ -17,7 +17,7 @@
 //! Q4_K super-block = 256 values / 144 bytes (ggml type 12); Q6_K = 256/210 (14).
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
@@ -155,31 +155,87 @@ pub fn manifest_offsets(
     rusty: &Path,
     artifact: &Path,
 ) -> Result<HashMap<String, (u64, u32)>, String> {
-    let out = std::process::Command::new(rusty)
-        .args(["manifest", &artifact.to_string_lossy()])
-        .output()
-        .map_err(|e| format!("rusty manifest spawn: {e}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "rusty manifest: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+    let split = manifest_offsets_split(rusty, artifact)?;
+    Ok(split
+        .into_iter()
+        .map(|(k, (_path, off, gt))| (k, (off, gt)))
+        .collect())
+}
+
+pub type TensorSource = (PathBuf, u64, u32);
+
+/// Split-aware manifest: `tensor name -> (file path, aligned data start+offset, ggml_type)`.
+/// Supports single GGUF and split GGUF (`*-00001-of-0000N.gguf`).
+pub fn manifest_offsets_split(
+    rusty: &Path,
+    artifact: &Path,
+) -> Result<HashMap<String, TensorSource>, String> {
+    fn parse_one(
+        rusty: &Path,
+        artifact: &Path,
+    ) -> Result<(Value, HashMap<String, TensorSource>), String> {
+        let out = std::process::Command::new(rusty)
+            .args(["manifest", &artifact.to_string_lossy()])
+            .output()
+            .map_err(|e| format!("rusty manifest spawn: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "rusty manifest: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        let v: Value =
+            serde_json::from_slice(&out.stdout).map_err(|e| format!("manifest json: {e}"))?;
+        let alignment = v.get("alignment").and_then(Value::as_u64).unwrap_or(1);
+        let data_offset = v.get("data_offset").and_then(Value::as_u64).unwrap_or(0);
+        let data_start = align_up(data_offset, alignment);
+        let mut map = HashMap::new();
+        for t in v
+            .get("tensors")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let name = t.get("name").and_then(Value::as_str).ok_or("no name")?;
+            let offset = t.get("offset").and_then(Value::as_u64).ok_or("no offset")?;
+            let gt = t.get("ggml_type").and_then(Value::as_u64).unwrap_or(0) as u32;
+            map.insert(
+                name.to_string(),
+                (artifact.to_path_buf(), data_start + offset, gt),
+            );
+        }
+        Ok((v, map))
     }
-    let v: Value =
-        serde_json::from_slice(&out.stdout).map_err(|e| format!("manifest json: {e}"))?;
-    let alignment = v.get("alignment").and_then(Value::as_u64).unwrap_or(1);
-    let data_offset = v.get("data_offset").and_then(Value::as_u64).unwrap_or(0);
-    let data_start = align_up(data_offset, alignment);
-    let mut out = HashMap::new();
-    for t in v
-        .get("tensors")
-        .and_then(Value::as_array)
-        .ok_or("no tensors")?
-    {
-        let name = t.get("name").and_then(Value::as_str).ok_or("no name")?;
-        let offset = t.get("offset").and_then(Value::as_u64).ok_or("no offset")?;
-        let gt = t.get("ggml_type").and_then(Value::as_u64).unwrap_or(0) as u32;
-        out.insert(name.to_string(), (data_start + offset, gt));
+
+    let (_v0, mut out) = parse_one(rusty, artifact)?;
+    // Detect split siblings by filename pattern: <prefix>-00001-of-00003.gguf
+    let name = artifact
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("artifact name")?
+        .to_string();
+    if let Some(stem) = name.strip_suffix(".gguf") {
+        if let Some(pos) = stem.rfind("-of-") {
+            let before = &stem[..pos];
+            if let Some(dash) = before.rfind('-') {
+                let prefix = &before[..dash];
+                let count_str = &stem[pos + 4..];
+                if let Ok(count) = count_str.parse::<u64>() {
+                    for i in 1..=count {
+                        let part =
+                            artifact.with_file_name(format!("{prefix}-{i:05}-of-{count:05}.gguf"));
+                        if part == *artifact {
+                            continue;
+                        }
+                        if !part.exists() {
+                            return Err(format!("missing split part {}", part.display()));
+                        }
+                        let (_v, m) = parse_one(rusty, &part)?;
+                        out.extend(m);
+                    }
+                }
+            }
+        }
     }
     Ok(out)
 }
@@ -819,8 +875,8 @@ fn register_expert_if_absent(
 /// (gate, up, down) each as (sha256 key, byte offset, length, ggml_type).
 fn resolve_expert_slices(
     data_dir: &Path,
-    artifact: &Path,
-    offsets: &HashMap<String, (u64, u32)>,
+    _artifact: &Path,
+    offsets: &HashMap<String, TensorSource>,
     layer: usize,
     eid: usize,
     pack_dir: Option<&Path>,
@@ -841,20 +897,20 @@ fn resolve_expert_slices(
             expert: eid,
             role,
         };
-        let (ts, gt) = *offsets
+        let (src_path, ts, gt) = offsets
             .get(&addr.tensor_name())
             .ok_or("expert tensor missing")?;
-        let (start, end) = addr.byte_range(ts, 0).ok_or("expert byte range")?;
+        let (start, end) = addr.byte_range(*ts, 0).ok_or("expert byte range")?;
         let key = register_expert_if_absent(
             data_dir,
-            artifact,
+            src_path,
             &addr,
             start,
             (end - start) as usize,
-            gt,
+            *gt,
             registered,
         )?;
-        out.push((key, start, end - start, gt));
+        out.push((key, start, end - start, *gt));
     }
     Ok([out[0].clone(), out[1].clone(), out[2].clone()])
 }
@@ -868,7 +924,7 @@ async fn run_expert(
     base: &str,
     data_dir: &Path,
     artifact: &Path,
-    offsets: &HashMap<String, (u64, u32)>,
+    offsets: &HashMap<String, TensorSource>,
     registered: &std::collections::HashSet<String>,
     pack_dir: Option<&Path>,
     layer: usize,
@@ -1099,13 +1155,13 @@ pub async fn report_one_layer(
     pack_dir: Option<&Path>,
     hidden_override: Option<&[f64]>,
 ) -> Result<Value, String> {
-    let offsets = manifest_offsets(rusty, artifact)?;
+    let offsets = manifest_offsets_split(rusty, artifact)?;
     let router_addr = ExpertAddr {
         layer,
         expert: 0,
         role: ExpertRole::Router,
     };
-    let (router_start, router_gt) = offsets
+    let (router_src, router_start, router_gt) = offsets
         .get(&router_addr.tensor_name())
         .ok_or("router tensor not in manifest")?;
     let (r_end, r_start) = (
@@ -1114,7 +1170,7 @@ pub async fn report_one_layer(
     );
     register_expert_range(
         data_dir,
-        artifact,
+        router_src,
         &router_addr.alias(),
         r_start,
         (r_end - r_start) as usize,

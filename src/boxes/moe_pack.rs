@@ -40,29 +40,20 @@ fn align_up(v: u64, a: u64) -> u64 {
     }
 }
 
-fn role_len(role: ExpertRole) -> u64 {
-    match role {
-        ExpertRole::Gate | ExpertRole::Up => (D_MODEL * FFN / 256 * 144) as u64, // 589824
-        ExpertRole::Down => (FFN * D_MODEL / 256 * 210) as u64,                  // 860160
-        _ => 0,
-    }
+fn role_len(role: ExpertRole, ggml_type: u32) -> u64 {
+    let values = match role {
+        ExpertRole::Gate | ExpertRole::Up | ExpertRole::Down => (D_MODEL * FFN) as u64,
+        _ => return 0,
+    };
+    let (block_elems, block_bytes) = match ggml_type {
+        12 => (256u64, 144u64), // Q4_K
+        14 => (256u64, 210u64), // Q6_K
+        _ => return 0,
+    };
+    values / block_elems * block_bytes
 }
 
-/// Byte range of one expert role in the source artifact (data_start already
-/// includes the tensor offset from `manifest_offsets`).
-fn source_range(
-    offsets: &HashMap<String, (u64, u32)>,
-    addr: &ExpertAddr,
-) -> Option<(u64, u64, u32)> {
-    let (start, gt) = *offsets.get(&addr.tensor_name())?;
-    let len = role_len(addr.role);
-    if len == 0 {
-        return None;
-    }
-    let from = start + addr.expert as u64 * len;
-    Some((from, from + len, gt))
-}
-
+/// Build one layer's pack file + manifest row set. Returns the manifest Value.
 /// Build one layer's pack file + manifest row set. Returns the manifest Value.
 pub fn pack_layer(
     artifact: &Path,
@@ -71,13 +62,28 @@ pub fn pack_layer(
     offsets: &HashMap<String, (u64, u32)>,
     experts: usize,
 ) -> Result<Value, String> {
+    let mut split = HashMap::new();
+    for (k, (off, gt)) in offsets {
+        split.insert(k.clone(), (artifact.to_path_buf(), *off, *gt));
+    }
+    pack_layer_split(out_dir, layer, &split, experts)
+}
+
+/// Split-aware pack builder: offsets carry the source file per tensor.
+pub fn pack_layer_split(
+    out_dir: &Path,
+    layer: usize,
+    offsets: &HashMap<String, (std::path::PathBuf, u64, u32)>,
+    experts: usize,
+) -> Result<Value, String> {
     std::fs::create_dir_all(out_dir).map_err(|e| format!("create out dir: {e}"))?;
     let file_name = format!("experts-L{layer:02}.pack");
     let file_path = out_dir.join(&file_name);
     let mut out = std::fs::File::create(&file_path).map_err(|e| format!("create pack: {e}"))?;
-    let mut src = std::fs::File::open(artifact).map_err(|e| format!("open artifact: {e}"))?;
+    let mut srcs: HashMap<std::path::PathBuf, std::fs::File> = HashMap::new();
     let mut entries: Vec<Value> = Vec::with_capacity(experts);
     let mut cursor = 0u64;
+    let mut quant_layout: Option<String> = None;
 
     for expert in 0..experts {
         let roles = [
@@ -86,21 +92,40 @@ pub fn pack_layer(
             (ExpertRole::Down, "down"),
         ];
         let mut payload: Vec<u8> = Vec::new();
+        let mut role_types: Vec<String> = Vec::new();
         for (role, label) in roles {
             let addr = ExpertAddr {
                 layer,
                 expert,
                 role,
             };
-            let (from, to, gt) = source_range(offsets, &addr)
+            let (src_path, start, gt) = offsets
+                .get(&addr.tensor_name())
                 .ok_or_else(|| format!("no source range for {label} e{expert}"))?;
+            let len = role_len(addr.role, *gt);
+            if len == 0 {
+                return Err(format!(
+                    "unsupported expert layout for {label} e{expert} (ggml_type {gt})"
+                ));
+            }
+            role_types.push(format!("{label}:gt{gt}"));
+            let from = *start + addr.expert as u64 * len;
+            let to = from + len;
+            if !srcs.contains_key(src_path) {
+                let f = std::fs::File::open(src_path)
+                    .map_err(|e| format!("open artifact {}: {e}", src_path.display()))?;
+                srcs.insert(src_path.clone(), f);
+            }
+            let src = srcs.get_mut(src_path).ok_or("src missing")?;
             src.seek(SeekFrom::Start(from))
                 .map_err(|e| format!("src seek: {e}"))?;
             let mut buf = vec![0u8; (to - from) as usize];
             src.read_exact(&mut buf)
                 .map_err(|e| format!("src read: {e}"))?;
-            let _ = gt; // Q4_K gate/up + Q6_K down are recorded in `quant_layout`
             payload.extend_from_slice(&buf);
+        }
+        if quant_layout.is_none() {
+            quant_layout = Some(role_types.join(","));
         }
         // Verify once at build time (fail-closed).
         let digest = weight_store::sha256_hex(&payload);
@@ -114,21 +139,66 @@ pub fn pack_layer(
                 .map_err(|e| format!("pack pad: {e}"))?;
         }
         cursor += padded;
+        // role_types is "gate:gt12,up:gt12,down:gt14" (order matches roles)
+        let gate_len = role_len(
+            ExpertRole::Gate,
+            *offsets
+                .get(
+                    &ExpertAddr {
+                        layer,
+                        expert,
+                        role: ExpertRole::Gate,
+                    }
+                    .tensor_name(),
+                )
+                .map(|v| &v.2)
+                .ok_or("missing gate type")?,
+        );
+        let up_len = role_len(
+            ExpertRole::Up,
+            *offsets
+                .get(
+                    &ExpertAddr {
+                        layer,
+                        expert,
+                        role: ExpertRole::Up,
+                    }
+                    .tensor_name(),
+                )
+                .map(|v| &v.2)
+                .ok_or("missing up type")?,
+        );
+        let down_len = role_len(
+            ExpertRole::Down,
+            *offsets
+                .get(
+                    &ExpertAddr {
+                        layer,
+                        expert,
+                        role: ExpertRole::Down,
+                    }
+                    .tensor_name(),
+                )
+                .map(|v| &v.2)
+                .ok_or("missing down type")?,
+        );
         entries.push(json!({
             "layer": layer, "expert": expert,
             "file": file_name, "offset": record_start,
             "len": padded, "payload_bytes": payload.len(),
-            "quant_layout": "q4k_gate_up_q6k_down", "sha256": digest,
+            "gate_bytes": gate_len, "up_bytes": up_len, "down_bytes": down_len,
+            "sha256": digest,
         }));
     }
     out.flush().map_err(|e| format!("pack flush: {e}"))?;
     Ok(json!({
         "schema": "gasv.expert-pack.v1",
-        "source_artifact": artifact.to_string_lossy(),
+        "source_artifact": "split-or-single",
         "layer": layer,
         "alignment": PACK_ALIGN,
         "bytes": cursor,
         "experts": experts,
+        "quant_layout": quant_layout.unwrap_or_else(|| "unknown".to_string()),
         "entries": entries,
     }))
 }
@@ -206,9 +276,18 @@ pub fn pack_expert_ranges(
     let data = std::fs::read(&pack_path).map_err(|e| format!("pack read: {e}"))?;
     let record = read_pack_entry(&data, entry)?; // whole-record sha256, fail-closed
 
-    let gate_len = role_len(ExpertRole::Gate);
-    let up_len = role_len(ExpertRole::Up);
-    let down_len = role_len(ExpertRole::Down);
+    let gate_len = entry
+        .get("gate_bytes")
+        .and_then(Value::as_u64)
+        .unwrap_or_else(|| role_len(ExpertRole::Gate, 12));
+    let up_len = entry
+        .get("up_bytes")
+        .and_then(Value::as_u64)
+        .unwrap_or_else(|| role_len(ExpertRole::Up, 12));
+    let down_len = entry
+        .get("down_bytes")
+        .and_then(Value::as_u64)
+        .unwrap_or_else(|| role_len(ExpertRole::Down, 14));
     if record.len() != (gate_len + up_len + down_len) as usize {
         return Err(format!("pack record size {} unexpected", record.len()));
     }
@@ -258,9 +337,9 @@ mod tests {
         let dir = std::env::temp_dir().join("gsv_load1_pack_test");
         let _ = std::fs::create_dir_all(&dir);
         // Build a synthetic 1-expert "artifact" with gate/up/down at known offsets.
-        let gate = vec![1u8; role_len(ExpertRole::Gate) as usize];
-        let up = vec![2u8; role_len(ExpertRole::Up) as usize];
-        let down = vec![3u8; role_len(ExpertRole::Down) as usize];
+        let gate = vec![1u8; role_len(ExpertRole::Gate, 12) as usize];
+        let up = vec![2u8; role_len(ExpertRole::Up, 12) as usize];
+        let down = vec![3u8; role_len(ExpertRole::Down, 14) as usize];
         let blob = [gate.as_slice(), up.as_slice(), down.as_slice()].concat();
         let artifact = dir.join("src.bin");
         std::fs::write(&artifact, &blob).unwrap();
@@ -297,9 +376,9 @@ mod tests {
         let data_dir = dir.join("data");
         let _ = std::fs::create_dir_all(&pack_dir);
         let _ = std::fs::create_dir_all(&data_dir);
-        let gate = vec![1u8; role_len(ExpertRole::Gate) as usize];
-        let up = vec![2u8; role_len(ExpertRole::Up) as usize];
-        let down = vec![3u8; role_len(ExpertRole::Down) as usize];
+        let gate = vec![1u8; role_len(ExpertRole::Gate, 12) as usize];
+        let up = vec![2u8; role_len(ExpertRole::Up, 12) as usize];
+        let down = vec![3u8; role_len(ExpertRole::Down, 14) as usize];
         let blob = [gate.as_slice(), up.as_slice(), down.as_slice()].concat();
         std::fs::write(pack_dir.join("experts-L00.pack"), &blob).unwrap();
         let manifest = json!({
@@ -316,10 +395,10 @@ mod tests {
         .unwrap();
         let got = pack_expert_ranges(&pack_dir, &data_dir, 0, 0).expect("split");
         assert_eq!(got.gate_start, 0);
-        assert_eq!(got.up_start, role_len(ExpertRole::Gate));
+        assert_eq!(got.up_start, role_len(ExpertRole::Gate, 12));
         assert_eq!(
             got.down_start,
-            role_len(ExpertRole::Gate) + role_len(ExpertRole::Up)
+            role_len(ExpertRole::Gate, 12) + role_len(ExpertRole::Up, 12)
         );
         assert_eq!(got.gate_key, weight_store::sha256_hex(&gate));
         assert_eq!(got.up_key, weight_store::sha256_hex(&up));

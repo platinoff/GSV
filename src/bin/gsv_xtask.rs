@@ -982,15 +982,14 @@ fn main() -> ExitCode {
             let layer = flag_value(&args, "--layer")
                 .and_then(|s| s.parse::<usize>().ok())
                 .unwrap_or(0);
-            let offsets = match gsv::boxes::moe_forward::manifest_offsets(&rusty, &artifact) {
+            let offsets = match gsv::boxes::moe_forward::manifest_offsets_split(&rusty, &artifact) {
                 Ok(o) => o,
                 Err(e) => {
                     eprintln!("moe-pack: manifest: {e}");
                     return ExitCode::FAILURE;
                 }
             };
-            match gsv::boxes::moe_pack::pack_layer(
-                &artifact,
+            match gsv::boxes::moe_pack::pack_layer_split(
                 &out,
                 layer,
                 &offsets,
