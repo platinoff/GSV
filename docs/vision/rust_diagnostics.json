@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-02",
+  "generated_at": "2026-12-04",
   "host_label": "PLATINOV",
-  "git_head": "fd49cca",
+  "git_head": "afe3dbe",
   "source": "local",
   "notes": [
     "Machine-readable Rust/Clippy warning+error index for vision Rust panel.",
@@ -12,23 +12,11 @@
     "warnings": 0,
     "errors": 0,
     "ok": true,
-    "recorded_at": "2026-12-02T01:58:22Z",
+    "recorded_at": "2026-12-04T22:10:10Z",
     "command": "cargo clippy --message-format=json --all-targets",
-    "wall_secs": 8.8391635
+    "wall_secs": 62.7401181
   },
   "history": [
-    {
-      "kind": "rust_diagnostics",
-      "command": "cargo clippy --message-format=json --all-targets",
-      "warnings": 0,
-      "errors": 0,
-      "ok": true,
-      "recorded_at": "2026-10-12T20:32:07Z",
-      "wall_secs": 34.4594606,
-      "host_label": "PLATINOV",
-      "git_head": "dabccfb",
-      "source": "local"
-    },
     {
       "kind": "rust_diagnostics",
       "command": "cargo clippy --message-format=json --all-targets",
@@ -403,6 +391,18 @@
       "wall_secs": 8.8391635,
       "host_label": "PLATINOV",
       "git_head": "fd49cca",
+      "source": "local"
+    },
+    {
+      "kind": "rust_diagnostics",
+      "command": "cargo clippy --message-format=json --all-targets",
+      "warnings": 0,
+      "errors": 0,
+      "ok": true,
+      "recorded_at": "2026-12-04T22:10:10Z",
+      "wall_secs": 62.7401181,
+      "host_label": "PLATINOV",
+      "git_head": "afe3dbe",
       "source": "local"
     }
   ]
