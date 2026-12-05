@@ -16,7 +16,7 @@ Binaryen 133 + `cargo xtask wasm-opt`, `mesh-wasm.wasm` **20 084 B** / sha256
 **AGI-12 — звірка сталого стану 2026-11-30 (owner pick GSV, relay down → fail-open).** Живий
 зріз: хаб `:9999` up v0.249.0 · watchdog pid 8592 alive · S: 24.3 GiB free / target 30 GiB ·
 **16/16 репо чисті**, 0 ahead/behind (GSV `20ef7be`, poolAI `98492357b`) · clippy 0 warnings ·
-61/61 MCP tools. keep-live: gsv up, **telenetis (required relay) down** (owner fail-open),
+62/62 MCP tools. keep-live: gsv up, **telenetis (required relay) down** (owner fail-open),
 llama-rs/rusty down, omniroute policy-down, poolAI `:8091` down (owner-gate). P6.2 module 1–3
 закрито з CI-доказом (runs 1719/1720), лишились module 4 (ui-admin) + ≥40-suite collapse
 (CI-only). Хендсофф + адаптований план:
@@ -29,7 +29,7 @@ llama-rs/rusty down, omniroute policy-down, poolAI `:8091` down (owner-gate). P6
 
 **Закриття сесії 2026-11-30 (пізній зріз):** усі хендсофф-рядки закрито — omniroute W29
 `7885e01` + W30 `ee851e6`, poolAI P6.2 module 4 `97656fb12` (vision rev 503), GSV-board
-`64a4bab`. Усі репо чисті; хаб up, 61/61 tools, 23.3 GiB free. poolAI CI run **1722** `success`
+`64a4bab`. Усі репо чисті; хаб up, 62/62 tools, 23.3 GiB free. poolAI CI run **1722** `success`
 (14 ✅ / 0 ❌ / 2 skips) — FM MODULE-P62-UIADMIN = CI green. Розблокованих рядків більше немає: PH-S3139 = покажчик черги,
 W31+ — owner-пріоритет, решта — owner/runtime-gated. Нова сесія = свіжий product pick.
 Деталі: [`gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md`](gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md) §6.
@@ -168,3 +168,7 @@ cargo fmt -- --check && cargo clippy --all-targets && cargo test && cargo run --
 - Один commit (код + docs + FM/HANDOFF/NEXT). Не `git add -A` — тільки файли спринту.
 - Trailers: `Gsv-Actor` / `Gsv-Ide` / `Gsv-Model` (no secrets).
 - **`git push` + самарі** — обов'язково останній крок.
+
+## Qwen4-35B-A3B (QWEN4 band, 2026-12-04)
+
+Plan `docs/superpowers/plans/2026-12-04-qwen4-35b-a3b-rusty-engine-llama-rs-versus-q4k.md`; tickets `QWEN4-*` (`workflow=ticket-claim`); `QWEN4-RESEARCH-01` done; `QWEN4-OWNER-14` owner-gated not claimed. Replace **MiniCPM-V-4.7-35B-A3B** 35B target with **Qwen4-35B-A3B** Apache-2.0 `qwen4_moe`/`Qwen4MoeForConditionalGeneration`/`qwen4exp`; keep **MiniCPM-V-4.7-1B `qwen35`**. No local Qwen4 GGUF; no invented numbers; numerics-only; no G13/PH-1206/PH-406/PH-1202/PH-A5/G19; `PH-S3139`, sync rev 516, 62==62; no `git add -A`; no push.

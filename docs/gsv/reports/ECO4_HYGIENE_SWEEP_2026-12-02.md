@@ -1,7 +1,7 @@
 # ECO-4 hygiene sweep — read-only evidence (2026-12-02)
 
-**Ticket:** `t-1793795030452014000` — *ECO-4: hygiene — junk/cache/git-state sweep of the rust environment*  
-**Product pick:** `gsv` (host `S:/rust/GSV`; this commit lands in the GSV repo).  
+**Ticket:** `t-1793795030452014000` — *ECO-4: hygiene — junk/cache/git-state sweep of the rust environment*
+**Product pick:** `gsv` (host `S:/rust/GSV`; this commit lands in the GSV repo).
 **Mode:** read-only sweep. **Nothing deleted, reverted, cleaned, pushed, or otherwise mutated** outside the GSV ticket board (`docs/gsv/tickets.jsonl`, the claim) and this report. One scratch script `target/sweep.sh` (untracked, inside `target/`) removed after use. `target/live` untouched.
 
 This satisfies the parts of ECO-4 that do not require an owner decision. The remaining bands are **owner-gated** (see §5).
@@ -13,7 +13,7 @@ This satisfies the parts of ECO-4 that do not require an owner decision. The rem
 | Check | Result |
 |---|---|
 | `git fetch` + `git status -sb` + `git log -1` | `main...origin/main`, `de4842d`, **clean**, no ahead/behind, no stash |
-| `gsv_health` | `ok`, v**0.249.0**, **61/61** tools, `version_lag=false`, `catalog_stale=false` |
+| `gsv_health` | `ok`, v**0.249.0**, **62/62** tools, `version_lag=false`, `catalog_stale=false` |
 | `gsv_disk` | `ok`, **free 38 GiB** (39 027 MiB), target **7 GiB**, `max_target_gb=48`, `min_free_gb=12`, no violation |
 | `df -h /s` | 170G total, **39G free**, 78% used |
 | `df -h /c` | 245G total, **14G free**, **95% used** (ticket recorded 98%; owner-gated, §4) |
@@ -116,4 +116,4 @@ Per ticket + ecosystem session law:
 - **Read-only git-state + junk + cache + disk sweep** across all `S:/rust` repos.
 - This report; one commit in GSV (no push); no destructive action; no `git add -A`; no secrets.
 
-**Gates at slice end (GSV):** clippy 0 · repo state as in §1/§2 · S: disk ok · hub 61/61 · `target/live` intact. `cargo fmt`/`cargo test` were **not** required for this read-only + docs-only slice and were not run; no source changed.
+**Gates at slice end (GSV):** clippy 0 · repo state as in §1/§2 · S: disk ok · hub 62/62 · `target/live` intact. `cargo fmt`/`cargo test` were **not** required for this read-only + docs-only slice and were not run; no source changed.

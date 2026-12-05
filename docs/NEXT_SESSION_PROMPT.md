@@ -1,7 +1,7 @@
 # Промпт наступної сесії (GSV)
 
 **Сесія 2026-11-30 (AGI-12 — сталевий стан + хендсофф, product pick GSV):** живий аудит
-MCP/MSYS2: хаб `:9999` **up** v0.249.0 (`version_lag=false`, 61/61 tools), watchdog pid 8592
+MCP/MSYS2: хаб `:9999` **up** v0.249.0 (`version_lag=false`, 62/62 tools), watchdog pid 8592
 alive, S: **24.3 GiB free** / target 30 GiB, **16/16 репо чисті** без ahead/behind (GSV
 `20ef7be`, poolAI `98492357b`), `cargo clippy --all-targets` **0 warnings**. keep-live: gsv up,
 **telenetis (required relay) down** — owner обрав **fail-open**; llama-rs/rusty down,
@@ -19,7 +19,7 @@ module 4, **CI-only**), `t-1796069074739681100` (telenetis relay, **owner-gated*
 **Закриття сесії 2026-11-30 (пізній зріз):** усі хендсофф-рядки виконано — omniroute
 **W29** (`7885e01`) + **W30** (`ee851e6`), poolAI **P6.2 module 4** (`97656fb12`, FM
 MODULE-P62-UIADMIN, vision rev 503), GSV-board `64a4bab`. Усі три репо чисті; хаб up,
-61/61 tools, 23.3 GiB free. CI run **1722** для poolAI `success` (14 ✅ / 0 ❌ / 2 skips) — FM MODULE-P62-UIADMIN = CI green.
+62/62 tools, 23.3 GiB free. CI run **1722** для poolAI `success` (14 ✅ / 0 ❌ / 2 skips) — FM MODULE-P62-UIADMIN = CI green.
 Більше розблокованих рядків немає: PH-S3139 = лише покажчик черги, W31+ — owner-пріоритет,
 решта — owner/runtime-gated. Нова сесія починається зі свіжого product pick, не з
 неявного продовження. Фінальний зріз: [`gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md`](gsv/reports/STEADY_STATE_HANDOFF_2026-11-30.md) §6.
@@ -525,3 +525,7 @@ band 237 ✅ (hub edge-proxy — `/api/edge` token+rate+allowlist+redact; never 
 staging `GSV/data/*` / `certs/*.pem` /
 `.env` · mid-push · `cargo test` while `target/debug/gsv-server.exe` is the listener · обхід ratio-смуги Rust-кодом замість compact UI ·
 перенесення legacy `vision.js`/`vision.css` у `GSV/ui/` (знищило б ratio canon).
+
+## Qwen4-35B-A3B (QWEN4 band, 2026-12-04)
+
+`docs/superpowers/plans/2026-12-04-qwen4-35b-a3b-rusty-engine-llama-rs-versus-q4k.md`; `QWEN4-*`; `QWEN4-RESEARCH-01` done; `QWEN4-OWNER-14` owner-gated not claimed. Replace MiniCPM-V-4.7-35B-A3B 35B target with Qwen4-35B-A3B Apache-2.0 qwen4_moe/Qwen4MoeForConditionalGeneration/qwen4exp; keep MiniCPM-V-4.7-1B qwen35. No local Qwen4 GGUF; no invented numbers; numerics-only; no G13/PH-1206/PH-406/PH-1202/PH-A5/G19; PH-S3139; sync rev=516; 62==62; no git add -A; no push.

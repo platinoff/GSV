@@ -2453,3 +2453,7 @@ golden (`cargo test -p mesh-wasm` 2/2 + `diag_wasm_q4k_golden` ok) без змі
 для poolAI — окремі owner-рішення).
 
 **Спліт ECO-11.10 (виконано 2026-11-29):** ECO-11.14 poolai `9bcf75777` · 11.15 rusty-engine `db4be31` · 11.16 llama-rs `0807942` · 11.17 orr_desktop `7ca9fd0` · 11.18 sport-forcast `66b5259` · 11.19 coreboard `2000a70` · 11.20 gsv-wgpu `6400b01` (local) — warn-only `[lints.cargo] unused_dependencies = "warn"` у всіх 7 workspaces; ECO-9.4 pin не змінено. Разом ECO-11: **20 done / 0 open**.
+
+## QWEN4-35B-A3B band (2026-12-04)
+
+`QWEN4-*` on GSV board; plan `docs/superpowers/plans/2026-12-04-qwen4-35b-a3b-rusty-engine-llama-rs-versus-q4k.md`. `QWEN4-RESEARCH-01` done. Replace **MiniCPM-V-4.7-35B-A3B** 35B target with **Qwen4-35B-A3B** Apache-2.0 `qwen4_moe`/`Qwen4MoeForConditionalGeneration`/`qwen4exp`; keep **MiniCPM-V-4.7-1B `qwen35`**. No local Qwen4 GGUF; no invented numbers; numerics-only; no `G13`/`PH-1206`/`PH-406`/`PH-1202`/`PH-A5`/`G19`; `PH-S3139`, sync rev 516, `62==62`; owner-gated `QWEN4-OWNER-14` not claimed; no push.

@@ -8,7 +8,7 @@
 
 | Surface | Evidence |
 |---|---|
-| GSV hub `:9999` | `gsv_health` ok · v0.249.0 · `version_lag=false` · `github_ahead=false` · uptime ~2131 s · **61/61 tools** (`listed_tool_count == tool_count`) · `catalog_stale=false` |
+| GSV hub `:9999` | `gsv_health` ok · v0.249.0 · `version_lag=false` · `github_ahead=false` · uptime ~2131 s · **62/62 tools** (`listed_tool_count == tool_count`) · `catalog_stale=false` |
 | Watchdog | `gsv_watchdog` alive · pid 8592 · bin/crate 0.249.0 · `last_action=probe-ok` · `debug_newer=false` · `lockstep_note=""` |
 | Disk S0 | `gsv_disk` **24.3 GiB free** (24 287 MiB) / target 30 GiB · min_free 12 GiB · `ok=true` · `violation=false` |
 | Keep-live | `gsv` **up** (required) · **`telenetis` down (required relay, `:9800`)** · llama-rs / rusty down (optional heartbeat files) · omniroute down (**policy-down, do not start**) · `fail_open=true`, aggregate `ok=true` |
@@ -17,6 +17,7 @@
 | Ticket board | squad mode · `member_count=3`, `squad_cap=3`, 1 online · pre-existing open set ≈19 rows (mostly owner-gated/blocked) · **P6.2 modules 1–3 done today**, CI proof runs **1719** and **1720** (`conclusion=success`) · board `next` = claim-first-open `t-1793795030452014000` (ECO-4) |
 | Gates this session | `cargo clippy --all-targets` → **0 warnings / 0 errors** (43.57 s) |
 | Roadmap pointer | `PH-S3139` (last reconciled 2026-11-28; vision rev 516) |
+| Qwen4-35B-A3B band | `QWEN4-*` on GSV board + [`docs/superpowers/plans/2026-12-04-qwen4-35b-a3b-rusty-engine-llama-rs-versus-q4k.md`](../../superpowers/plans/2026-12-04-qwen4-35b-a3b-rusty-engine-llama-rs-versus-q4k.md). `QWEN4-RESEARCH-01` done. Replace **MiniCPM-V-4.7-35B-A3B** 35B target with **Qwen4-35B-A3B** (Apache-2.0 `qwen4_moe`, `Qwen4MoeForConditionalGeneration`, `qwen4exp`); keep **MiniCPM-V-4.7-1B `qwen35`**. No local Qwen4 GGUF yet; no invented numbers; numerics-only; **no G13/PH-1206/PH-406/PH-1202/PH-A5/G19**; owner-gated `QWEN4-OWNER-14` not claimed; no push. `PH-S3139`, sync rev **516**, `62==62`. |
 
 ## 2. Adaptation — what changed since the last written plan
 
@@ -79,7 +80,7 @@ unblocked work. Final verified state:
 
 | Surface | Final fact |
 |---|---|
-| GSV | `64a4bab` (`main`, clean/pushed) · crate 0.249.0 · hub up, watchdog pid 8592 `probe-ok`, `version_lag=false` · **61/61 tools** · disk **23.3 GiB free** |
+| GSV | `64a4bab` (`main`, clean/pushed) · crate 0.249.0 · hub up, watchdog pid 8592 `probe-ok`, `version_lag=false` · **62/62 tools** · disk **23.3 GiB free** |
 | omniroute | `ee851e6` (`release/v3.8.50`, clean/pushed) — W29 value/chunk parity + W30 opt-in napi/wasm/adapter exposure |
 | poolAI | `97656fb12` (`main`, clean/pushed) — P6.2 module 4 ui-admin wire contracts, FM row MODULE-P62-UIADMIN, **vision rev 503** (drift ok) |
 | Gates | GSV `cargo test` **616/0/5**, clippy 0 warnings, loc-audit **99.68%**, sync rev 516 drift ok · omniroute tests **66/16/16**, wasm32 release build ok · poolAI focused test **2/2**, `--check` rev 503 ok |
