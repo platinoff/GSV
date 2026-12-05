@@ -885,9 +885,9 @@ fn resolve_expert_slices(
     if let Some(dir) = pack_dir {
         let p = super::moe_pack::pack_expert_ranges(dir, data_dir, layer, eid)?;
         return Ok([
-            (p.gate_key, p.gate_start, p.gate_len, 12),
-            (p.up_key, p.up_start, p.up_len, 12),
-            (p.down_key, p.down_start, p.down_len, 14),
+            (p.gate_key, p.gate_start, p.gate_len, p.gate_type),
+            (p.up_key, p.up_start, p.up_len, p.up_type),
+            (p.down_key, p.down_start, p.down_len, p.down_type),
         ]);
     }
     let mut out = Vec::with_capacity(3);

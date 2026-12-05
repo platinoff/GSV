@@ -3458,7 +3458,10 @@ async function downloadWeightsFlat(tensor,shardId,shards){
     const raw=flat.subarray(b0*BB,b1*BB);
     let full=null;
     // GASV-WASM: native Q4_K dequant kernel instead of the JS interpreter.
-    if(qt===12&&WASM.loaded&&WASM.inst.mesh_dequant_q4_k){
+    // Phones use the golden-tested JS dequant: WASM dequant produced non-finite
+    // Q4_K partials for some Qwen4 down tensors (gate/up ok) on Bifrost.
+    const useWasmQ4K=qt===12&&WASM.loaded&&WASM.inst.mesh_dequant_q4_k&&!(WORKER&&WORKER.phone);
+    if(useWasmQ4K){
       const blocks=Math.floor(raw.length/BB);
       const src=WASM.inst.mesh_alloc(raw.length);
       const dst=WASM.inst.mesh_alloc(blocks*BLK*4);

@@ -140,53 +140,48 @@ pub fn pack_layer_split(
         }
         cursor += padded;
         // role_types is "gate:gt12,up:gt12,down:gt14" (order matches roles)
-        let gate_len = role_len(
-            ExpertRole::Gate,
-            *offsets
-                .get(
-                    &ExpertAddr {
-                        layer,
-                        expert,
-                        role: ExpertRole::Gate,
-                    }
-                    .tensor_name(),
-                )
-                .map(|v| &v.2)
-                .ok_or("missing gate type")?,
-        );
-        let up_len = role_len(
-            ExpertRole::Up,
-            *offsets
-                .get(
-                    &ExpertAddr {
-                        layer,
-                        expert,
-                        role: ExpertRole::Up,
-                    }
-                    .tensor_name(),
-                )
-                .map(|v| &v.2)
-                .ok_or("missing up type")?,
-        );
-        let down_len = role_len(
-            ExpertRole::Down,
-            *offsets
-                .get(
-                    &ExpertAddr {
-                        layer,
-                        expert,
-                        role: ExpertRole::Down,
-                    }
-                    .tensor_name(),
-                )
-                .map(|v| &v.2)
-                .ok_or("missing down type")?,
-        );
+        let gate_type = *offsets
+            .get(
+                &ExpertAddr {
+                    layer,
+                    expert,
+                    role: ExpertRole::Gate,
+                }
+                .tensor_name(),
+            )
+            .map(|v| &v.2)
+            .ok_or("missing gate type")?;
+        let up_type = *offsets
+            .get(
+                &ExpertAddr {
+                    layer,
+                    expert,
+                    role: ExpertRole::Up,
+                }
+                .tensor_name(),
+            )
+            .map(|v| &v.2)
+            .ok_or("missing up type")?;
+        let down_type = *offsets
+            .get(
+                &ExpertAddr {
+                    layer,
+                    expert,
+                    role: ExpertRole::Down,
+                }
+                .tensor_name(),
+            )
+            .map(|v| &v.2)
+            .ok_or("missing down type")?;
+        let gate_len = role_len(ExpertRole::Gate, gate_type);
+        let up_len = role_len(ExpertRole::Up, up_type);
+        let down_len = role_len(ExpertRole::Down, down_type);
         entries.push(json!({
             "layer": layer, "expert": expert,
             "file": file_name, "offset": record_start,
             "len": padded, "payload_bytes": payload.len(),
             "gate_bytes": gate_len, "up_bytes": up_len, "down_bytes": down_len,
+            "gate_type": gate_type, "up_type": up_type, "down_type": down_type,
             "sha256": digest,
         }));
     }
@@ -246,6 +241,9 @@ pub struct PackExpert {
     pub gate_len: u64,
     pub up_len: u64,
     pub down_len: u64,
+    pub gate_type: u32,
+    pub up_type: u32,
+    pub down_type: u32,
 }
 
 /// Read one packed expert record, verify it, split into gate/up/down and
@@ -288,6 +286,9 @@ pub fn pack_expert_ranges(
         .get("down_bytes")
         .and_then(Value::as_u64)
         .unwrap_or_else(|| role_len(ExpertRole::Down, 14));
+    let gate_type = entry.get("gate_type").and_then(Value::as_u64).unwrap_or(12) as u32;
+    let up_type = entry.get("up_type").and_then(Value::as_u64).unwrap_or(12) as u32;
+    let down_type = entry.get("down_type").and_then(Value::as_u64).unwrap_or(14) as u32;
     if record.len() != (gate_len + up_len + down_len) as usize {
         return Err(format!("pack record size {} unexpected", record.len()));
     }
@@ -324,6 +325,9 @@ pub fn pack_expert_ranges(
         gate_len,
         up_len,
         down_len,
+        gate_type,
+        up_type,
+        down_type,
     })
 }
 
