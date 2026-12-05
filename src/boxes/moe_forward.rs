@@ -1,4 +1,7 @@
-//! Per-expert addressing + routing primitives for a streaming qwen35moe forward.
+//! Per-expert addressing + routing primitives for streaming `qwen35moe` / `qwen4exp` MoE.
+//!
+//! `qwen4exp` is not `qwen35moe`: Qwen4 `PLE`, `QSA`, `GDN`, hyper-connections (`hc_*`) and `MTP`
+//! are separate; `PLE`/`per_layer_token_embd` are not `moe-pack` routed experts; no `G13` numerics claim.
 //!
 //! The 21 GB `gsv-versus-ai-full-q4k.gguf` cannot be resident on the 7.7 GB hub.
 //! This module maps a `(layer, expert, role)` to one contiguous byte range in the
