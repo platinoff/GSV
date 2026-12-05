@@ -1,0 +1,31 @@
+# Store text with LF in the repository; preserve native checkout unless overridden.
+* text=auto
+
+# Shell scripts must stay LF; Windows batch must stay CRLF.
+*.sh text eol=lf
+*.bash text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary artifacts must never be line-ending converted.
+*.wasm binary
+*.wat -text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.svg -text
+*.pdf binary
+*.zip binary
+*.gz binary
+*.xz binary
+*.exe binary
+*.dll binary
+*.lib binary
+*.a binary
+*.so binary
+*.gguf binary
+*.bin binary
+*.safetensors binary

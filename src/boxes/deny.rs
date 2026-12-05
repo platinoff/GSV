@@ -248,6 +248,8 @@ pub fn collect_live(repo_root: &Path) -> DenyReport {
             "--target",
             DENY_TARGET,
             "check",
+            "-W",
+            "unmaintained",
             "licenses",
             "bans",
             "advisories",

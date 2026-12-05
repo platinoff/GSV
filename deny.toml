@@ -9,22 +9,19 @@
 #                       rustsec rules-check gate (OSV radar, crit+high)
 
 [licenses]
-# Base four from the ticket + the companions actually present in the
+# MIT / Apache-2.0 / BSD-3-Clause + companions actually present in the
 # windows-gnu dependency graph (cargo deny list --target …): 0BSD (adler2),
 # BSL-1.0 (ryu), Unlicense (memchr), Zlib (miniz_oxide), Unicode-3.0 (icu*
-# family, unicode-ident), Apache-2.0 WITH LLVM-exception (rustix, linux-raw-sys).
+# family, unicode-ident).
 allow = [
     "MIT",
     "Apache-2.0",
-    "BSD-2-Clause",
     "BSD-3-Clause",
-    "ISC",
     "0BSD",
     "BSL-1.0",
     "Unlicense",
     "Zlib",
     "Unicode-3.0",
-    "Apache-2.0 WITH LLVM-exception",
 ]
 
 [bans]

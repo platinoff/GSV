@@ -848,7 +848,7 @@ pub fn render_rust_intel(d: &Value) -> String {
         let dcls = |n: &Value| if u(n) > 0 { "err" } else { "ok" };
         let dfcls = if b(&deny["fresh"]) { "ok" } else { "dim" };
         out.push_str(&format!(
-            "<div style='margin-top:8px'>deny{}: license <span class='{}'>{}</span>/<span class='{}'>{} warn</span> · ban <span class='{}'>{}</span> · advisory err {} · <span class='{dfcls}'>fresh {}</span></div>",
+            "<div style='margin-top:8px'>deny{}: license <span class='{}'>{}</span>/<span class='{}'>{} warn</span> · ban <span class='{}'>{}</span> · advisory err {} · advisory warn {} · <span class='{dfcls}'>fresh {}</span></div>",
             if dsrc.as_str() == "deny" {
                 String::new()
             } else {
@@ -861,6 +861,7 @@ pub fn render_rust_intel(d: &Value) -> String {
             dcls(&deny["ban_errors"]),
             u(&deny["ban_errors"]),
             u(&deny["advisory_errors"]),
+            u(&deny["advisory_warnings"]),
             b(&deny["fresh"]),
         ));
         let ddiags = arr(&deny["diagnostics"]);
@@ -3904,6 +3905,37 @@ mod tests {
         let html = render_rust_intel(&missing);
         assert!(html.contains("deny (none):"), "{html}");
         assert!(!html.contains("<table class='fresh-tbl'"), "{html}");
+    }
+
+    #[test]
+    fn render_rust_intel_marks_unmaintained_as_warning() {
+        let d = serde_json::json!({
+            "ok": true,
+            "fresh": true,
+            "source": "osv",
+            "counts": {"total": 1, "critical": 0, "high": 0, "moderate": 0, "low": 0, "unknown": 1},
+            "deny": {
+                "ok": true,
+                "fresh": true,
+                "source": "deny",
+                "license_errors": 0,
+                "license_warnings": 0,
+                "ban_errors": 0,
+                "ban_warnings": 0,
+                "advisory_errors": 0,
+                "advisory_warnings": 1,
+                "diagnostics": [
+                    {"kind": "unmaintained", "severity": "warning", "krate": "chrono@0.4.45", "message": "chrono is unmaintained — unmaintained advisory detected (RUSTSEC-2026-0543)"}
+                ],
+                "hints": []
+            }
+        });
+        let html = render_rust_intel(&d);
+        assert!(html.contains("advisory err 0"), "{html}");
+        assert!(html.contains("advisory warn 1"), "{html}");
+        assert!(html.contains("<span class='warn'>warning</span>"), "{html}");
+        assert!(!html.contains("<span class='err'>error</span>"), "{html}");
+        assert!(html.contains("chrono@0.4.45"), "{html}");
     }
 
     #[test]
