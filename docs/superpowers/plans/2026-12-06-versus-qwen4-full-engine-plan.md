@@ -102,9 +102,9 @@ Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-R
 - Live evidence.shexp present on layer0 (numerics-only).
 
 ### Next (GSV-feasible, still numerics-only)
-- B4a: implement JS Q8_0 dequant (or explicit WASM kernel) for mesh worker + local golden test; keep fail-closed until parity proven.
+- B4a: JS Q8_0 dequant added (mesh worker) ✅; WASM Q8_0 kernel still absent.
 - B4b: define combine contract (projection/shape) before mixing routed+shexp in output.
-- B4c: multi-layer shexp evidence capture (GGUF mode) with JSON report.
+- B4c: live moe-forward-all L0-L1 with per-layer shexp summary PASS ✅ (peer39, pack, seed 7.0, 351s; gate_scalar 0.578531/0.499999, out_len 2048, routed max_err ~1e-10).
 
 ### Still blocked / cross-repo
 - Full Qwen4 graph (embeddings/PLE/GDN/QSA/hyperconn/norm/LM head/KV/MTP/tokenizer/sampling) = rusty-engine/llama-rs work.
