@@ -13,7 +13,7 @@
 - **Real-orientation routed FFN (hub reference):** hidden 2048→ffn 512→hidden 2048 PASS (L00 e0), `out_len=2048`.
 - **Routed+shexp combine (hub reference):** 2 routed + gated shexp combine PASS (`out_len=2048`, finite, diff=shexp contribution).
 - **Real forward reference (hub):** `moe-real-forward` / `moe-real-forward-all` PASS L0-L2 (router+top8+real routed+shexp+combine, out_len=2048, finite).
-- **Real mesh forward (live):** `moe-real-mesh-canary` PASS L0 E0/E1 (out_len=2048, max_err ~1.14e-7/1.17e-7). `moe-real-forward-mesh` L0 top8 PASS. `moe-real-forward-mesh-all` L0-L2 top8 PASS (575.7s) and L3-L5 top8 PASS (623.3s; max_err 1.187474e-7/1.169628e-7/1.184127e-7; gates 0.393340/0.488077/0.460380; mixed_out_len=2048). Routed via mesh `*_real` aliases + hub shexp ref. Numerics-only.
+- **Real mesh forward (live):** `moe-real-mesh-canary` PASS L0 E0/E1 (out_len=2048, max_err ~1.14e-7/1.17e-7). `moe-real-forward-mesh` L0 top8 PASS. `moe-real-forward-mesh-all` L0-L2 PASS (575.7s), L3-L5 PASS (623.3s), L6-L8 PASS (621.8s, max_err 1.181113e-7/1.185749e-7/1.185542e-7, gates 0.606258/0.522570/0.587108). Routed via mesh `*_real` aliases + hub shexp ref. Numerics-only.
 - **JS Q8_0 dequant:** added in mesh worker JS (no WASM Q8_0 kernel yet).
 
 ## What this is NOT
@@ -24,7 +24,7 @@
 
 ## Remaining to “works like Qwen4”
 
-1. Full real mesh forward-all (all layers) with resumable evidence/report (currently top8 proven on L0-L5; reference covers L0-L2).
+1. Full real mesh forward-all (all layers) with resumable evidence/report (currently top8 proven on L0-L8; reference covers L0-L2).
 2. Q8_0 mesh WASM/worker kernel parity (JS dequant exists; shexp mesh dispatch not wired).
 3. Norm/residual block composition + shared+routed combine in real forward path.
 4. GDN/QSA attention blocks + states (rusty-engine/Versus).

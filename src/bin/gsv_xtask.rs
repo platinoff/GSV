@@ -1334,6 +1334,7 @@ fn main() -> ExitCode {
                 top_n,
                 shards,
                 wait_secs,
+                out.as_deref(),
             ));
             match res {
                 Ok(v) => {
