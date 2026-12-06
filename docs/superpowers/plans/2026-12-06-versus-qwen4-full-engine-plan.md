@@ -1,0 +1,82 @@
+# Versus Qwen4 Full-Engine Plan (2026-12-06)
+
+> **Goal:** evolve GSV Versus from Qwen4 expert-pack FFN numerics to a Qwen4-capable inference path (numerics-first, evidence-gated). Not a G13 claim.
+> **Status:** plan + tickets. No owner-gated bump/claim executed.
+
+## 0. Verified baseline (local, 2026-12-06)
+
+- Qwen4-35B-A3B Q4_K_M split GGUF present in rusty-engine (`00001` 11M, `00002` 27G, `00003` 4.6G), sha256 recorded.
+- `rusty inspect`: `qwen4exp`, 40 layers, 256 experts / 8 active, `hidden=2048`, `ffn=512`, shared ffn 512, 16/2 heads, GDN+full-attention interval, PLE `[1]` ngram=3, HC 4/256, indexer 4/128 top_k=2048, tokenizer qwen4/gpt2.
+- Tensor matrix: `blk.L.ffn_gate_exps/up_exps/down_exps.weight` (Q4_K, 40x3) + `blk.L.ffn_gate_inp.weight` (40) confirmed; `per_layer_token_embd.weight` present; no MTP/vision/mmproj tensors in main split.
+- GSV Versus: dtype-aware Qwen4 pack fix committed (`f8ccc65`, `1ecf21a`, test `64a9716`); derived pack `L:/gsv_mirror/models/gsv-qwen4-35b-a3b/expert-pack` (40 layers). Live mesh numerics-only smoke PASS L0–L39 (`max_err_model ~5.6e-11..1.16e-10`, `all_finite=true`, peer39). `moe-forward-all` L0–L1 PASS.
+
+## 1. Web research (reinforced, 2026-12-06)
+
+Sources (official/docs/research pages): Qwen Hugging Face model card, Unsloth Qwen4/MTP docs, llama.cpp/ggml-org support notes, vLLM/SGLang day-0 recipes, Tinker AI / DuneBook / local-run guides.
+
+| Area | Confirmed signal | Versus implication |
+|---|---|---|
+| Architecture | Qwen4-35B-A3B = MoE (35B total, ~3.8B active, 256 routed + 1 shared, top-8) + ~20.5B PLE (layer 2, 16 rows/token) + ~2B MTP; 40 layers = 10×(3 GDN + 1 QSA). | Full "like Qwen4" requires more than expert FFN: router+shared expert+GDN+QSA+PLE+norms+embeddings+LM head. |
+| PLE/Engram | PLE is lookup/cached table; llama.cpp uses lazy mmap/offload (`per_layer_token_embd=CPU` / SSD patterns). | Do not put PLE in moe-pack. Add separate lazy source/chunk strategy with checksum evidence. |
+| MTP | Qwen4 MTP head embedded/sidecar depending packaging; llama.cpp uses `--spec-type draft-mtp`; SGLang/vLLM expose MTP/NEXTN/EAGLE knobs. | MTP is optional acceleration stage, not required for base correctness. |
+| QSA/indexer | QSA picks blocks (indexer, top_k/budget); GDN uses fixed-state SSM path. | Attention path needs dedicated kernel/state design; cannot be approximated by current FFN-only forward. |
+| Runtime knobs | llama.cpp: `-fa`, `-ncmoe/--n-cpu-moe`, KV quant, lazy PLE, MTP. vLLM: FP8/NVFP4, tool/reasoning parsers, prefix cache. | Borrow knob semantics for parity checklist; keep GSV runtime Rust-first. |
+| Engines | llama.cpp = GGUF oracle; vLLM/SGLang = serving refs; mistral.rs/candle = Rust refs; WebLLM/Transformers.js/wllama = browser refs. | No engine replacement; use for parity/UX decisions only. |
+
+## 2. Gap map (what blocks "works like Qwen4")
+
+1. **Graph coverage gap:** current Versus proves FFN expert matvec numerics only (no attention/GDN/QSA/PLE/hyperconn/embeddings/LM head).
+2. **State gap:** no KV cache / GDN SSM state / MTP draft state.
+3. **Tokenizer/runtime gap:** no Qwen4 tokenizer/chat-template/sampler/stop/EOS loop in Versus.
+4. **Shared expert / routing integration:** router tensor exists; full routing+shared-expert+norm/residual composition not wired as model forward.
+5. **llama-rs runtime gap:** qwen4_moe support requires owner-gated sys bump decision (ECO-8.2).
+6. **Evidence gap:** need golden numerics per component vs llama.cpp/rusty-engine before any "works like" claim.
+
+## 3. Execution plan (ticketed, staged)
+
+### Stage A — Evidence & contracts (no behavior claim)
+- **A1 (GSV, done):** engine landscape + QWEN4 adaptation (`t-1796553877970459100`).
+- **A2 (rusty-engine/GSV evidence, done):** tensor/sha256 matrix (`t-1796553878079784500`).
+- **A3 (llama-rs decision, done note / gated):** sys bump checklist (`t-1796553878160804600`).
+- **A4 (GSV):** define "Qwen4-capable" acceptance contract (numerics-only): component golden vectors, max_err thresholds, no G13. 
+- **A5 (GSV):** add reproducible Versus benchmark harness commands + result JSON schema (`moe-forward`, `moe-forward-all`, canary/bench).
+
+### Stage B — Versus FFN-complete (MoE path)
+- **B1:** verify router+shared-expert tensor naming/shape parity for Qwen4 (read-only inspect first).
+- **B2:** implement shared-expert inclusion in forward (if present in GGUF path) with golden numerics.
+- **B3:** add per-layer FFN residual/norm composition only where tensor evidence exists; keep out-of-scope parts explicit.
+- **B4:** multi-layer numerics sweep automation (resumable, artifacted JSON report).
+
+### Stage C — Full model components (cross-repo, heavy)
+- **C1 (rusty-engine):** Qwen4 graph parity components (embeddings, PLE lookup, GDN/QSA blocks, hyperconn, output head) with golden tests.
+- **C2 (llama-rs, owner-gated):** qwen4_moe sys bump after ECO-8.2 decision; load/smoke only.
+- **C3 (GSV Versus):** only after C1 evidence, map component kernels to mesh/offload where numerically safe; keep unsupported ops on hub/reference path.
+
+### Stage D — Runtime/serving "like Qwen4" (owner-gated claims)
+- **D1:** tokenizer/chat template/EOS/sampling loop integration (reference: llama.cpp/vLLM semantics).
+- **D2:** optional MTP draft path (separate ticket, feature-gated).
+- **D3:** end-to-end text generation smoke vs oracle (numerics/logit-level first; no quality claim).
+
+## 4. Acceptance gates
+
+- `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test -q` (affected repo).
+- Versus evidence: `ok=true`, `all_finite=true`, `max_err_model` recorded; artifact paths + sha256.
+- No G13 / no "model quality is good" claim.
+- No blind llama.cpp sys bump; no Python in GSV; no push/`git add -A`.
+
+## 5. Immediate next tickets (create now)
+
+- GSV: A4 acceptance contract for "Qwen4-capable Versus" (docs-only).
+- GSV: A5 benchmark harness/report schema for moe-forward/moe-forward-all.
+- GSV: B1 shared-expert/router parity inspect (read-only).
+- rusty-engine: C1 component parity plan/evidence tasks (separate repo tickets later).
+- llama-rs: C2 remains blocked by ECO-8.2 owner decision (existing decision note).
+
+## 6. Tickets (2026-12-06)
+
+- 	-1796561418885118500 [gsv] QWEN4-VERSUS-A4 acceptance contract for Qwen4-capable Versus (numerics-only) — open
+- 	-1796561418989947000 [gsv] QWEN4-VERSUS-A5 benchmark harness/report schema for moe-forward runs — open
+- 	-1796561419070162500 [gsv] QWEN4-VERSUS-B1 shared-expert/router parity inspect for Qwen4 (read-only) — open
+- 	-1796561419146984400 [rusty-engine] QWEN4-RUSTY-C1 component parity plan for full qwen4_moe graph — open
+
+Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-RUSTY-WEIGHTS-05, 	-1796553878160804600 QWEN4-LLAMA-SYS-BUMP-DECISION-17, 	-1796553878238910700 QWEN4-VERSUS-BROWSER-ENGINE-NOTES-18.
