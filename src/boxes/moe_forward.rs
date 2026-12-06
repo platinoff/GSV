@@ -851,6 +851,51 @@ pub fn shexp_ffn_core_reference(
     Ok(out)
 }
 
+/// Shared-expert gate scalar per llama.cpp qwen35moe.cpp:
+/// `gate = sigmoid(dot(x, ffn_gate_inp_shexp)); out *= gate`.
+pub fn shexp_gate_scalar(x: &[f64], gate_inp_shexp: &[f32]) -> Result<f64, String> {
+    if x.len() != gate_inp_shexp.len() {
+        return Err(format!(
+            "shexp gate: x len {} != gate_inp_shexp len {}",
+            x.len(),
+            gate_inp_shexp.len()
+        ));
+    }
+    let dot: f64 = x
+        .iter()
+        .zip(gate_inp_shexp.iter())
+        .map(|(a, b)| a * (*b as f64))
+        .sum();
+    Ok(1.0 / (1.0 + (-dot).exp()))
+}
+
+pub fn shexp_gated_ffn_core_reference(
+    gate_raw: &[u8],
+    gate_type: u32,
+    gate_rows: usize,
+    gate_cols: usize,
+    up_raw: &[u8],
+    up_type: u32,
+    up_rows: usize,
+    up_cols: usize,
+    down_raw: &[u8],
+    down_type: u32,
+    down_rows: usize,
+    down_cols: usize,
+    x: &[f64],
+    gate_inp_shexp: &[f32],
+) -> Result<(f64, Vec<f64>), String> {
+    let mut out = shexp_ffn_core_reference(
+        gate_raw, gate_type, gate_rows, gate_cols, up_raw, up_type, up_rows, up_cols, down_raw,
+        down_type, down_rows, down_cols, x,
+    )?;
+    let g = shexp_gate_scalar(x, gate_inp_shexp)?;
+    for v in &mut out {
+        *v *= g;
+    }
+    Ok((g, out))
+}
+
 /// Weighted combine of routed expert outputs + optional shared expert
 /// (port of rusty-engine moe.rs:306). `routed[k]` is `hidden`-dim output.
 pub fn combine(
@@ -1859,6 +1904,54 @@ mod tests {
         let maxabs = out.iter().map(|v| v.abs()).fold(0.0f64, f64::max);
         eprintln!(
             "shexp_ffn_core out_len={} sum={sum} maxabs={maxabs} first4={:?}",
+            out.len(),
+            &out[..4]
+        );
+    }
+
+    #[test]
+    #[ignore = "local evidence: reads Qwen4 GGUF from rusty-engine data dir"]
+    fn real_q8_shexp_gated_ffn_core_canary() {
+        use std::io::{Read, Seek, SeekFrom};
+        fn read_raw(
+            path: &str,
+            data_offset: u64,
+            align: u64,
+            tensor_off: u64,
+            nbytes: usize,
+        ) -> Vec<u8> {
+            let data_start = ((data_offset + align - 1) / align) * align;
+            let mut f = std::fs::File::open(path).unwrap();
+            f.seek(SeekFrom::Start(data_start + tensor_off)).unwrap();
+            let mut raw = vec![0u8; nbytes];
+            f.read_exact(&mut raw).unwrap();
+            raw
+        }
+        let s3 = "S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf";
+        let s2 = "S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf";
+        if !std::path::Path::new(s3).exists() {
+            eprintln!("skip: missing {s3}");
+            return;
+        }
+        let gate = read_raw(s3, 48022, 32, 1272807424, 1114112);
+        let up = read_raw(s3, 48022, 32, 1273921536, 1114112);
+        let down = read_raw(s2, 8753, 32, 20127133696, 1114112);
+        let gate_inp_raw = read_raw(s3, 48022, 32, 3151456384, 8192);
+        let gate_inp: Vec<f32> = gate_inp_raw
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect();
+        let x: Vec<f64> = (0..2048).map(|i| ((i as f64) * 0.001).sin()).collect();
+        let (g, out) = shexp_gated_ffn_core_reference(
+            &gate, 8, 512, 2048, &up, 8, 512, 2048, &down, 8, 2048, 512, &x, &gate_inp,
+        )
+        .expect("gated shexp");
+        assert_eq!(out.len(), 2048);
+        assert!(out.iter().all(|v| v.is_finite()));
+        let sum: f64 = out.iter().sum();
+        let maxabs = out.iter().map(|v| v.abs()).fold(0.0f64, f64::max);
+        eprintln!(
+            "shexp_gated gate={g} out_len={} sum={sum} maxabs={maxabs} first4={:?}",
             out.len(),
             &out[..4]
         );
