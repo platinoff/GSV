@@ -795,6 +795,34 @@ pub fn hub_only_weights_matvec_reference(
     }
 }
 
+/// RMSNorm reference: x * weight / sqrt(mean(x^2) + eps).
+pub fn rmsnorm(x: &[f64], weight: &[f64], eps: f64) -> Result<Vec<f64>, String> {
+    if x.is_empty() || x.len() != weight.len() {
+        return Err(format!(
+            "rmsnorm shape mismatch x={} w={}",
+            x.len(),
+            weight.len()
+        ));
+    }
+    let ss = x.iter().map(|v| v * v).sum::<f64>() / (x.len() as f64);
+    let inv = 1.0 / (ss + eps).sqrt();
+    Ok(x.iter()
+        .zip(weight)
+        .map(|(v, w)| v * inv * (*w as f64))
+        .collect())
+}
+
+pub fn residual_add(a: &[f64], b: &[f64]) -> Result<Vec<f64>, String> {
+    if a.len() != b.len() {
+        return Err(format!(
+            "residual_add shape mismatch {} vs {}",
+            a.len(),
+            b.len()
+        ));
+    }
+    Ok(a.iter().zip(b).map(|(x, y)| x + y).collect())
+}
+
 pub fn swiglu(gate: &[f64], up: &[f64]) -> Result<Vec<f64>, String> {
     if gate.len() != up.len() {
         return Err(format!(
@@ -2843,6 +2871,25 @@ mod tests {
         let d2 = concurrency_decision(5.0, 4.0);
         assert_eq!(d2["recommended_concurrent_per_peer"], 1);
         assert_eq!(d2["bottleneck"], "compute");
+    }
+
+    #[test]
+    fn rmsnorm_reference_basic() {
+        let x = vec![1.0, 2.0, 3.0, 4.0];
+        let w = vec![1.0, 1.0, 1.0, 1.0];
+        let y = rmsnorm(&x, &w, 1e-6).unwrap();
+        let ss = (1.0 + 4.0 + 9.0 + 16.0) / 4.0;
+        let inv = 1.0 / (ss + 1e-6f64).sqrt();
+        assert!((y[0] - 1.0 * inv).abs() < 1e-12);
+        assert!((y[3] - 4.0 * inv).abs() < 1e-12);
+        assert!(rmsnorm(&x, &[1.0], 1e-6).is_err());
+    }
+
+    #[test]
+    fn residual_add_reference() {
+        let out = residual_add(&[1.0, -2.0], &[0.5, 3.0]).unwrap();
+        assert_eq!(out, vec![1.5, 1.0]);
+        assert!(residual_add(&[1.0], &[1.0, 2.0]).is_err());
     }
 
     #[test]

@@ -24,12 +24,12 @@
 
 ## Remaining to “works like Qwen4”
 
-1. Full real mesh forward-all (all layers) with resumable evidence/report (**L0-L39 top8 proven**; reference covers L0-L2). Remaining: consolidate one report artifact and optionally rerun with `--mesh-shexp`.
-2. Q8_0 mesh WASM kernel still absent (JS path verified on peer39). Shexp mesh gated forward wired via `--mesh-shexp` (optional); default full-layer path still uses hub shexp reference.
-3. Norm/residual block composition + shared+routed combine in real forward path.
+1. Full real mesh forward-all evidence: **L0-L39 top8 proven** (`QWEN4_VERSUS_L0_L39_REAL_MESH_2026-12-06.json/.md`); `--mesh-shexp` proven L0-L2. Optional: full L0-L39 with `--mesh-shexp`.
+2. Q8_0 mesh WASM kernel still absent (JS path verified on peer39). `--mesh-shexp` optional; default keeps hub shexp reference.
+3. Norm/residual block composition + shared+routed combine in real forward path. **Prep:** `QWEN4_VERSUS_BLOCK_COMPONENT_MAP_2026-12-06.md`, `rmsnorm`/`residual_add` ref helpers+tests.
 4. GDN/QSA attention blocks + states (rusty-engine/Versus).
 5. PLE/per-layer embeddings, norms, embeddings/LM head.
 6. Tokenizer/chat template/sampling/stop/EOS runtime loop.
 7. MTP optional.
 8. llama-rs `qwen4_moe` sys bump only with owner/ECO-8.2 decision.
-9. End-to-end oracle parity before any quality claim.
+9. End-to-end oracle parity before any quality claim (no G13).
