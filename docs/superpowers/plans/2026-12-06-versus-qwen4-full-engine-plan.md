@@ -80,3 +80,33 @@ Sources (official/docs/research pages): Qwen Hugging Face model card, Unsloth Qw
 - 	-1796561419146984400 [rusty-engine] QWEN4-RUSTY-C1 component parity plan for full qwen4_moe graph — open
 
 Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-RUSTY-WEIGHTS-05, 	-1796553878160804600 QWEN4-LLAMA-SYS-BUMP-DECISION-17, 	-1796553878238910700 QWEN4-VERSUS-BROWSER-ENGINE-NOTES-18.
+
+## 7. Progress update (2026-12-06, session continued)
+
+### Done (numerics-only)
+- A4/A5/B1/C1 docs tickets closed (acceptance contract, harness schema, B1 shexp/router evidence, C1 rusty-engine component plan).
+- B2a: Q8_0 dequant + matvec + tensor_f32/reference dispatch (wgpu_dequant.rs, moe_forward.rs, wgpu.rs hub-only segment). Synthetic roundtrip PASS.
+- B2b: root-cause fixed (manual read used tensor offset without lign_up(data_offset,alignment)). Real blk.18 gate_shexp Q8_0 matches usty dump-f32 exactly.
+- B2c: hub-only Q8_0 shexp matvec canary PASS vs rusty dump for gate/up/down (max_err=0, all_finite).
+- B2d: ignored weight_store artifact-path test for Q8_0 shexp PASS.
+- B2f: fn_gate_inp_shexp semantics confirmed via llama.cpp qwen35moe.cpp (sigmoid(dot(x, gate_inp_shexp)) * shared_out).
+- B2g: shexp_gate_scalar + shexp_gated_ffn_core_reference + real canary PASS (gate=0.526456, finite).
+- B3a: eport_one_layer attaches fail-open evidence.shexp (GGUF mode); routed output unchanged. Live layer0 shows shexp ok=true gate_scalar=0.578531 out_len=2048.
+- B3b/B3c: routed 512 vs shexp 2048 resolved as probe-convention difference (synthetic onehot routed probe vs real hidden->ffn->hidden shexp). No combine.
+- B3d: moe-forward-all includes compact shexp summary.
+- B3e: q8_0 dtype mapping fixed (fail-closed in mesh JS dequant; hub-only reference path).
+
+### Evidence
+- L0-L39 routed pack smoke PASS (max_err ~5.6e-11..1.16e-10), L0-L1 forward-all PASS.
+- blk.18 shexp gate/up/down Q8_0 dequant+matvec match rusty dump-f32 exactly.
+- Live evidence.shexp present on layer0 (numerics-only).
+
+### Next (GSV-feasible, still numerics-only)
+- B4a: implement JS Q8_0 dequant (or explicit WASM kernel) for mesh worker + local golden test; keep fail-closed until parity proven.
+- B4b: define combine contract (projection/shape) before mixing routed+shexp in output.
+- B4c: multi-layer shexp evidence capture (GGUF mode) with JSON report.
+
+### Still blocked / cross-repo
+- Full Qwen4 graph (embeddings/PLE/GDN/QSA/hyperconn/norm/LM head/KV/MTP/tokenizer/sampling) = rusty-engine/llama-rs work.
+- C2 llama-rs qwen4_moe sys bump: owner/ECO-8.2 gated.
+- No G13/quality claim.

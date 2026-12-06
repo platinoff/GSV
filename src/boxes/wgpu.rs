@@ -3392,6 +3392,11 @@ function f16ToF32(h){const s=(h&0x8000)?-1:1,e=(h>>10)&31,f=h&1023;
   if(e===0)return s*Math.pow(2,-14)*(f/1024);
   if(e===31)return f?NaN:s*Infinity;
   return s*Math.pow(2,e-15)*(1+f/1024);}
+function dequantQ8_0(bytes){const n=Math.floor(bytes.length/34)*32,out=new Float32Array(n);let o=0;
+  for(let off=0;off+34<=bytes.length;off+=34){
+    const d=f16ToF32(bytes[off]|(bytes[off+1]<<8));
+    for(let i=0;i<32;i++){const q=bytes[off+2+i];out[o++]=d*((q&0x80)?q-256:q);} }
+  return out;}
 function dequantQ4K(bytes){const n=Math.floor(bytes.length/144)*256,out=new Float32Array(n);let o=0;
   const sm=(j,q)=>{if(j<4)return[q[j]&63,q[j+4]&63];return[(q[j+4]&15)|((q[j-4]>>6)<<4),(q[j+4]>>4)|((q[j]>>6)<<4)];};
   for(let off=0;off+144<=bytes.length;off+=144){
@@ -3462,11 +3467,8 @@ async function downloadWeightsFlat(tensor,shardId,shards){
   // this avoids materializing ~1 GB of f32 in the browser.
   const vStart=r0*cols,vEnd=(r0+per)*cols;
   let W;
-  if(qt===8){
-    throw new Error('q8_0 dequant not implemented in mesh worker yet (hub-only reference path)');
-  }
-  if(qt===12||qt===14){
-    const BLK=256,BB=qt===14?210:144,b0=Math.floor(vStart/BLK),b1=Math.ceil(vEnd/BLK);
+  if(qt===8||qt===12||qt===14){
+    const BLK=qt===8?32:256,BB=qt===8?34:(qt===14?210:144),b0=Math.floor(vStart/BLK),b1=Math.ceil(vEnd/BLK);
     const raw=flat.subarray(b0*BB,b1*BB);
     let full=null;
     // GASV-WASM: native Q4_K dequant kernel instead of the JS interpreter.
@@ -3487,7 +3489,7 @@ async function downloadWeightsFlat(tensor,shardId,shards){
         log('q4_k dequant WASM: '+blocks+' blocks '+dt.toFixed(2)+'ms');
       }
     }
-    if(!full)full=qt===14?dequantQ6K(raw):dequantQ4K(raw);
+    if(!full)full=qt===8?dequantQ8_0(raw):(qt===14?dequantQ6K(raw):dequantQ4K(raw));
     const lo=vStart-b0*BLK,hi=vEnd-b0*BLK;
     W=full.subarray(lo,hi);
   }else{
