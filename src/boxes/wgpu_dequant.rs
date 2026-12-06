@@ -675,4 +675,58 @@ mod tests {
         println!("GOLDEN {:?}", &out[..16]);
         assert_eq!(out.len(), 256);
     }
+
+    #[test]
+    #[ignore = "local evidence: reads Qwen4 GGUF from rusty-engine data dir"]
+    fn real_q8_shexp_tensor_f32_range_matches_dump() {
+        use std::io::{Read, Seek, SeekFrom};
+        let p = std::path::Path::new(
+            "S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf",
+        );
+        if !p.exists() {
+            eprintln!("skip: missing {}", p.display());
+            return;
+        }
+        // blk.18.ffn_gate_shexp.weight [2048,512] Q8_0; manifest offset 1272807424
+        // data_offset=48022 align=32 => data_start=48032
+        let start = 48032u64 + 1272807424u64;
+        let len = 1114112usize;
+        let mut f = std::fs::File::open(p).unwrap();
+        f.seek(SeekFrom::Start(start)).unwrap();
+        let mut raw = vec![0u8; len];
+        f.read_exact(&mut raw).unwrap();
+
+        let dir = std::env::temp_dir().join("gsv_wgpu_test_q8_shexp_real");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let stored = crate::boxes::weight_store::store_chunk(&dir, &raw).expect("store");
+        let key = stored
+            .get("key")
+            .and_then(|v| v.as_str())
+            .expect("key")
+            .to_string();
+        crate::boxes::weight_store::register_tensor(
+            &dir,
+            &json!({"tensor":"blk.18.ffn_gate_shexp.weight","dims":[2048,512],"chunks":[key],
+                    "source":"artifact","dtype":"q8_0","ggml_type":8,"bytes":raw.len()}),
+        )
+        .expect("register");
+
+        let got = tensor_f32(&dir, "blk.18.ffn_gate_shexp.weight").expect("tensor_f32");
+        assert_eq!(got.len(), 2048 * 512);
+        assert!(got.iter().all(|v| v.is_finite()));
+        let sum: f64 = got.iter().map(|v| *v as f64).sum();
+        assert!((sum - 39.329977571964264).abs() < 1e-6);
+        assert!((got[0] as f64 - (-0.0145971775)).abs() < 1e-6);
+        assert!((got[1048575] as f64 - (-0.0034713745)).abs() < 1e-6);
+
+        let cols = 2048usize;
+        let rows = 512usize;
+        let x: Vec<f64> = (0..cols).map(|i| ((i as f64) * 0.001).sin()).collect();
+        let y = dequant_q8_0_matvec(&raw, 0, rows * cols, cols, &x).expect("matvec");
+        assert_eq!(y.len(), rows);
+        assert!(y.iter().all(|v| v.is_finite()));
+        assert!((y[0] - 0.9301939880951388).abs() < 1e-9);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
