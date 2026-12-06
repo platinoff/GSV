@@ -2486,7 +2486,13 @@ pub async fn real_forward_mesh_all(
             "chosen_experts": r.get("chosen_experts"),
         });
         if let Some(s) = r.get("shexp") {
-            row["shexp"] = json!({"ok": s.get("ok"), "gate_scalar": s.get("gate_scalar"), "mixed_out_len": s.get("mixed_out_len")});
+            row["shexp"] = json!({
+                "ok": s.get("ok"),
+                "mode": s.get("mode"),
+                "gate_scalar": s.get("gate_scalar"),
+                "mixed_out_len": s.get("mixed_out_len"),
+                "max_err_vs_hub_reference": s.get("max_err_vs_hub_reference"),
+            });
         }
         per_layer.push(row);
         if let Some(cp) = checkpoint {
