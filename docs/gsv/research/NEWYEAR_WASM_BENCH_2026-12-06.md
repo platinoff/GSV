@@ -16,8 +16,8 @@
 cd /s/rust/GSV
 export PATH="/c/Users/plati/.cargo/bin:$HOME/.cargo/bin:/ucrt64/bin:/usr/bin:$PATH"
 rustc --edition 2021 --target wasm32-unknown-unknown -O -C strip=symbols -C lto=fat -C opt-level=z -C panic=abort --crate-type=cdylib ui/newyear/newyear.rs -o ui/newyear/newyear.wasm
-python3 -m http.server 8080 --bind 127.0.0.1   # or any static server
-# open http://127.0.0.1:8080/ui/newyear/
+# Відкрити ui/newyear/index.html через будь-який статичний HTTP server (без Python/Node).
+# Або віддати каталог ui/ через існуючий GSV static/UI route, якщо доступний.
 ```
 
 ## Benchmark method (reinforced web research)
