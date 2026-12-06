@@ -138,6 +138,7 @@ Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-R
 - B4an: mirrored fn_residual in hub reference layer; hub-only smoke moe-real-forward L0 top2 PASS with residual fields.
 - B4ao: L3-L5 top8 --mesh-shexp mesh real-forward-all PASS ✅ (1224.8s; max_err_vs_hub_ref 3.198e-8/3.512e-8/2.871e-8, gates 0.393340/0.488077/0.460380, mixed_out_len=2048).
 - B4ap: L6-L8 top8 --mesh-shexp mesh real-forward-all PASS ✅ (1033.4s; max_err_vs_hub_ref 2.862e-8/3.297e-8/3.265e-8, gates 0.606258/0.522570/0.587108, mixed_out_len=2048).
+- B4aq: L9-L11 top8 --mesh-shexp mesh real-forward-all PASS ✅ (1083.2s; max_err_vs_hub_ref 2.385e-8/2.350e-8/2.209e-8, gates 0.491023/0.527207/0.503267, mixed_out_len=2048).
 - B4q: moe-shexp-mesh-canary command added (Q8_0 mesh matvec canary). Initial live run blocked by old hub JS/phone cache.
 - B4u: mesh Q8_0 shexp gate/up/down canary PASS ✅ after worker reload (peer39, blk.18: gate max_err 5.871079e-8, up 1.079905e-7, down 5.843606e-8; all_finite).
 - B4v: shexp_mesh_gated_forward + moe-shexp-mesh-forward PASS ✅ (peer39 blk.18: mesh Q8_0 gate/up/down + local gate_scalar, max_err_vs_hub_reference 5.500424e-8, gate_scalar 0.5611861866156665, out_len=2048).
