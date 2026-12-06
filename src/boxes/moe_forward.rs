@@ -1990,6 +1990,64 @@ pub async fn real_forward_mesh_layer(
     Ok(out)
 }
 
+pub async fn real_forward_mesh_all(
+    client: &reqwest::Client,
+    base: &str,
+    data_dir: &Path,
+    rusty: &Path,
+    artifact: &Path,
+    pack_dir: &Path,
+    start_layer: usize,
+    layers: usize,
+    seed: f64,
+    top_n: usize,
+    shards: usize,
+    wait_secs: u64,
+) -> Result<Value, String> {
+    if layers == 0 {
+        return Err("layers must be > 0".into());
+    }
+    let mut per_layer = Vec::new();
+    let mut ok = true;
+    for i in 0..layers {
+        let layer = start_layer + i;
+        let hidden: Vec<f64> = (0..D_MODEL)
+            .map(|j| ((j as f64) * 0.001 * seed + (i as f64) * 0.01).sin())
+            .collect();
+        let r = real_forward_mesh_layer(
+            client, base, data_dir, rusty, artifact, pack_dir, layer, &hidden, top_n, shards,
+            wait_secs,
+        )
+        .await?;
+        let layer_ok = r.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
+        ok &= layer_ok;
+        let mut row = json!({
+            "layer": layer,
+            "ok": layer_ok,
+            "out_len": r.get("out_len"),
+            "all_finite": r.get("all_finite"),
+            "max_err_model": r.get("max_err_model"),
+            "chosen_experts": r.get("chosen_experts"),
+        });
+        if let Some(s) = r.get("shexp") {
+            row["shexp"] = json!({"ok": s.get("ok"), "gate_scalar": s.get("gate_scalar"), "mixed_out_len": s.get("mixed_out_len")});
+        }
+        per_layer.push(row);
+    }
+    Ok(json!({
+        "ok": ok,
+        "start_layer": start_layer,
+        "layers": layers,
+        "seed": seed,
+        "top_n": top_n,
+        "real_orientation": true,
+        "mesh_dispatch": true,
+        "numerics_only": true,
+        "no_quality_claim": true,
+        "per_layer": per_layer,
+    }))
+}
+
 pub fn real_forward_reference_all(
     rusty: &Path,
     artifact: &Path,
