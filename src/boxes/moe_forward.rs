@@ -851,6 +851,27 @@ pub fn shexp_ffn_core_reference(
     Ok(out)
 }
 
+/// Hub-only real-orientation routed expert FFN: `down(swiglu(gate(x), up(x)))`.
+/// Uses hidden(2048)->ffn(512)->hidden(2048), unlike synthetic onehot probe.
+pub fn routed_expert_real_reference(
+    gate_raw: &[u8],
+    gate_gt: u32,
+    up_raw: &[u8],
+    up_gt: u32,
+    down_raw: &[u8],
+    down_gt: u32,
+    x: &[f64],
+) -> Result<Vec<f64>, String> {
+    let gate = hub_only_weights_matvec_reference(gate_raw, gate_gt, D_MODEL, x, 0, FFN * D_MODEL)
+        .ok_or("routed gate matvec failed")?;
+    let up = hub_only_weights_matvec_reference(up_raw, up_gt, D_MODEL, x, 0, FFN * D_MODEL)
+        .ok_or("routed up matvec failed")?;
+    let act = swiglu(&gate, &up)?;
+    let out = hub_only_weights_matvec_reference(down_raw, down_gt, FFN, &act, 0, D_MODEL * FFN)
+        .ok_or("routed down matvec failed")?;
+    Ok(out)
+}
+
 /// Shared-expert gate scalar per llama.cpp qwen35moe.cpp:
 /// `gate = sigmoid(dot(x, ffn_gate_inp_shexp)); out *= gate`.
 pub fn shexp_gate_scalar(x: &[f64], gate_inp_shexp: &[f32]) -> Result<f64, String> {
@@ -2050,6 +2071,85 @@ mod tests {
             "routed_real_orient out_len={} sum={sum} maxabs={maxabs} first4={:?}",
             out.len(),
             &out[..4]
+        );
+    }
+
+    #[test]
+    #[ignore = "local evidence: reads Qwen4 pack + GGUF from local disks"]
+    fn real_routed_plus_shexp_combine_canary() {
+        use std::io::{Read, Seek, SeekFrom};
+        let pack = std::path::Path::new(
+            "L:/gsv_mirror/models/gsv-qwen4-35b-a3b/expert-pack/experts-L00.pack",
+        );
+        let s3 = "S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf";
+        let s2 = "S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf";
+        if !pack.exists() || !std::path::Path::new(s3).exists() {
+            eprintln!("skip: missing local artifacts");
+            return;
+        }
+        let mut f = std::fs::File::open(pack).unwrap();
+        let mut read_rec = |off: u64| {
+            f.seek(SeekFrom::Start(off)).unwrap();
+            let mut gate = vec![0u8; 589824];
+            let mut up = vec![0u8; 589824];
+            let mut down = vec![0u8; 589824];
+            f.read_exact(&mut gate).unwrap();
+            f.read_exact(&mut up).unwrap();
+            f.read_exact(&mut down).unwrap();
+            (gate, up, down)
+        };
+        // expert 0 and 1 (record offsets 0 and 1769472 in L00 pack)
+        let e0 = read_rec(0);
+        let e1 = read_rec(1769472);
+        let x: Vec<f64> = (0..2048).map(|i| ((i as f64) * 0.001).sin()).collect();
+        let r0 = routed_expert_real_reference(&e0.0, 12, &e0.1, 12, &e0.2, 12, &x).unwrap();
+        let r1 = routed_expert_real_reference(&e1.0, 12, &e1.1, 12, &e1.2, 12, &x).unwrap();
+        let w = [0.6f64, 0.4f64];
+        let routed = combine(&[r0.clone(), r1.clone()], &w, None).unwrap();
+
+        fn read_raw(
+            path: &str,
+            data_offset: u64,
+            align: u64,
+            tensor_off: u64,
+            nbytes: usize,
+        ) -> Vec<u8> {
+            let data_start = ((data_offset + align - 1) / align) * align;
+            let mut f = std::fs::File::open(path).unwrap();
+            f.seek(SeekFrom::Start(data_start + tensor_off)).unwrap();
+            let mut raw = vec![0u8; nbytes];
+            f.read_exact(&mut raw).unwrap();
+            raw
+        }
+        let gate = read_raw(s3, 48022, 32, 1272807424, 1114112);
+        let up = read_raw(s3, 48022, 32, 1273921536, 1114112);
+        let down = read_raw(s2, 8753, 32, 20127133696, 1114112);
+        let gate_inp_raw = read_raw(s3, 48022, 32, 3151456384, 8192);
+        let gate_inp: Vec<f32> = gate_inp_raw
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect();
+        let (sg, shexp) = shexp_gated_ffn_core_reference(
+            &gate, 8, 512, 2048, &up, 8, 512, 2048, &down, 8, 2048, 512, &x, &gate_inp,
+        )
+        .unwrap();
+        let mixed = combine(&[r0, r1], &w, Some(&shexp)).unwrap();
+        assert_eq!(routed.len(), 2048);
+        assert_eq!(mixed.len(), 2048);
+        assert!(routed.iter().all(|v| v.is_finite()));
+        assert!(mixed.iter().all(|v| v.is_finite()));
+        let max_diff = routed
+            .iter()
+            .zip(&mixed)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f64, f64::max);
+        eprintln!(
+            "combine routed_len={} shexp_gate={sg} routed_sum={} mixed_sum={} max_diff_vs_routed={} mixed_first4={:?}",
+            routed.len(),
+            routed.iter().sum::<f64>(),
+            mixed.iter().sum::<f64>(),
+            max_diff,
+            &mixed[..4]
         );
     }
 }
