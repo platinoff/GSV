@@ -2021,6 +2021,13 @@ pub async fn shexp_mesh_matvec_canary(
     let alias = format!("qwen4/L{layer}/shexp_{role}_q8_0");
     let _ = register_expert_range(data_dir, &path, &alias, start, nbytes, gt);
     let key = expert_key(data_dir, start);
+    // Register tensor locally on disk so hub picks it up on restart/reload.
+    let reg = json!({
+        "tensor": alias, "dims": [rows as u64, cols as u64],
+        "chunks": [key.clone()], "source": "artifact",
+        "dtype": "q8_0", "ggml_type": gt, "bytes": nbytes
+    });
+    let _ = super::weight_store::register_tensor(data_dir, &reg);
     let x: Vec<f64> = (0..cols)
         .map(|i| ((i as f64) * 0.001 * seed).sin())
         .collect();
@@ -2035,16 +2042,12 @@ pub async fn shexp_mesh_matvec_canary(
         .ok_or("reference matvec failed")?;
 
     let base_s = base.trim_end_matches('/');
-    client
+    // Best-effort hub registration (hub may need restart to see disk artifact source).
+    let _ = client
         .post(format!("{base_s}/api/wgpu/weights/register_tensor"))
-        .json(&json!({
-            "tensor": alias, "dims": [rows as u64, cols as u64],
-            "chunks": [key], "source": "artifact",
-            "dtype": "q8_0", "ggml_type": gt, "bytes": nbytes
-        }))
+        .json(&reg)
         .send()
-        .await
-        .ok();
+        .await;
     let body = json!({"op":"weights_matvec","tensor":alias,"shards":shards,"x":x});
     let mut last_err = String::new();
     let mut partial: Option<Vec<f64>> = None;
