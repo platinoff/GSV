@@ -1,0 +1,158 @@
+{
+  "layers": 3,
+  "mesh_dispatch": true,
+  "no_quality_claim": true,
+  "numerics_only": true,
+  "ok": true,
+  "per_layer": [
+    {
+      "all_finite": true,
+      "chosen_experts": [
+        {
+          "id": 77,
+          "weight": 0.13162437373707386
+        },
+        {
+          "id": 134,
+          "weight": 0.12902254249050576
+        },
+        {
+          "id": 216,
+          "weight": 0.12684366579388506
+        },
+        {
+          "id": 253,
+          "weight": 0.12538237510571326
+        },
+        {
+          "id": 80,
+          "weight": 0.12423029567876528
+        },
+        {
+          "id": 2,
+          "weight": 0.12180926334732498
+        },
+        {
+          "id": 242,
+          "weight": 0.12143424519662241
+        },
+        {
+          "id": 188,
+          "weight": 0.11965323865010932
+        }
+      ],
+      "layer": 6,
+      "max_err_model": 1.181112847525867e-7,
+      "ok": true,
+      "out_len": 2048,
+      "shexp": {
+        "gate_scalar": 0.6062582122935829,
+        "max_err_vs_hub_reference": 2.8618273993641363e-8,
+        "mixed_out_len": 2048,
+        "mode": "mesh_q8_0",
+        "ok": true
+      }
+    },
+    {
+      "all_finite": true,
+      "chosen_experts": [
+        {
+          "id": 2,
+          "weight": 0.12826558783990075
+        },
+        {
+          "id": 208,
+          "weight": 0.12725422367128048
+        },
+        {
+          "id": 77,
+          "weight": 0.12724130508379972
+        },
+        {
+          "id": 218,
+          "weight": 0.12611708201661587
+        },
+        {
+          "id": 20,
+          "weight": 0.12555402377975525
+        },
+        {
+          "id": 41,
+          "weight": 0.12324732861655222
+        },
+        {
+          "id": 242,
+          "weight": 0.12125858633930535
+        },
+        {
+          "id": 27,
+          "weight": 0.12106186265279052
+        }
+      ],
+      "layer": 7,
+      "max_err_model": 1.1857489967681545e-7,
+      "ok": true,
+      "out_len": 2048,
+      "shexp": {
+        "gate_scalar": 0.5225700053130379,
+        "max_err_vs_hub_reference": 3.296824169218837e-8,
+        "mixed_out_len": 2048,
+        "mode": "mesh_q8_0",
+        "ok": true
+      }
+    },
+    {
+      "all_finite": true,
+      "chosen_experts": [
+        {
+          "id": 71,
+          "weight": 0.12588618370870802
+        },
+        {
+          "id": 158,
+          "weight": 0.1256467889281152
+        },
+        {
+          "id": 208,
+          "weight": 0.1252858416989258
+        },
+        {
+          "id": 253,
+          "weight": 0.12512069443466198
+        },
+        {
+          "id": 124,
+          "weight": 0.1250527014982696
+        },
+        {
+          "id": 12,
+          "weight": 0.12462393670599338
+        },
+        {
+          "id": 242,
+          "weight": 0.12462226629666882
+        },
+        {
+          "id": 216,
+          "weight": 0.12376158672865722
+        }
+      ],
+      "layer": 8,
+      "max_err_model": 1.185542441994869e-7,
+      "ok": true,
+      "out_len": 2048,
+      "shexp": {
+        "gate_scalar": 0.5871079437018882,
+        "max_err_vs_hub_reference": 3.265037190613995e-8,
+        "mixed_out_len": 2048,
+        "mode": "mesh_q8_0",
+        "ok": true
+      }
+    }
+  ],
+  "real_orientation": true,
+  "seed": 7.0,
+  "start_layer": 6,
+  "top_n": 8,
+  "wall_secs": 1033.4338096
+}
