@@ -2018,9 +2018,13 @@ pub async fn real_forward_mesh_layer(
                     )
                     .ok()?;
                     let mixed = combine(&routed_out, &weights, Some(&shexp_out)).ok()?;
-                    Some(
-                        json!({"mixed_out_len": mixed.len(), "mixed_head": &mixed[..mixed.len().min(8)]}),
-                    )
+                    let ffn_residual = residual_add(hidden, &mixed).ok()?;
+                    Some(json!({
+                        "mixed_out_len": mixed.len(),
+                        "mixed_head": &mixed[..mixed.len().min(8)],
+                        "ffn_residual_out_len": ffn_residual.len(),
+                        "ffn_residual_head": &ffn_residual[..ffn_residual.len().min(8)]
+                    }))
                 })();
                 Some(json!({
                     "ok": v.get("ok"),
@@ -2031,6 +2035,9 @@ pub async fn real_forward_mesh_layer(
                     "max_err_model_mesh": v.get("max_err_model_mesh"),
                     "mixed_out_len": mixed.as_ref().and_then(|m| m.get("mixed_out_len")).cloned().unwrap_or(Value::Null),
                     "mixed_head": mixed.as_ref().and_then(|m| m.get("mixed_head")).cloned().unwrap_or(Value::Null),
+                    "ffn_residual_out_len": mixed.as_ref().and_then(|m| m.get("ffn_residual_out_len")).cloned().unwrap_or(Value::Null),
+                    "ffn_residual_head": mixed.as_ref().and_then(|m| m.get("ffn_residual_head")).cloned().unwrap_or(Value::Null),
+                    "ffn_residual_note": "generic hidden+mixed only; no Qwen4 HC/norm/attn semantics",
                     "out_head": shexp_out_head,
                 }))
             }
@@ -2066,6 +2073,7 @@ pub async fn real_forward_mesh_layer(
             )
             .ok()?;
             let mixed = combine(&routed_out, &weights, Some(&shexp_out)).ok()?;
+            let ffn_residual = residual_add(hidden, &mixed).ok()?;
             Some(json!({
                 "ok": shexp_out.iter().all(|v| v.is_finite()) && mixed.iter().all(|v| v.is_finite()),
                 "mode": "hub_reference",
@@ -2073,6 +2081,9 @@ pub async fn real_forward_mesh_layer(
                 "shexp_out_len": shexp_out.len(),
                 "mixed_out_len": mixed.len(),
                 "mixed_head": &mixed[..mixed.len().min(8)],
+                "ffn_residual_out_len": ffn_residual.len(),
+                "ffn_residual_head": &ffn_residual[..ffn_residual.len().min(8)],
+                "ffn_residual_note": "generic hidden+mixed only; no Qwen4 HC/norm/attn semantics"
             }))
         })()
     };
