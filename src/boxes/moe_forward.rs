@@ -1863,12 +1863,16 @@ pub fn real_forward_reference_layer(
         )
         .ok()?;
         let mixed = combine(&routed_out, &weights, Some(&shexp_out)).ok()?;
+        let ffn_residual = residual_add(hidden, &mixed).ok()?;
         Some(json!({
             "ok": shexp_out.iter().all(|v| v.is_finite()) && mixed.iter().all(|v| v.is_finite()),
             "gate_scalar": g,
             "shexp_out_len": shexp_out.len(),
             "mixed_out_len": mixed.len(),
             "mixed_head": &mixed[..mixed.len().min(8)],
+            "ffn_residual_out_len": ffn_residual.len(),
+            "ffn_residual_head": &ffn_residual[..ffn_residual.len().min(8)],
+            "ffn_residual_note": "generic hidden+mixed only; no Qwen4 HC/norm/attn semantics"
         }))
     })();
 
