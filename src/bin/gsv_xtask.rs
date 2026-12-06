@@ -1303,6 +1303,7 @@ fn main() -> ExitCode {
             let seed = flag_value(&args, "--seed")
                 .and_then(|s| s.parse::<f64>().ok())
                 .unwrap_or(7.0);
+            let out = flag_value(&args, "--out").map(PathBuf::from);
             let client = match reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(120))
                 .build()
@@ -1336,7 +1337,12 @@ fn main() -> ExitCode {
             ));
             match res {
                 Ok(v) => {
-                    println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+                    let txt = serde_json::to_string_pretty(&v).unwrap_or_default();
+                    if let Some(p) = out {
+                        let _ = std::fs::write(&p, &txt);
+                        eprintln!("wrote {}", p.display());
+                    }
+                    println!("{txt}");
                     if v.get("ok").and_then(|x| x.as_bool()) == Some(true) {
                         ExitCode::SUCCESS
                     } else {

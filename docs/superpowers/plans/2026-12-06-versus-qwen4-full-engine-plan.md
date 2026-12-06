@@ -117,6 +117,7 @@ Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-R
 - B4o: moe-real-forward-mesh-all command + L0-L1 top2 live PASS ✅ (mesh real routed + hub shexp ref, all_finite, out_len=2048, exit 0).
 - B4p: moe-real-forward-mesh-all L0-L1 top8 live PASS ✅ (373.4s, max_err 1.169441e-7/1.186211e-7, gate 0.607273/0.518999, mixed_out_len=2048, all_finite).
 - B4r: moe-real-forward-mesh-all L0-L2 top8 live PASS ✅ (575.7s, max_err 1.169441e-7/1.186211e-7/1.191933e-7, gates 0.607273/0.518999/0.611448, mixed_out_len=2048).
+- B4s: --out for mesh-all + L3-L5 top8 live PASS ✅ (623.3s, max_err 1.187474e-7/1.169628e-7/1.184127e-7, gates 0.393340/0.488077/0.460380, mixed_out_len=2048).
 - B4q: moe-shexp-mesh-canary command added (Q8_0 mesh matvec canary). Live run blocked on old deployed hub JS (pre-B4a); needs hub restart/deploy for mesh Q8_0 dequant. Hub reference already PASS.
 
 ### Still blocked / cross-repo
