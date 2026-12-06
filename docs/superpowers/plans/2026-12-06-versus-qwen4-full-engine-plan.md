@@ -106,6 +106,7 @@ Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-R
 - B4b: real-orientation routed FFN canary PASS (L00 e0, hidden->ffn->hidden, out_len=2048, finite) ✅; shape-compatible with shexp.
 - B4c: live moe-forward-all L0-L1 with per-layer shexp summary PASS ✅ (peer39, pack, seed 7.0, 351s; gate_scalar 0.578531/0.499999, out_len 2048, routed max_err ~1e-10).
 - B4d: hub-only real-orientation routed+shexp combine canary PASS ✅ (2 routed Q4_K + gated Q8_0 shexp, out_len=2048, finite, max_diff=shexp contribution). Mesh/real forward path still separate.
+- B4f: hub-only real forward reference function PASS ✅ (`real_forward_reference_layer`: router+top8+real routed+shexp+combine, L0 finite, mixed_out_len=2048). No mesh dispatch.
 
 ### Still blocked / cross-repo
 - Full Qwen4 graph (embeddings/PLE/GDN/QSA/hyperconn/norm/LM head/KV/MTP/tokenizer/sampling) = rusty-engine/llama-rs work.

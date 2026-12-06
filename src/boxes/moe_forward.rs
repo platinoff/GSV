@@ -1553,6 +1553,155 @@ fn expert_key(data_dir: &Path, offset: u64) -> String {
     super::weight_store::artifact_source_key_for_offset(data_dir, offset).unwrap_or_default()
 }
 
+/// Hub-only real-orientation reference forward for one layer (numerics-only).
+/// Uses router+top8, routed experts in hidden->ffn->hidden orientation, and gated shexp.
+/// No mesh dispatch, no KV/attention/norm.
+pub fn real_forward_reference_layer(
+    rusty: &Path,
+    artifact: &Path,
+    pack_dir: &Path,
+    layer: usize,
+    hidden: &[f64],
+) -> Result<Value, String> {
+    if hidden.len() != D_MODEL {
+        return Err(format!("hidden len {} != {D_MODEL}", hidden.len()));
+    }
+    let offsets = manifest_offsets_split(rusty, artifact)?;
+    // router
+    let router_name = ExpertAddr {
+        layer,
+        expert: 0,
+        role: ExpertRole::Router,
+    }
+    .tensor_name();
+    let (router_path, router_start, _router_gt) = offsets
+        .get(&router_name)
+        .ok_or("router not in manifest")?
+        .clone();
+    let router_len = D_MODEL * N_EXPERTS * 4;
+    let mut f = std::fs::File::open(&router_path).map_err(|e| format!("router open: {e}"))?;
+    use std::io::{Read, Seek, SeekFrom};
+    f.seek(SeekFrom::Start(router_start))
+        .map_err(|e| format!("router seek: {e}"))?;
+    let mut raw = vec![0u8; router_len];
+    f.read_exact(&mut raw)
+        .map_err(|e| format!("router read: {e}"))?;
+    let router_f32: Vec<f32> = raw
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect();
+    let logits = router_logits(&router_f32, hidden)?;
+    let chosen = top8_experts(&logits);
+
+    // pack
+    let manifest_path = pack_dir.join(format!("manifest-L{layer:02}.json"));
+    let pack_path = pack_dir.join(format!("experts-L{layer:02}.pack"));
+    let manifest: Value = serde_json::from_slice(
+        &std::fs::read(&manifest_path).map_err(|e| format!("pack manifest: {e}"))?,
+    )
+    .map_err(|e| format!("pack manifest json: {e}"))?;
+    let entries = manifest
+        .get("entries")
+        .and_then(Value::as_array)
+        .ok_or("pack entries missing")?;
+    let mut pack_f = std::fs::File::open(&pack_path).map_err(|e| format!("pack open: {e}"))?;
+    let mut routed_out = Vec::new();
+    for (eid, _w) in &chosen {
+        let entry = entries
+            .iter()
+            .find(|e| e.get("expert").and_then(Value::as_u64) == Some(*eid as u64))
+            .ok_or_else(|| format!("pack entry missing for expert {eid}"))?;
+        let offset = entry
+            .get("offset")
+            .and_then(Value::as_u64)
+            .ok_or("no offset")? as usize;
+        let len = entry.get("len").and_then(Value::as_u64).ok_or("no len")? as usize;
+        pack_f
+            .seek(SeekFrom::Start(offset as u64))
+            .map_err(|e| format!("pack seek: {e}"))?;
+        let mut rec = vec![0u8; len];
+        pack_f
+            .read_exact(&mut rec)
+            .map_err(|e| format!("pack read: {e}"))?;
+        let mut e2 = entry.clone();
+        e2["offset"] = json!(0);
+        let payload = super::moe_pack::read_pack_entry(&rec, &e2)?;
+        let gate_n = entry.get("gate_bytes").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let up_n = entry.get("up_bytes").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let down_n = entry.get("down_bytes").and_then(Value::as_u64).unwrap_or(0) as usize;
+        if payload.len() < gate_n + up_n + down_n {
+            return Err("pack payload too small".into());
+        }
+        let gate_raw = &payload[0..gate_n];
+        let up_raw = &payload[gate_n..gate_n + up_n];
+        let down_raw = &payload[gate_n + up_n..gate_n + up_n + down_n];
+        let gate_gt = entry.get("gate_type").and_then(Value::as_u64).unwrap_or(12) as u32;
+        let up_gt = entry.get("up_type").and_then(Value::as_u64).unwrap_or(12) as u32;
+        let down_gt = entry.get("down_type").and_then(Value::as_u64).unwrap_or(12) as u32;
+        let out = routed_expert_real_reference(
+            gate_raw, gate_gt, up_raw, up_gt, down_raw, down_gt, hidden,
+        )?;
+        routed_out.push(out);
+    }
+    let weights: Vec<f64> = chosen.iter().map(|(_, w)| *w).collect();
+    let routed = combine(&routed_out, &weights, None)?;
+
+    // shexp (optional)
+    let shexp = (|| -> Option<Value> {
+        let read = |name: &str| -> Option<(Vec<u8>, u32)> {
+            let (path, start, gt) = offsets.get(name)?;
+            let len = match *gt {
+                8 => 1114112usize,
+                0 => 8192usize,
+                _ => return None,
+            };
+            let mut f = std::fs::File::open(path).ok()?;
+            f.seek(SeekFrom::Start(*start)).ok()?;
+            let mut raw = vec![0u8; len];
+            f.read_exact(&mut raw).ok()?;
+            Some((raw, *gt))
+        };
+        let (gate_raw, gate_gt) = read(&format!("blk.{layer}.ffn_gate_shexp.weight"))?;
+        let (up_raw, up_gt) = read(&format!("blk.{layer}.ffn_up_shexp.weight"))?;
+        let (down_raw, down_gt) = read(&format!("blk.{layer}.ffn_down_shexp.weight"))?;
+        let (gate_inp_raw, _) = read(&format!("blk.{layer}.ffn_gate_inp_shexp.weight"))?;
+        let gate_inp: Vec<f32> = gate_inp_raw
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect();
+        let (g, shexp_out) = shexp_gated_ffn_core_reference(
+            &gate_raw, gate_gt, 512, 2048, &up_raw, up_gt, 512, 2048, &down_raw, down_gt, 2048,
+            512, hidden, &gate_inp,
+        )
+        .ok()?;
+        let mixed = combine(&routed_out, &weights, Some(&shexp_out)).ok()?;
+        Some(json!({
+            "ok": shexp_out.iter().all(|v| v.is_finite()) && mixed.iter().all(|v| v.is_finite()),
+            "gate_scalar": g,
+            "shexp_out_len": shexp_out.len(),
+            "mixed_out_len": mixed.len(),
+            "mixed_head": &mixed[..mixed.len().min(8)],
+        }))
+    })();
+
+    let mut out = json!({
+        "ok": routed.iter().all(|v| v.is_finite()),
+        "layer": layer,
+        "numerics_only": true,
+        "no_quality_claim": true,
+        "real_orientation": true,
+        "chosen_experts": chosen.iter().map(|(i,_)| *i).collect::<Vec<_>>(),
+        "routing": routing_stats(&[chosen.iter().map(|(i, _)| *i).collect()]),
+        "out_len": routed.len(),
+        "out_head": &routed[..routed.len().min(8)],
+        "all_finite": routed.iter().all(|v| v.is_finite()),
+    });
+    if let Some(s) = shexp {
+        out["shexp"] = s;
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2072,6 +2221,30 @@ mod tests {
             out.len(),
             &out[..4]
         );
+    }
+
+    #[test]
+    #[ignore = "local evidence: reads Qwen4 pack + GGUF from local disks"]
+    fn real_forward_reference_layer_canary() {
+        let rusty = std::path::Path::new("S:/rust/rusty-engine/target/debug/rusty.exe");
+        let artifact = std::path::Path::new(
+            "S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+        );
+        let pack = std::path::Path::new("L:/gsv_mirror/models/gsv-qwen4-35b-a3b/expert-pack");
+        if !rusty.exists() || !artifact.exists() || !pack.exists() {
+            eprintln!("skip: missing local artifacts");
+            return;
+        }
+        let hidden: Vec<f64> = (0..2048).map(|i| ((i as f64) * 0.001).sin()).collect();
+        let out =
+            real_forward_reference_layer(rusty, artifact, pack, 0, &hidden).expect("real forward");
+        eprintln!("{}", serde_json::to_string_pretty(&out).unwrap());
+        assert_eq!(out["ok"], true);
+        assert_eq!(out["real_orientation"], true);
+        assert_eq!(out["out_len"], 2048);
+        assert_eq!(out["all_finite"], true);
+        assert!(out.get("shexp").is_some());
+        assert_eq!(out["shexp"]["ok"], true);
     }
 
     #[test]
