@@ -1475,13 +1475,21 @@ pub async fn report_all_layers(
         let layer_err = result["max_err_model"].as_f64().unwrap_or(0.0);
         max_err = max_err.max(layer_err);
         ok &= result["ok"].as_bool().unwrap_or(false);
-        per_layer.push(json!({
+        let mut layer_row = json!({
             "layer": layer,
             "max_err_model": layer_err,
             "ok": result["ok"],
             "out_len": result["out_len"],
             "chosen_experts": result["chosen_experts"],
-        }));
+        });
+        if let Some(s) = result.get("shexp") {
+            layer_row["shexp"] = json!({
+                "ok": s.get("ok"),
+                "gate_scalar": s.get("gate_scalar"),
+                "out_len": s.get("out_len"),
+            });
+        }
+        per_layer.push(layer_row);
         hidden = handoff_hidden(
             &result["out_head"]
                 .as_array()
