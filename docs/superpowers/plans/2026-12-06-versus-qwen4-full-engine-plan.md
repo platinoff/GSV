@@ -123,6 +123,7 @@ Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-R
 - B4y: L12-L14 top8 mesh real-forward-all PASS ✅ (744.0s, max_err 1.191116e-7/1.190759e-7/1.185316e-7, gates 0.586798/0.662367/0.465283, mixed_out_len=2048).
 - B4z: L15-L17 top8 mesh real-forward-all PASS ✅ (756.4s, max_err 1.184063e-7/1.189885e-7/1.182176e-7, gates 0.585626/0.510592/0.449282, mixed_out_len=2048).
 - B4aa: L18-L20 top8 mesh real-forward-all PASS ✅ (833.4s, max_err 1.190947e-7/1.190799e-7/1.191489e-7, gates 0.561186/0.529371/0.626431, mixed_out_len=2048).
+- B4ab: L21-L23 top8 mesh real-forward-all PASS ✅ (734.1s, max_err 1.166027e-7/1.182909e-7/1.182632e-7, gates 0.643419/0.562630/0.573200, mixed_out_len=2048).
 - B4q: moe-shexp-mesh-canary command added (Q8_0 mesh matvec canary). Initial live run blocked by old hub JS/phone cache.
 - B4u: mesh Q8_0 shexp gate/up/down canary PASS ✅ after worker reload (peer39, blk.18: gate max_err 5.871079e-8, up 1.079905e-7, down 5.843606e-8; all_finite).
 - B4v: shexp_mesh_gated_forward + moe-shexp-mesh-forward PASS ✅ (peer39 blk.18: mesh Q8_0 gate/up/down + local gate_scalar, max_err_vs_hub_reference 5.500424e-8, gate_scalar 0.5611861866156665, out_len=2048).
