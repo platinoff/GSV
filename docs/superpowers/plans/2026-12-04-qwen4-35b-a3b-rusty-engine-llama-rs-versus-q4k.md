@@ -139,3 +139,11 @@ Created on GSV board (see `docs/gsv/tickets.jsonl`) with `product=rusty-engine` 
 - Add explicit acceptance evidence to implementation tickets: `rusty inspect` output summary, `sha256`, `moe-pack` manifest, `moe-forward --pack` `max_err_model` (numerics-only), no quality claim.
 - Do not mark `QWEN4-OWNER-14` done without owner.
 - Suggested next ticket to unblock first (after owner disk decision): `QWEN4-RUSTY-WEIGHTS-05` (read-only inspect) — it produces the tensor-name facts that unblock VERSUS-11/12 and RUSTY-MODEL-03.
+
+### Continuation (2026-12-06)
+- **Disk decision executed (owner-confirmed in chat):** deleted old `L:/gsv_mirror/models/gsv-versus-ai/expert-pack` and `gsv-versus-ai-full-q4k.gguf`; `L:` ~47G free after cleanup.
+- **Qwen4 source (no redownload):** existing rusty-engine split GGUF `S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf` (+00002/00003), 882 tensors, qwen4exp/40 layers/256 experts/8 active/shared 512/PLE/MTP/SSM metadata confirmed by inspect.
+- **Derived pack built:** `L:/gsv_mirror/models/gsv-qwen4-35b-a3b/expert-pack/` (`manifest-L00..L39.json`, `experts-L00..L39.pack`, 40/40 layers, 256 experts/layer, 452984832 bytes/layer; Q4_K gate/up/down layout for this Q4_K_M). `L:` ~30G free after pack.
+- **Fix committed:** `f8ccc65` (`7b1a257` before it) — split GGUF + dtype-aware moe-pack/forward; pack manifests carry `gate_type/up_type/down_type`; phone Q4_K JS dequant fallback forced. Root cause fixed: down_exps were hardcoded as Q6_K/14 but Qwen4 Q4_K_M down_exps are Q4_K/12.
+- **Live numerics-only smoke (no G13/quality claim):** hub `127.0.0.1:9999` + peer 39 (`arm/bifrost`, JS fallback). `moe-forward --pack ... --layer {0..39} --shards 1 --seed 1.0` => **40/40 PASS**, `all_finite=true`, `max_err_model` range ~`5.6e-11`..`1.16e-10`. Transient failures on first pass (L17/L23/L31) passed on retry; intermittent `moe-forward-all` shape mismatch observed once (single-layer path stable). Peer 43 alive but `ready=false/measured=0`.
+- **Not done / boundaries:** no push; no G13/quality claim; no PH-1206/PH-406/PH-1202/PH-A5/G19; owner-gated QWEN4-OWNER-14 remains open; llama-rs/runtime bump still separate (ECO-8.2 risk).
