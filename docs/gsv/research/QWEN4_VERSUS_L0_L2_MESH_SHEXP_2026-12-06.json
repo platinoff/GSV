@@ -1,0 +1,152 @@
+{
+  "layers": 3,
+  "mesh_dispatch": true,
+  "no_quality_claim": true,
+  "numerics_only": true,
+  "ok": true,
+  "per_layer": [
+    {
+      "all_finite": true,
+      "chosen_experts": [
+        {
+          "id": 208,
+          "weight": 0.1262080445654109
+        },
+        {
+          "id": 182,
+          "weight": 0.12599745446056834
+        },
+        {
+          "id": 167,
+          "weight": 0.12545758064467347
+        },
+        {
+          "id": 101,
+          "weight": 0.12526682906431122
+        },
+        {
+          "id": 126,
+          "weight": 0.12483194341624723
+        },
+        {
+          "id": 253,
+          "weight": 0.12461767564746952
+        },
+        {
+          "id": 242,
+          "weight": 0.12431837317820812
+        },
+        {
+          "id": 238,
+          "weight": 0.12330209902311114
+        }
+      ],
+      "layer": 0,
+      "max_err_model": 1.1694415524843293e-7,
+      "ok": true,
+      "out_len": 2048,
+      "shexp": {
+        "gate_scalar": 0.6072725739806283,
+        "mixed_out_len": 2048,
+        "ok": true
+      }
+    },
+    {
+      "all_finite": true,
+      "chosen_experts": [
+        {
+          "id": 9,
+          "weight": 0.12850629829589647
+        },
+        {
+          "id": 126,
+          "weight": 0.12790089031045898
+        },
+        {
+          "id": 216,
+          "weight": 0.12678201404495099
+        },
+        {
+          "id": 95,
+          "weight": 0.12446243687697024
+        },
+        {
+          "id": 14,
+          "weight": 0.12356675388257679
+        },
+        {
+          "id": 11,
+          "weight": 0.12324998302718637
+        },
+        {
+          "id": 46,
+          "weight": 0.12319524371164467
+        },
+        {
+          "id": 32,
+          "weight": 0.12233637985031548
+        }
+      ],
+      "layer": 1,
+      "max_err_model": 1.1862110094185141e-7,
+      "ok": true,
+      "out_len": 2048,
+      "shexp": {
+        "gate_scalar": 0.5189992970820043,
+        "mixed_out_len": 2048,
+        "ok": true
+      }
+    },
+    {
+      "all_finite": true,
+      "chosen_experts": [
+        {
+          "id": 253,
+          "weight": 0.13027555389279472
+        },
+        {
+          "id": 101,
+          "weight": 0.12922844715111384
+        },
+        {
+          "id": 146,
+          "weight": 0.12815947560121585
+        },
+        {
+          "id": 215,
+          "weight": 0.12658762070013752
+        },
+        {
+          "id": 37,
+          "weight": 0.12225084294529692
+        },
+        {
+          "id": 242,
+          "weight": 0.12201991425823229
+        },
+        {
+          "id": 142,
+          "weight": 0.12081431154290379
+        },
+        {
+          "id": 249,
+          "weight": 0.12066383390830525
+        }
+      ],
+      "layer": 2,
+      "max_err_model": 1.191932956778885e-7,
+      "ok": true,
+      "out_len": 2048,
+      "shexp": {
+        "gate_scalar": 0.6114483946550331,
+        "mixed_out_len": 2048,
+        "ok": true
+      }
+    }
+  ],
+  "real_orientation": true,
+  "seed": 7.0,
+  "start_layer": 0,
+  "top_n": 8,
+  "wall_secs": 1122.1072876
+}
