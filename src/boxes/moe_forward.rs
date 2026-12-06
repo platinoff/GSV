@@ -1990,6 +1990,140 @@ pub async fn real_forward_mesh_layer(
     Ok(out)
 }
 
+/// Hub-only/mesh canary for one Q8_0 shexp tensor matvec (numerics-only).
+#[allow(clippy::too_many_arguments)]
+pub async fn shexp_mesh_matvec_canary(
+    client: &reqwest::Client,
+    base: &str,
+    data_dir: &Path,
+    rusty: &Path,
+    artifact: &Path,
+    layer: usize,
+    role: &str, // gate|up|down
+    shards: usize,
+    wait_secs: u64,
+    seed: f64,
+) -> Result<Value, String> {
+    let offsets = manifest_offsets_split(rusty, artifact)?;
+    let name = format!("blk.{layer}.ffn_{role}_shexp.weight");
+    let (path, start, gt) = offsets
+        .get(&name)
+        .ok_or_else(|| format!("missing {name}"))?
+        .clone();
+    if gt != 8 {
+        return Err(format!("{name} expected Q8_0 got ggml_type {gt}"));
+    }
+    let (rows, cols, nbytes) = match role {
+        "gate" | "up" => (512usize, 2048usize, 1114112usize),
+        "down" => (2048usize, 512usize, 1114112usize),
+        _ => return Err("role must be gate|up|down".into()),
+    };
+    let alias = format!("qwen4/L{layer}/shexp_{role}_q8_0");
+    let _ = register_expert_range(data_dir, &path, &alias, start, nbytes, gt);
+    let key = expert_key(data_dir, start);
+    let x: Vec<f64> = (0..cols)
+        .map(|i| ((i as f64) * 0.001 * seed).sin())
+        .collect();
+    // reference
+    let mut f = std::fs::File::open(&path).map_err(|e| format!("open: {e}"))?;
+    use std::io::{Read, Seek, SeekFrom};
+    f.seek(SeekFrom::Start(start))
+        .map_err(|e| format!("seek: {e}"))?;
+    let mut raw = vec![0u8; nbytes];
+    f.read_exact(&mut raw).map_err(|e| format!("read: {e}"))?;
+    let reference = hub_only_weights_matvec_reference(&raw, gt, cols, &x, 0, rows * cols)
+        .ok_or("reference matvec failed")?;
+
+    let base_s = base.trim_end_matches('/');
+    client
+        .post(format!("{base_s}/api/wgpu/weights/register_tensor"))
+        .json(&json!({
+            "tensor": alias, "dims": [rows as u64, cols as u64],
+            "chunks": [key], "source": "artifact",
+            "dtype": "q8_0", "ggml_type": gt, "bytes": nbytes
+        }))
+        .send()
+        .await
+        .ok();
+    let body = json!({"op":"weights_matvec","tensor":alias,"shards":shards,"x":x});
+    let mut last_err = String::new();
+    let mut partial: Option<Vec<f64>> = None;
+    let mut gid_out = String::new();
+    for _attempt in 0..3u32 {
+        let enq: Value = client
+            .post(format!("{base_s}/api/wgpu/task/enqueue"))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| format!("enqueue: {e}"))?
+            .json()
+            .await
+            .map_err(|e| format!("enqueue json: {e}"))?;
+        if enq.get("ok").and_then(Value::as_bool) == Some(false) {
+            last_err = format!(
+                "enqueue: {}",
+                enq.get("error").and_then(Value::as_str).unwrap_or("?")
+            );
+            continue;
+        }
+        let gid = enq["group_id"]
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| {
+                enq["task_id"]
+                    .as_str()
+                    .map(|t| format!("g-{}", t.trim_start_matches("mt-")))
+            })
+            .ok_or("no group")?;
+        gid_out = gid.clone();
+        match collect_canary(client, base_s, &gid, wait_secs).await {
+            Ok(_) => {}
+            Err(e) => {
+                last_err = e;
+                continue;
+            }
+        }
+        let rawv: Value = client
+            .get(format!("{base_s}/api/wgpu/task/result?group={gid}"))
+            .send()
+            .await
+            .map_err(|e| format!("result get: {e}"))?
+            .json()
+            .await
+            .map_err(|e| format!("result json: {e}"))?;
+        if let Some(arr) = rawv["results"][0]["partial"].as_array() {
+            partial = Some(arr.iter().map(|v| v.as_f64().unwrap_or(0.0)).collect());
+            break;
+        }
+        last_err = "no partial".into();
+    }
+    let part = partial.ok_or_else(|| format!("no partial after 3 attempts: {last_err}"))?;
+    let mut max_err = 0.0f64;
+    for (a, b) in part.iter().zip(reference.iter()) {
+        let d = (a - b).abs();
+        if d > max_err {
+            max_err = d;
+        }
+    }
+    let all_finite = part.iter().all(|v| v.is_finite());
+    Ok(json!({
+        "ok": all_finite && max_err.is_finite(),
+        "group_id": gid_out,
+        "tensor": name,
+        "role": role,
+        "ggml_type": gt,
+        "rows": rows,
+        "cols": cols,
+        "out_len": part.len(),
+        "all_finite": all_finite,
+        "max_err_vs_hub_reference": max_err,
+        "out_head": &part[..part.len().min(8)],
+        "ref_head": &reference[..reference.len().min(8)],
+        "numerics_only": true,
+        "no_quality_claim": true,
+    }))
+}
+
 pub async fn real_forward_mesh_all(
     client: &reqwest::Client,
     base: &str,
