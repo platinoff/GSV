@@ -1386,6 +1386,7 @@ fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
+            let mesh_shexp = args.iter().any(|a| a == "--mesh-shexp");
             let res = rt.block_on(gsv::boxes::moe_forward::real_forward_mesh_all(
                 &client,
                 &hub,
@@ -1400,6 +1401,7 @@ fn main() -> ExitCode {
                 shards,
                 wait_secs,
                 out.as_deref(),
+                mesh_shexp,
             ));
             match res {
                 Ok(v) => {
@@ -1476,9 +1478,10 @@ fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
+            let mesh_shexp = args.iter().any(|a| a == "--mesh-shexp");
             let res = rt.block_on(gsv::boxes::moe_forward::real_forward_mesh_layer(
                 &client, &hub, &data_dir, &rusty, &artifact, &pack_dir, layer, &hidden, top_n,
-                shards, wait_secs,
+                shards, wait_secs, mesh_shexp,
             ));
             match res {
                 Ok(v) => {

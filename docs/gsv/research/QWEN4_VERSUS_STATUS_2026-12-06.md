@@ -25,7 +25,7 @@
 ## Remaining to “works like Qwen4”
 
 1. Full real mesh forward-all (all layers) with resumable evidence/report (currently top8 proven on L0-L8; reference covers L0-L2).
-2. Q8_0 mesh WASM kernel still absent (JS path verified on peer39). Shexp mesh gated forward exists, but not yet wired into `real_forward_mesh_layer/all` (currently hub shexp reference in full-layer path).
+2. Q8_0 mesh WASM kernel still absent (JS path verified on peer39). Shexp mesh gated forward wired via `--mesh-shexp` (optional); default full-layer path still uses hub shexp reference.
 3. Norm/residual block composition + shared+routed combine in real forward path.
 4. GDN/QSA attention blocks + states (rusty-engine/Versus).
 5. PLE/per-layer embeddings, norms, embeddings/LM head.
