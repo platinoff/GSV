@@ -2007,6 +2007,7 @@ pub async fn real_forward_mesh_all(
     if layers == 0 {
         return Err("layers must be > 0".into());
     }
+    let started = std::time::Instant::now();
     let mut per_layer = Vec::new();
     let mut ok = true;
     for i in 0..layers {
@@ -2044,6 +2045,7 @@ pub async fn real_forward_mesh_all(
         "mesh_dispatch": true,
         "numerics_only": true,
         "no_quality_claim": true,
+        "wall_secs": started.elapsed().as_secs_f64(),
         "per_layer": per_layer,
     }))
 }
