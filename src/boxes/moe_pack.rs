@@ -435,4 +435,60 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn legacy_manifest_infers_dtype_from_byte_len() {
+        let dir = std::env::temp_dir().join("gsv_moe_pack_legacy_dtype_infer");
+        let _ = std::fs::create_dir_all(&dir);
+        let pack_dir = dir.join("pack");
+        let data_dir = dir.join("data");
+        let _ = std::fs::create_dir_all(&pack_dir);
+        let _ = std::fs::create_dir_all(&data_dir);
+
+        // Qwen4-like case: gate/up/down are all Q4_K (same byte len), old manifest has no *_type.
+        let gate = vec![1u8; role_len(ExpertRole::Gate, 12) as usize];
+        let up = vec![2u8; role_len(ExpertRole::Up, 12) as usize];
+        let down_q4 = vec![3u8; role_len(ExpertRole::Down, 12) as usize];
+        let blob_q4 = [gate.as_slice(), up.as_slice(), down_q4.as_slice()].concat();
+        std::fs::write(pack_dir.join("experts-L00.pack"), &blob_q4).unwrap();
+        let manifest_q4 = json!({
+            "schema": "gasv.expert-pack.v1", "layer": 0,
+            "entries": [{"expert": 0, "file": "experts-L00.pack", "offset": 0u64,
+                "len": blob_q4.len() as u64, "payload_bytes": blob_q4.len(),
+                "gate_bytes": gate.len(), "up_bytes": up.len(), "down_bytes": down_q4.len(),
+                "sha256": weight_store::sha256_hex(&blob_q4)}],
+        });
+        std::fs::write(
+            pack_dir.join("manifest-L00.json"),
+            serde_json::to_string(&manifest_q4).unwrap(),
+        )
+        .unwrap();
+        let got_q4 = pack_expert_ranges(&pack_dir, &data_dir, 0, 0).expect("q4 legacy");
+        assert_eq!(got_q4.gate_type, 12);
+        assert_eq!(got_q4.up_type, 12);
+        assert_eq!(got_q4.down_type, 12);
+
+        // Versus-like legacy case: down is Q6_K, no *_type fields.
+        let down_q6 = vec![4u8; role_len(ExpertRole::Down, 14) as usize];
+        let blob_q6 = [gate.as_slice(), up.as_slice(), down_q6.as_slice()].concat();
+        std::fs::write(pack_dir.join("experts-L01.pack"), &blob_q6).unwrap();
+        let manifest_q6 = json!({
+            "schema": "gasv.expert-pack.v1", "layer": 1,
+            "entries": [{"expert": 0, "file": "experts-L01.pack", "offset": 0u64,
+                "len": blob_q6.len() as u64, "payload_bytes": blob_q6.len(),
+                "gate_bytes": gate.len(), "up_bytes": up.len(), "down_bytes": down_q6.len(),
+                "sha256": weight_store::sha256_hex(&blob_q6)}],
+        });
+        std::fs::write(
+            pack_dir.join("manifest-L01.json"),
+            serde_json::to_string(&manifest_q6).unwrap(),
+        )
+        .unwrap();
+        let got_q6 = pack_expert_ranges(&pack_dir, &data_dir, 1, 0).expect("q6 legacy");
+        assert_eq!(got_q6.gate_type, 12);
+        assert_eq!(got_q6.up_type, 12);
+        assert_eq!(got_q6.down_type, 14);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
