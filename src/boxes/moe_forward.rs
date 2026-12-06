@@ -1344,7 +1344,53 @@ pub async fn report_one_layer(
     let weights: Vec<f64> = chosen.iter().map(|(_, w)| *w).collect();
     let out = combine(&routed_out, &weights, None)?;
     let finite = out.iter().all(|v| v.is_finite());
-    let evidence = json!({
+
+    // Optional hub-only shared-expert (Qwen4 shexp). GGUF-only; fail-open.
+    let shexp = (|| -> Option<Value> {
+        let read = |name: &str| -> Option<(Vec<u8>, u32)> {
+            let (path, start, gt) = offsets.get(name)?;
+            let len = match *gt {
+                8 => {
+                    // Q8_0: [rows,cols] -> rows*cols/32*34; use manifest? fallback by known shapes
+                    // gate/up: [2048,512], down: [512,2048], both 1114112 bytes
+                    1114112usize
+                }
+                0 => 8192usize, // f32 [2048]
+                _ => return None,
+            };
+            let mut f = std::fs::File::open(path).ok()?;
+            use std::io::{Read, Seek, SeekFrom};
+            f.seek(SeekFrom::Start(*start)).ok()?;
+            let mut raw = vec![0u8; len];
+            f.read_exact(&mut raw).ok()?;
+            Some((raw, *gt))
+        };
+        let (gate_raw, gate_gt) = read(&format!("blk.{layer}.ffn_gate_shexp.weight"))?;
+        let (up_raw, up_gt) = read(&format!("blk.{layer}.ffn_up_shexp.weight"))?;
+        let (down_raw, down_gt) = read(&format!("blk.{layer}.ffn_down_shexp.weight"))?;
+        let (gate_inp_raw, _) = read(&format!("blk.{layer}.ffn_gate_inp_shexp.weight"))?;
+        let gate_inp: Vec<f32> = gate_inp_raw
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect();
+        let (g, shexp_out) = shexp_gated_ffn_core_reference(
+            &gate_raw, gate_gt, 512, 2048, &up_raw, up_gt, 512, 2048, &down_raw, down_gt, 2048,
+            512, &hidden, &gate_inp,
+        )
+        .ok()?;
+        let sum: f64 = shexp_out.iter().sum();
+        let maxabs = shexp_out.iter().map(|v| v.abs()).fold(0.0f64, f64::max);
+        Some(json!({
+            "ok": shexp_out.iter().all(|v| v.is_finite()),
+            "gate_scalar": g,
+            "out_len": shexp_out.len(),
+            "sum": sum,
+            "maxabs": maxabs,
+            "out_head": &shexp_out[..shexp_out.len().min(8)],
+        }))
+    })();
+
+    let mut evidence = json!({
         "ok": finite && max_err < 1e-4,
         "layer": layer,
         "numerics_only": true,
@@ -1356,6 +1402,9 @@ pub async fn report_one_layer(
         "out_head": &out[..out.len().min(8)],
         "all_finite": finite,
     });
+    if let Some(s) = shexp {
+        evidence["shexp"] = s;
+    }
     // Checkpoint (numerics only): next layer + aggregate error, no KV state.
     let cp = data_dir.join("moe_forward_checkpoint.json");
     std::fs::write(
