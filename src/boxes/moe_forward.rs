@@ -2013,4 +2013,43 @@ mod tests {
             &out[..4]
         );
     }
+
+    #[test]
+    #[ignore = "local evidence: reads Qwen4 expert pack from L:/gsv_mirror"]
+    fn real_q4k_routed_expert_real_orientation_canary() {
+        let p = std::path::Path::new(
+            "L:/gsv_mirror/models/gsv-qwen4-35b-a3b/expert-pack/experts-L00.pack",
+        );
+        if !p.exists() {
+            eprintln!("skip: missing {}", p.display());
+            return;
+        }
+        let mut f = std::fs::File::open(p).unwrap();
+        let mut gate_raw = vec![0u8; 589824];
+        let mut up_raw = vec![0u8; 589824];
+        let mut down_raw = vec![0u8; 589824];
+        use std::io::Read;
+        f.read_exact(&mut gate_raw).unwrap();
+        f.read_exact(&mut up_raw).unwrap();
+        f.read_exact(&mut down_raw).unwrap();
+        let x: Vec<f64> = (0..2048).map(|i| ((i as f64) * 0.001).sin()).collect();
+        // Real orientation: gate/up [2048,512] => rows=512 cols=2048 (hidden->ffn)
+        let gate = hub_only_weights_matvec_reference(&gate_raw, 12, 2048, &x, 0, 512 * 2048)
+            .expect("gate");
+        let up =
+            hub_only_weights_matvec_reference(&up_raw, 12, 2048, &x, 0, 512 * 2048).expect("up");
+        let act = swiglu(&gate, &up).expect("swiglu");
+        // down [512,2048] => rows=2048 cols=512 (ffn->hidden)
+        let out = hub_only_weights_matvec_reference(&down_raw, 12, 512, &act, 0, 2048 * 512)
+            .expect("down");
+        assert_eq!(out.len(), 2048);
+        assert!(out.iter().all(|v| v.is_finite()));
+        let sum: f64 = out.iter().sum();
+        let maxabs = out.iter().map(|v| v.abs()).fold(0.0f64, f64::max);
+        eprintln!(
+            "routed_real_orient out_len={} sum={sum} maxabs={maxabs} first4={:?}",
+            out.len(),
+            &out[..4]
+        );
+    }
 }
