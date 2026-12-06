@@ -1850,6 +1850,146 @@ pub fn real_forward_reference_layer(
     Ok(out)
 }
 
+/// Hub+mesh real forward for one layer: router local, topN routed experts via mesh
+/// real-orientation dispatch, shexp via hub reference, combine. Numerics-only.
+#[allow(clippy::too_many_arguments)]
+pub async fn real_forward_mesh_layer(
+    client: &reqwest::Client,
+    base: &str,
+    data_dir: &Path,
+    rusty: &Path,
+    artifact: &Path,
+    pack_dir: &Path,
+    layer: usize,
+    hidden: &[f64],
+    top_n: usize,
+    shards: usize,
+    wait_secs: u64,
+) -> Result<Value, String> {
+    if hidden.len() != D_MODEL {
+        return Err(format!("hidden len {} != {D_MODEL}", hidden.len()));
+    }
+    let top_n = top_n.clamp(1, 8);
+    let offsets = manifest_offsets_split(rusty, artifact)?;
+    // router
+    let router_name = ExpertAddr {
+        layer,
+        expert: 0,
+        role: ExpertRole::Router,
+    }
+    .tensor_name();
+    let (router_path, router_start, _router_gt) = offsets
+        .get(&router_name)
+        .ok_or("router not in manifest")?
+        .clone();
+    let router_len = D_MODEL * N_EXPERTS * 4;
+    let mut f = std::fs::File::open(&router_path).map_err(|e| format!("router open: {e}"))?;
+    use std::io::{Read, Seek, SeekFrom};
+    f.seek(SeekFrom::Start(router_start))
+        .map_err(|e| format!("router seek: {e}"))?;
+    let mut raw = vec![0u8; router_len];
+    f.read_exact(&mut raw)
+        .map_err(|e| format!("router read: {e}"))?;
+    let router_f32: Vec<f32> = raw
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect();
+    let logits = router_logits(&router_f32, hidden)?;
+    let mut chosen = top8_experts(&logits);
+    chosen.truncate(top_n);
+    let weights: Vec<f64> = {
+        let s: f64 = chosen.iter().map(|(_, w)| *w).sum();
+        if s <= 0.0 {
+            vec![1.0 / chosen.len() as f64; chosen.len()]
+        } else {
+            chosen.iter().map(|(_, w)| *w / s).collect()
+        }
+    };
+
+    let registered = std::collections::HashSet::new();
+    let mut routed_out = Vec::new();
+    let mut max_err = 0.0f64;
+    for (idx, (eid, _)) in chosen.iter().enumerate() {
+        let (out, err) = run_expert_real_mesh(
+            client,
+            base,
+            data_dir,
+            artifact,
+            &offsets,
+            &registered,
+            Some(pack_dir),
+            layer,
+            *eid,
+            shards,
+            wait_secs,
+            hidden,
+        )
+        .await
+        .map_err(|e| format!("expert {eid} (slot {idx}): {e}"))?;
+        max_err = max_err.max(err);
+        routed_out.push(out);
+    }
+    let routed = combine(&routed_out, &weights, None)?;
+
+    // shexp (hub reference)
+    let shexp = (|| -> Option<Value> {
+        let read = |name: &str| -> Option<(Vec<u8>, u32)> {
+            let (path, start, gt) = offsets.get(name)?;
+            let len = match *gt {
+                8 => 1114112usize,
+                0 => 8192usize,
+                _ => return None,
+            };
+            let mut f = std::fs::File::open(path).ok()?;
+            f.seek(SeekFrom::Start(*start)).ok()?;
+            let mut raw = vec![0u8; len];
+            f.read_exact(&mut raw).ok()?;
+            Some((raw, *gt))
+        };
+        let (gate_raw, gate_gt) = read(&format!("blk.{layer}.ffn_gate_shexp.weight"))?;
+        let (up_raw, up_gt) = read(&format!("blk.{layer}.ffn_up_shexp.weight"))?;
+        let (down_raw, down_gt) = read(&format!("blk.{layer}.ffn_down_shexp.weight"))?;
+        let (gate_inp_raw, _) = read(&format!("blk.{layer}.ffn_gate_inp_shexp.weight"))?;
+        let gate_inp: Vec<f32> = gate_inp_raw
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect();
+        let (g, shexp_out) = shexp_gated_ffn_core_reference(
+            &gate_raw, gate_gt, 512, 2048, &up_raw, up_gt, 512, 2048, &down_raw, down_gt, 2048,
+            512, hidden, &gate_inp,
+        )
+        .ok()?;
+        let mixed = combine(&routed_out, &weights, Some(&shexp_out)).ok()?;
+        Some(json!({
+            "ok": shexp_out.iter().all(|v| v.is_finite()) && mixed.iter().all(|v| v.is_finite()),
+            "gate_scalar": g,
+            "shexp_out_len": shexp_out.len(),
+            "mixed_out_len": mixed.len(),
+            "mixed_head": &mixed[..mixed.len().min(8)],
+        }))
+    })();
+
+    let mut out = json!({
+        "ok": routed.iter().all(|v| v.is_finite()),
+        "layer": layer,
+        "numerics_only": true,
+        "no_quality_claim": true,
+        "real_orientation": true,
+        "mesh_dispatch": true,
+        "shexp_reference": shexp.is_some(),
+        "top_n": top_n,
+        "chosen_experts": chosen.iter().map(|(i,w)| json!({"id":*i,"weight":*w})).collect::<Vec<_>>(),
+        "max_err_model": max_err,
+        "out_len": routed.len(),
+        "all_finite": routed.iter().all(|v| v.is_finite()),
+        "out_head": &routed[..routed.len().min(8)],
+    });
+    if let Some(s) = shexp {
+        out["shexp"] = s;
+    }
+    Ok(out)
+}
+
 pub fn real_forward_reference_all(
     rusty: &Path,
     artifact: &Path,
