@@ -823,6 +823,18 @@ pub fn residual_add(a: &[f64], b: &[f64]) -> Result<Vec<f64>, String> {
     Ok(a.iter().zip(b).map(|(x, y)| x + y).collect())
 }
 
+/// Generic FFN residual composition: hidden + combine(routed, weights, shexp).
+/// Numerics-only helper; DOES NOT implement Qwen4 HC/norm/attention semantics.
+pub fn ffn_residual_reference(
+    hidden: &[f64],
+    routed: &[Vec<f64>],
+    weights: &[f64],
+    shexp: Option<&[f64]>,
+) -> Result<Vec<f64>, String> {
+    let mixed = combine(routed, weights, shexp)?;
+    residual_add(hidden, &mixed)
+}
+
 pub fn swiglu(gate: &[f64], up: &[f64]) -> Result<Vec<f64>, String> {
     if gate.len() != up.len() {
         return Err(format!(
@@ -2890,6 +2902,17 @@ mod tests {
         let out = residual_add(&[1.0, -2.0], &[0.5, 3.0]).unwrap();
         assert_eq!(out, vec![1.5, 1.0]);
         assert!(residual_add(&[1.0], &[1.0, 2.0]).is_err());
+    }
+
+    #[test]
+    fn ffn_residual_reference_composes_combine_then_add() {
+        let hidden = vec![10.0, 20.0];
+        let routed = vec![vec![1.0, 2.0], vec![3.0, 4.0]];
+        let out =
+            ffn_residual_reference(&hidden, &routed, &[0.25, 0.75], Some(&[1.0, 1.0])).unwrap();
+        // mixed = 0.25*[1,2] + 0.75*[3,4] + [1,1] = [3.5,4.5]; residual = hidden+mixed
+        assert!((out[0] - 13.5).abs() < 1e-12);
+        assert!((out[1] - 24.5).abs() < 1e-12);
     }
 
     #[test]
