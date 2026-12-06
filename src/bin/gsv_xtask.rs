@@ -1202,6 +1202,49 @@ fn main() -> ExitCode {
                 }
             }
         }
+        "moe-real-forward" => {
+            // B4f: hub-only real-orientation reference forward (no mesh).
+            let artifact = flag_value(&args, "--artifact")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    PathBuf::from(
+                        "S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+                    )
+                });
+            let rusty = flag_value(&args, "--rusty")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("S:/rust/rusty-engine/target/debug/rusty.exe"));
+            let pack_dir = flag_value(&args, "--pack")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    PathBuf::from("L:/gsv_mirror/models/gsv-qwen4-35b-a3b/expert-pack")
+                });
+            let layer = flag_value(&args, "--layer")
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            let seed = flag_value(&args, "--seed")
+                .and_then(|s| s.parse::<f64>().ok())
+                .unwrap_or(7.0);
+            let hidden: Vec<f64> = (0..2048)
+                .map(|i| ((i as f64) * 0.001 * seed).sin())
+                .collect();
+            match gsv::boxes::moe_forward::real_forward_reference_layer(
+                &rusty, &artifact, &pack_dir, layer, &hidden,
+            ) {
+                Ok(v) => {
+                    println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+                    if v.get("ok").and_then(|x| x.as_bool()) == Some(true) {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::FAILURE
+                    }
+                }
+                Err(e) => {
+                    eprintln!("moe-real-forward: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         "moe-forward" => {
             // FWD-4: one-layer coherent MoE forward (router -> top-8 ->
             // gate/up/down -> combine), numerics only. Not a model answer.
