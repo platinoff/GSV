@@ -1288,6 +1288,53 @@ fn main() -> ExitCode {
                 }
             }
         }
+        "moe-real-forward-all" => {
+            let artifact = flag_value(&args, "--artifact")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    PathBuf::from(
+                        "S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+                    )
+                });
+            let rusty = flag_value(&args, "--rusty")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("S:/rust/rusty-engine/target/debug/rusty.exe"));
+            let pack_dir = flag_value(&args, "--pack")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    PathBuf::from("L:/gsv_mirror/models/gsv-qwen4-35b-a3b/expert-pack")
+                });
+            let start_layer = flag_value(&args, "--start-layer")
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            let layers = flag_value(&args, "--layers")
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(3);
+            let seed = flag_value(&args, "--seed")
+                .and_then(|s| s.parse::<f64>().ok())
+                .unwrap_or(7.0);
+            match gsv::boxes::moe_forward::real_forward_reference_all(
+                &rusty,
+                &artifact,
+                &pack_dir,
+                start_layer,
+                layers,
+                seed,
+            ) {
+                Ok(v) => {
+                    println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+                    if v.get("ok").and_then(|x| x.as_bool()) == Some(true) {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::FAILURE
+                    }
+                }
+                Err(e) => {
+                    eprintln!("moe-real-forward-all: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         "moe-real-forward" => {
             // B4f: hub-only real-orientation reference forward (no mesh).
             let artifact = flag_value(&args, "--artifact")
