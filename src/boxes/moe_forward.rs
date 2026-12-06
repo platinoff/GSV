@@ -790,6 +790,7 @@ pub fn hub_only_weights_matvec_reference(
     match ggml_type {
         12 => crate::boxes::wgpu_dequant::dequant_q4_k_matvec(raw, value_start, value_end, cols, x),
         14 => crate::boxes::wgpu_dequant::dequant_q6_k_matvec(raw, value_start, value_end, cols, x),
+        8 => crate::boxes::wgpu_dequant::dequant_q8_0_matvec(raw, value_start, value_end, cols, x),
         _ => None,
     }
 }

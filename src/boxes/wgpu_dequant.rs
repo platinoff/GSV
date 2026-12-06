@@ -214,6 +214,50 @@ pub fn dequant_q6_k_matvec(
     Some(y)
 }
 
+/// Scalar Q8_0 dequant: 32 values / 34-byte block, `y = d * q`.
+pub fn dequant_q8_0(data: &[u8]) -> Vec<f32> {
+    let mut out = Vec::with_capacity(data.len() / 34 * 32);
+    for b in data.as_chunks::<34>().0 {
+        let d = f16_to_f32(u16::from_le_bytes([b[0], b[1]]));
+        for i in 0..32 {
+            let q = b[2 + i] as i8;
+            out.push(d * q as f32);
+        }
+    }
+    out
+}
+
+/// Streaming `y = W*x` for a Q8_0 value range, one 34-byte block at a time.
+pub fn dequant_q8_0_matvec(
+    data: &[u8],
+    value_start: usize,
+    value_end: usize,
+    cols: usize,
+    x: &[f64],
+) -> Option<Vec<f64>> {
+    if cols == 0 || x.len() != cols || value_end <= value_start {
+        return None;
+    }
+    let b0 = value_start / 32;
+    let rows = (value_end - value_start).div_ceil(cols);
+    let mut y = vec![0.0f64; rows];
+    let mut idx = 0usize;
+    for b in data.as_chunks::<34>().0 {
+        let d = f16_to_f32(u16::from_le_bytes([b[0], b[1]]));
+        for i in 0..32 {
+            let gi = b0 * 32 + idx;
+            idx += 1;
+            if gi >= value_start && gi < value_end {
+                let v = d * (b[2 + i] as i8) as f32;
+                let r = (gi - value_start) / cols;
+                let c = (gi - value_start) % cols;
+                y[r] += v as f64 * x[c];
+            }
+        }
+    }
+    Some(y)
+}
+
 /// Flatten an N-dim registered tensor into `(rows, cols)` where cols is the
 /// product of all trailing dims. 2D tensors keep their historical meaning;
 /// 3D MoE experts `[rows, d, e]` become `rows x (d*e)` so a `weights_matvec`
@@ -251,12 +295,24 @@ pub fn tensor_is_q6_k(entry: &Value) -> bool {
         || entry.get("dtype").and_then(Value::as_str) == Some("q6_k")
 }
 
+/// Q8_0 type from ggml_type or dtype.
+pub fn tensor_is_q8_0(entry: &Value) -> bool {
+    entry
+        .get("ggml_type")
+        .and_then(Value::as_u64)
+        .map(|t| t == 8)
+        .unwrap_or(false)
+        || entry.get("dtype").and_then(Value::as_str) == Some("q8_0")
+}
+
 /// Bytes-per-value fraction for a registered tensor's quant format.
 fn quant_bpv(entry: &Value) -> (usize, usize) {
     if tensor_is_q4_k(entry) {
         (144, 256)
     } else if tensor_is_q6_k(entry) {
         (210, 256)
+    } else if tensor_is_q8_0(entry) {
+        (34, 32)
     } else {
         (4, 1)
     }
@@ -353,6 +409,13 @@ pub fn tensor_f32_range(
             dequant_q4_k(&raw)
         };
         full.get(lo..hi).map(|s| s.to_vec())
+    } else if tensor_is_q8_0(&entry) {
+        const BLK: usize = 32;
+        let b0 = value_start / BLK;
+        let lo = value_start - b0 * BLK;
+        let hi = value_end - b0 * BLK;
+        let full = dequant_q8_0(&raw);
+        full.get(lo..hi).map(|s| s.to_vec())
     } else if entry.get("dtype").and_then(Value::as_str) == Some("q6_k") {
         None
     } else if entry.get("dtype").and_then(Value::as_str) == Some("f32") {
@@ -381,13 +444,16 @@ pub fn tensor_f32(data_dir: &std::path::Path, name: &str) -> Option<Vec<f32>> {
             .and_then(Value::as_str)
             .and_then(|s| match s {
                 "q4_k" => Some(12),
+                "q6_k" => Some(14),
+                "q8_0" => Some(8),
+                "f32" => Some(0),
                 _ => None,
             })
     });
     match qtype {
         Some(12) => Some(dequant_q4_k(&raw)),
-        // F32 tensors may carry explicit ggml_type 0 OR only dtype "f32"
-        // (then qtype is None). Both mean raw little-endian f32 words.
+        Some(14) => Some(dequant_q6_k(&raw)),
+        Some(8) => Some(dequant_q8_0(&raw)),
         Some(0) | None
             if qtype == Some(0) || entry.get("dtype").and_then(Value::as_str) == Some("f32") =>
         {
@@ -570,6 +636,27 @@ mod tests {
         assert_eq!(got.len(), 8);
         assert!((got[5] - 2.5).abs() < 1e-6);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dequant_q8_0_roundtrip_and_matvec() {
+        // one block: d=0.5, qs = [-1,0,1,2,...,30]
+        let mut b = [0u8; 34];
+        b[0..2].copy_from_slice(&0x3800u16.to_le_bytes()); // f16 0.5
+        for i in 0..32u8 {
+            b[2 + i as usize] = (i as i8 - 1) as u8;
+        }
+        let out = dequant_q8_0(&b);
+        assert_eq!(out.len(), 32);
+        assert!((out[0] - (-0.5)).abs() < 1e-6);
+        assert!((out[1] - 0.0).abs() < 1e-6);
+        assert!((out[2] - 0.5).abs() < 1e-6);
+        assert!((out[3] - 1.0).abs() < 1e-6);
+
+        let x = vec![1.0f64; 32];
+        let y = dequant_q8_0_matvec(&b, 0, 32, 32, &x).expect("q8 matvec");
+        let sum: f32 = out.iter().sum();
+        assert!((y[0] - sum as f64).abs() < 1e-4);
     }
 
     #[test]
