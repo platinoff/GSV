@@ -1202,6 +1202,92 @@ fn main() -> ExitCode {
                 }
             }
         }
+        "moe-real-mesh-canary" => {
+            let artifact = flag_value(&args, "--artifact")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    PathBuf::from(
+                        "S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+                    )
+                });
+            let rusty = flag_value(&args, "--rusty")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("S:/rust/rusty-engine/target/debug/rusty.exe"));
+            let pack_dir = flag_value(&args, "--pack")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    PathBuf::from("L:/gsv_mirror/models/gsv-qwen4-35b-a3b/expert-pack")
+                });
+            let data_dir = flag_value(&args, "--data-dir")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| root.join("data"));
+            let hub = flag_value(&args, "--hub").unwrap_or_else(|| "http://127.0.0.1:9999".into());
+            let layer = flag_value(&args, "--layer")
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            let expert = flag_value(&args, "--expert")
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            let shards = flag_value(&args, "--shards")
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(1);
+            let wait_secs = flag_value(&args, "--wait-secs")
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(180);
+            let seed = flag_value(&args, "--seed")
+                .and_then(|s| s.parse::<f64>().ok())
+                .unwrap_or(7.0);
+            let hidden: Vec<f64> = (0..2048)
+                .map(|i| ((i as f64) * 0.001 * seed).sin())
+                .collect();
+            let client = match reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(120))
+                .build()
+            {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("moe-real-mesh-canary: client: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let rt = match tokio::runtime::Runtime::new() {
+                Ok(rt) => rt,
+                Err(e) => {
+                    eprintln!("moe-real-mesh-canary: runtime: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let res = rt.block_on(async {
+                let offsets = gsv::boxes::moe_forward::manifest_offsets_split(&rusty, &artifact)?;
+                let registered = std::collections::HashSet::new();
+                gsv::boxes::moe_forward::run_expert_real_mesh(
+                    &client,
+                    &hub,
+                    &data_dir,
+                    &artifact,
+                    &offsets,
+                    &registered,
+                    Some(&pack_dir),
+                    layer,
+                    expert,
+                    shards,
+                    wait_secs,
+                    &hidden,
+                )
+                .await
+            });
+            match res {
+                Ok((out, max_err)) => {
+                    let v = serde_json::json!({"ok": out.iter().all(|v| v.is_finite()), "layer":layer, "expert":expert, "max_err_model": max_err, "out_len": out.len(), "all_finite": out.iter().all(|v| v.is_finite()), "out_head": &out[..out.len().min(8)], "numerics_only": true});
+                    println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("moe-real-mesh-canary: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         "moe-real-forward" => {
             // B4f: hub-only real-orientation reference forward (no mesh).
             let artifact = flag_value(&args, "--artifact")

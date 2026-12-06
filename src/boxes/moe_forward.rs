@@ -1250,8 +1250,8 @@ async fn run_expert(
 }
 
 /// Real-orientation mesh dispatch (hidden->ffn->hidden), separate aliases.
-#[allow(dead_code, clippy::too_many_arguments)]
-async fn run_expert_real_mesh(
+#[allow(clippy::too_many_arguments)]
+pub async fn run_expert_real_mesh(
     client: &reqwest::Client,
     base: &str,
     data_dir: &Path,
