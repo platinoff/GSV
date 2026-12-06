@@ -3457,11 +3457,14 @@ async function downloadWeightsFlat(tensor,shardId,shards){
   }
   const totalBytes=pieces.reduce((a,p)=>a+p.byteLength,0);
   const flat=new Uint8Array(totalBytes);let off=0;for(const p of pieces){flat.set(p,off);off+=p.byteLength;}
-  const qt=tm.ggml_type!=null?tm.ggml_type:(tm.dtype==='q4_k'?12:tm.dtype==='q6_k'?14:0);
+  const qt=tm.ggml_type!=null?tm.ggml_type:(tm.dtype==='q4_k'?12:tm.dtype==='q6_k'?14:tm.dtype==='q8_0'?8:0);
   // GASV-G22: dequantize only this shard's value range. For a huge MoE expert
   // this avoids materializing ~1 GB of f32 in the browser.
   const vStart=r0*cols,vEnd=(r0+per)*cols;
   let W;
+  if(qt===8){
+    throw new Error('q8_0 dequant not implemented in mesh worker yet (hub-only reference path)');
+  }
   if(qt===12||qt===14){
     const BLK=256,BB=qt===14?210:144,b0=Math.floor(vStart/BLK),b1=Math.ceil(vEnd/BLK);
     const raw=flat.subarray(b0*BB,b1*BB);

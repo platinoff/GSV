@@ -1046,7 +1046,7 @@ async fn run_expert(
             .json(&json!({
                 "tensor": addr.alias(), "dims": [dims[0], dims[1]],
                 "chunks": [key], "source": "artifact",
-                "dtype": if gt == 14 { "q6_k" } else { "q4_k" }, "ggml_type": gt,
+                "dtype": match gt { 14 => "q6_k", 8 => "q8_0", _ => "q4_k" }, "ggml_type": gt,
                 "bytes": len,
             }))
             .send()
