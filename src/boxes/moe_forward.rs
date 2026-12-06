@@ -810,6 +810,47 @@ pub fn swiglu(gate: &[f64], up: &[f64]) -> Result<Vec<f64>, String> {
         .collect())
 }
 
+/// Hub-only shared-expert FFN core: `down(swiglu(gate(x), up(x)))`.
+/// Numerics-only reference path (no `ffn_gate_inp_shexp` semantics).
+pub fn shexp_ffn_core_reference(
+    gate_raw: &[u8],
+    gate_type: u32,
+    gate_rows: usize,
+    gate_cols: usize,
+    up_raw: &[u8],
+    up_type: u32,
+    up_rows: usize,
+    up_cols: usize,
+    down_raw: &[u8],
+    down_type: u32,
+    down_rows: usize,
+    down_cols: usize,
+    x: &[f64],
+) -> Result<Vec<f64>, String> {
+    let gate = hub_only_weights_matvec_reference(
+        gate_raw,
+        gate_type,
+        gate_cols,
+        x,
+        0,
+        gate_rows * gate_cols,
+    )
+    .ok_or("shexp gate matvec failed")?;
+    let up = hub_only_weights_matvec_reference(up_raw, up_type, up_cols, x, 0, up_rows * up_cols)
+        .ok_or("shexp up matvec failed")?;
+    let act = swiglu(&gate, &up)?;
+    let out = hub_only_weights_matvec_reference(
+        down_raw,
+        down_type,
+        down_cols,
+        &act,
+        0,
+        down_rows * down_cols,
+    )
+    .ok_or("shexp down matvec failed")?;
+    Ok(out)
+}
+
 /// Weighted combine of routed expert outputs + optional shared expert
 /// (port of rusty-engine moe.rs:306). `routed[k]` is `hidden`-dim output.
 pub fn combine(
@@ -1778,5 +1819,48 @@ mod tests {
         assert!(b.max_kv_tokens <= 8192);
         assert!(b.max_inflight_groups <= 2);
         assert_eq!(b.max_hot_experts, 512);
+    }
+
+    #[test]
+    #[ignore = "local evidence: reads Qwen4 GGUF from rusty-engine data dir"]
+    fn real_q8_shexp_ffn_core_canary() {
+        use std::io::{Read, Seek, SeekFrom};
+        fn read_raw(
+            path: &str,
+            data_offset: u64,
+            align: u64,
+            tensor_off: u64,
+            nbytes: usize,
+        ) -> Vec<u8> {
+            let data_start = ((data_offset + align - 1) / align) * align;
+            let mut f = std::fs::File::open(path).unwrap();
+            f.seek(SeekFrom::Start(data_start + tensor_off)).unwrap();
+            let mut raw = vec![0u8; nbytes];
+            f.read_exact(&mut raw).unwrap();
+            raw
+        }
+        let s3 = "S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf";
+        let s2 = "S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf";
+        if !std::path::Path::new(s3).exists() {
+            eprintln!("skip: missing {s3}");
+            return;
+        }
+        let gate = read_raw(s3, 48022, 32, 1272807424, 1114112); // [2048,512]
+        let up = read_raw(s3, 48022, 32, 1273921536, 1114112); // [2048,512]
+        let down = read_raw(s2, 8753, 32, 20127133696, 1114112); // [512,2048]
+        let x: Vec<f64> = (0..2048).map(|i| ((i as f64) * 0.001).sin()).collect();
+        let out = shexp_ffn_core_reference(
+            &gate, 8, 512, 2048, &up, 8, 512, 2048, &down, 8, 2048, 512, &x,
+        )
+        .expect("shexp ffn core");
+        assert_eq!(out.len(), 2048);
+        assert!(out.iter().all(|v| v.is_finite()));
+        let sum: f64 = out.iter().sum();
+        let maxabs = out.iter().map(|v| v.abs()).fold(0.0f64, f64::max);
+        eprintln!(
+            "shexp_ffn_core out_len={} sum={sum} maxabs={maxabs} first4={:?}",
+            out.len(),
+            &out[..4]
+        );
     }
 }
