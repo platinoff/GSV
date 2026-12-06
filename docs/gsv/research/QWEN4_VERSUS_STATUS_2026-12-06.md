@@ -12,6 +12,8 @@
 - **Live shexp evidence:** `moe-forward` L0 and `moe-forward-all` L0-L1 include `evidence.shexp` (`ok=true`, gate scalars 0.578531 / 0.499999, `out_len=2048`).
 - **Real-orientation routed FFN (hub reference):** hidden 2048→ffn 512→hidden 2048 PASS (L00 e0), `out_len=2048`.
 - **Routed+shexp combine (hub reference):** 2 routed + gated shexp combine PASS (`out_len=2048`, finite, diff=shexp contribution).
+- **Real forward reference (hub):** `moe-real-forward` / `moe-real-forward-all` PASS L0-L2 (router+top8+real routed+shexp+combine, out_len=2048, finite).
+- **Real mesh forward (live):** `moe-real-mesh-canary` PASS L0 E0/E1 (out_len=2048, max_err ~1.14e-7/1.17e-7). `moe-real-forward-mesh` L0 top2 PASS; L0 top8 PASS (8 routed experts via mesh `*_real` aliases + hub shexp ref, mixed_out_len=2048, gate=0.607273). Numerics-only.
 - **JS Q8_0 dequant:** added in mesh worker JS (no WASM Q8_0 kernel yet).
 
 ## What this is NOT
@@ -22,11 +24,12 @@
 
 ## Remaining to “works like Qwen4”
 
-1. Real routed forward in mesh path (correct dims/input, 2048→512→2048) + parity.
-2. Shared+routed combine contract in real forward (shape/projection/norm/residual).
-3. GDN/QSA attention blocks + states (rusty-engine/Versus).
-4. PLE/per-layer embeddings, norms, embeddings/LM head.
-5. Tokenizer/chat template/sampling/stop/EOS runtime loop.
-6. MTP optional.
-7. llama-rs `qwen4_moe` sys bump only with owner/ECO-8.2 decision.
-8. End-to-end oracle parity before any quality claim.
+1. Full real mesh forward-all (all layers) with resumable evidence/report (currently top8 proven on L0; reference covers L0-L2).
+2. Q8_0 mesh WASM/worker kernel parity (JS dequant exists; shexp mesh dispatch not wired).
+3. Norm/residual block composition + shared+routed combine in real forward path.
+4. GDN/QSA attention blocks + states (rusty-engine/Versus).
+5. PLE/per-layer embeddings, norms, embeddings/LM head.
+6. Tokenizer/chat template/sampling/stop/EOS runtime loop.
+7. MTP optional.
+8. llama-rs `qwen4_moe` sys bump only with owner/ECO-8.2 decision.
+9. End-to-end oracle parity before any quality claim.
