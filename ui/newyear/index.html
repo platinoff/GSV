@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GSV Versus Bench — New Year WASM</title>
+  <style>
+    body { margin: 0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; background: #0b1020; color: #e7edf7; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { color: #b8c6dd; margin: 6px 0; }
+    canvas { width: min(100%, 960px); height: auto; image-rendering: pixelated; border: 1px solid #334; border-radius: 8px; background: #000; display:block; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 12px 0; }
+    .card { background: #141b2f; border: 1px solid #2a3554; border-radius: 8px; padding: 10px; }
+    .k { color: #93a6c6; font-size: 12px; }
+    .v { font-size: 22px; margin-top: 4px; }
+    .small { font-size: 12px; color: #93a6c6; }
+    code { color: #cde3ff; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>New Year WASM benchmark (Rust/WebAssembly, animated)</h1>
+    <p>Scene: bauble + Christmas tree + snow. Render loop: JS <code>requestAnimationFrame</code> → Rust/WASM <code>step()</code> fills RGBA framebuffer → canvas <code>ImageData</code>.</p>
+    <div class="stats">
+      <div class="card"><div class="k">FPS</div><div class="v" id="fps">-</div></div>
+      <div class="card"><div class="k">Frame ms (avg)</div><div class="v" id="ms">-</div></div>
+      <div class="card"><div class="k">WASM step ms</div><div class="v" id="stepms">-</div></div>
+      <div class="card"><div class="k">Frames</div><div class="v" id="frames">-</div></div>
+      <div class="card"><div class="k">Frame min/max ms</div><div class="v" id="minmax">-</div></div>
+    </div>
+    <canvas id="scene"></canvas>
+    <p class="small" id="status">loading...</p>
+    <p class="small">Build: <code>rustc --edition 2021 --target wasm32-unknown-unknown -O -C strip=symbols -C lto=fat -C opt-level=z -C panic=abort --crate-type=cdylib ui/newyear/newyear.rs -o ui/newyear/newyear.wasm</code></p>
+  </div>
+  <script src="./newyear.js"></script>
+</body>
+</html>
