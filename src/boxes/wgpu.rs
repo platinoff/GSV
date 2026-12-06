@@ -837,6 +837,15 @@ pub fn weights_matvec_reference_segment(
             (210, 256),
         )?;
         crate::boxes::wgpu_dequant::dequant_q6_k_matvec(&raw, value_start, value_end, cols, x)
+    } else if crate::boxes::wgpu_dequant::tensor_is_q8_0(&entry) {
+        let raw = crate::boxes::wgpu_dequant::tensor_raw_range(
+            data_dir,
+            tensor,
+            value_start,
+            value_end,
+            (34, 32),
+        )?;
+        crate::boxes::wgpu_dequant::dequant_q8_0_matvec(&raw, value_start, value_end, cols, x)
     } else {
         let floats =
             crate::boxes::wgpu_dequant::tensor_f32_range(data_dir, tensor, value_start, value_end)?;
