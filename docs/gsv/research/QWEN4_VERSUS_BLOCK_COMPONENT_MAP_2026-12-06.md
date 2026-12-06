@@ -2,41 +2,32 @@
 
 **Scope:** numerics-only planning map. No G13. No full Qwen4 claim.
 
-## Verified in GSV (this session)
+## Confirmed tensor names (Qwen4-35B-A3B Q4_K_M split GGUF, read-only manifest scan)
 
-### FFN / MoE (real Qwen4 35B-A3B Q4_K_M)
-- `blk.N.ffn_gate_inp.weight` — router, `[2048,256]` F32 (B1).
-- `blk.N.ffn_gate_exps.weight`, `ffn_up_exps.weight`, `ffn_down_exps.weight` — routed experts, Q4_K, packed L0-L39.
-- `blk.N.ffn_gate_shexp.weight`, `ffn_up_shexp.weight` — `[2048,512]` Q8_0.
-- `blk.N.ffn_down_shexp.weight` — `[512,2048]` Q8_0.
-- `blk.N.ffn_gate_inp_shexp.weight` — `[2048]` F32 scalar gate input.
-- Proven numerics: routed real-orientation mesh L0-L39 top8 PASS; shexp hub/mcanary/gated forward PASS.
+Source: `rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00001..00003.gguf` (shard1 metadata only; shard2+3 tensor infos).
 
-## Expected/likely block components (needs tensor-name confirmation per Qwen4 GGUF)
+### Global
+- `token_embd.weight` `[2048, 248320]` dtype=8 (Q8_0)
+- `output.weight` `[2048, 248320]` dtype=8
+- `per_layer_token_embd.weight` `[128, 160003584]` dtype=20 (PLE; very large)
 
-From rusty-engine qwen35/qwen35moe path and Qwen4 metadata keys (`qwen4exp.ssm.*`, `qwen4exp.attn.*`):
+### Per block (blk.0 example; blk.1 confirms same families)
+- **MoE routed FFN (verified in GSV):** `ffn_gate_inp.weight` `[2048,256]` F32; `ffn_gate/up/down_exps.weight` Q4_K (256 experts); `ffn_gate/up/down_shexp.weight` Q8_0; `ffn_gate_inp_shexp.weight` `[2048]` F32.
+- **Attention/SSM (hybrid):** `attn_qkv_gate.weight` `[2048,12288]` Q8_0 (fused); `ssm_out.weight` `[4096,2048]` Q8_0; `ssm_norm.weight` `[128]` F32; `ssm_a` `[32]` F32; `ssm_dt.bias` `[32]` F32; `ssm_conv1d.weight` `[4,8192]` F32; `ssm_beta_alpha.weight` `[2048,64]` dtype=30.
+- **Hyper-connections (HC):** `hc_attn_norm.weight` `[8192]` F32; `hc_ffn_norm.weight` `[8192]` F32; `hc_attn_up.weight` `[256,8192]` Q8_0; `hc_ffn_up.weight` `[256,8192]` dtype=30; `hc_attn_down_inject.weight` `[8192,260]` Q8_0; `hc_ffn_down_inject.weight` `[8192,260]` dtype=30.
+- **Not present as simple qwen3 names:** no `attn_norm.weight`, no `post_attention_norm.weight`, no separate `attn_q/k/v/o.weight` in blk.0.
 
-| Component | Likely tensors (to confirm) | Status | Best owner |
-|---|---|---|---|
-| Token embedding / output | `token_embd.weight`, `output.weight` / tied | not verified | rusty-engine/GSV ref |
-| Pre/post norms | `attn_norm.weight`, `post_attention_norm.weight`, maybe `ssm_norm` | not verified for Qwen4 names | rusty-engine first |
-| Attention/GDN-QSA | q/k/v/o + GDN/SSM tensors (`ssm_*`, conv/state) | not verified | rusty-engine first, then GSV |
-| MoE routed FFN | `ffn_gate_inp`, `ffn_*_exps` | **verified** | GSV done (probe/real-orientation) |
-| Shared expert FFN | `ffn_*_shexp`, `ffn_gate_inp_shexp` | **verified** | GSV done |
-| Residual wiring | graph composition | not implemented | GSV/rusty-engine |
-| HyperConn/PLE/MTP | model-specific tensors | not verified | rusty-engine/owner-gated |
+## Interpretation (cautious)
 
-## Next code scope (low-risk, GSV)
+- Architecture is **not** a plain qwen3moe block: it includes hybrid SSM/GDN-like tensors + fused qkv+gate + hyper-connections + PLE.
+- GSV has only proven the **MoE FFN slice** numerics (routed+shared expert). This is necessary but far from full-model parity.
 
-1. **Tensor inventory command** for one Qwen4 GGUF: list names/shapes/ggml types containing `norm|attn|ssm|embd|output|rope|mtp|hyper` (read-only).
-2. **Reference block glue** (hub-only): RMSNorm + residual add + routed+shexp FFN composition function (no attention yet) with synthetic tests.
-3. **Mesh-shexp in full-layer default?** keep optional until full block parity exists.
+## Next code scope (realistic)
 
-## Next code scope (rusty-engine)
-
-1. Confirm Qwen4 tensor names and qwen4_moe graph in rusty-engine loader/forward.
-2. Implement/verify GDN/QSA + norms + residual for qwen4_moe.
-3. Golden parity against llama.cpp/oracle before any GSV mesh wiring.
+1. **GSV (low-risk):** keep FFN mesh evidence; add optional block-level reference composition only where tensor semantics are proven (norm/residual helpers done). Do not guess HC/SSM math.
+2. **rusty-engine (primary):** implement/confirm qwen4_moe graph for fused qkv_gate, SSM/GDN state, hyper-connections, PLE, norms, residuals; golden parity vs llama.cpp.
+3. **llama-rs:** owner-gated (ECO-8.2) qwen4_moe sys bump only after oracle path is clear.
+4. **GSV mesh after oracle:** wire proven block components one-by-one with numeric canaries.
 
 ## Owner-gated / blocked
 

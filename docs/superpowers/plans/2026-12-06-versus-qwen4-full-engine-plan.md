@@ -132,6 +132,7 @@ Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-R
 - B4ah: consolidated L0-L39 report artifacts (QWEN4_VERSUS_L0_L39_REAL_MESH_2026-12-06.json/.md).
 - B4ai: L0-L2 top8 with --mesh-shexp PASS ✅ (1122.1s; gate scalars 0.607273/0.518999/0.611448; mixed_out_len=2048). Summary now includes shexp mode/max_err_vs_hub_reference.
 - B4aj: block component map + rmsnorm/residual_add reference helpers/tests (prep for block composition; no GDN/QSA yet).
+- B4ak: read-only GGUF tensor scan confirms hybrid Qwen4 block (fused attn_qkv_gate, SSM/GDN, HC, PLE) — not plain qwen3moe layout.
 - B4q: moe-shexp-mesh-canary command added (Q8_0 mesh matvec canary). Initial live run blocked by old hub JS/phone cache.
 - B4u: mesh Q8_0 shexp gate/up/down canary PASS ✅ after worker reload (peer39, blk.18: gate max_err 5.871079e-8, up 1.079905e-7, down 5.843606e-8; all_finite).
 - B4v: shexp_mesh_gated_forward + moe-shexp-mesh-forward PASS ✅ (peer39 blk.18: mesh Q8_0 gate/up/down + local gate_scalar, max_err_vs_hub_reference 5.500424e-8, gate_scalar 0.5611861866156665, out_len=2048).
