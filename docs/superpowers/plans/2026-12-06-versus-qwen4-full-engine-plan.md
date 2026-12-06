@@ -113,6 +113,7 @@ Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-R
 - B4k: live mesh real-orientation L0 E0+E1 PASS ✅ (max_err 1.141547e-7 / 1.173627e-7, out_len=2048).
 - B4l: moe-real-forward-all hub-only multi-layer reference + xtask PASS ✅ (L0-L2 seed=7.0, all ok/all_finite, mixed_out_len=2048).
 - B4m: moe-real-forward-mesh L0 top2 seed=7.0 PASS ✅ (mesh real routed + hub shexp ref, out_len=2048, max_err=1.169442e-7, mixed_out_len=2048).
+- B4n: moe-real-forward-mesh L0 top8 seed=7.0 PASS ✅ (full 8 routed experts via mesh + hub shexp ref, out_len=2048, mixed_out_len=2048, gate=0.607273).
 
 ### Still blocked / cross-repo
 - Full Qwen4 graph (embeddings/PLE/GDN/QSA/hyperconn/norm/LM head/KV/MTP/tokenizer/sampling) = rusty-engine/llama-rs work.
