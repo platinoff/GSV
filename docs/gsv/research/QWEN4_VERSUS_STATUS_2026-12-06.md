@@ -13,7 +13,7 @@
 - **Real-orientation routed FFN (hub reference):** hidden 2048→ffn 512→hidden 2048 PASS (L00 e0), `out_len=2048`.
 - **Routed+shexp combine (hub reference):** 2 routed + gated shexp combine PASS (`out_len=2048`, finite, diff=shexp contribution).
 - **Real forward reference (hub):** `moe-real-forward` / `moe-real-forward-all` PASS L0-L2 (router+top8+real routed+shexp+combine, out_len=2048, finite).
-- **Real mesh forward (live):** `moe-real-mesh-canary` PASS L0 E0/E1 (out_len=2048, max_err ~1.14e-7/1.17e-7). `moe-real-forward-mesh` L0 top8 PASS. `moe-real-forward-mesh-all` L0-L2/L3-L5/L6-L8/L9-L11/L12-L14 PASS (top8, per-batch ~10-14min). Latest L12-L14: max_err 1.191116e-7/1.190759e-7/1.185316e-7, gates 0.586798/0.662367/0.465283, mixed_out_len=2048. Routed via mesh `*_real` aliases + hub shexp ref. Numerics-only.
+- **Real mesh forward (live):** `moe-real-mesh-canary` PASS L0 E0/E1 (out_len=2048, max_err ~1.14e-7/1.17e-7). `moe-real-forward-mesh` L0 top8 PASS. `moe-real-forward-mesh-all` L0-L17 PASS in 3-layer batches (top8, numerics-only). Latest L15-L17: max_err 1.184063e-7/1.189885e-7/1.182176e-7, gates 0.585626/0.510592/0.449282, mixed_out_len=2048. Routed via mesh `*_real` aliases + hub shexp ref.
 - **JS Q8_0 dequant:** added in mesh worker JS; **mesh canary PASS** on peer39 after worker reload (blk.18 gate/up/down Q8_0 matvec max_err_vs_hub_reference 5.871079e-8 / 1.079905e-7 / 5.843606e-8, all finite). **Mesh shexp gated forward PASS** (`moe-shexp-mesh-forward`, blk.18): gate/up/down via mesh Q8_0 + local gate scalar => `max_err_vs_hub_reference=5.500424e-8`, `gate_scalar=0.5611861866156665`, out_len=2048. No WASM Q8_0 kernel yet.
 
 ## What this is NOT
@@ -24,7 +24,7 @@
 
 ## Remaining to “works like Qwen4”
 
-1. Full real mesh forward-all (all layers) with resumable evidence/report (currently top8 proven on L0-L14; reference covers L0-L2).
+1. Full real mesh forward-all (all layers) with resumable evidence/report (currently top8 proven on L0-L17; reference covers L0-L2).
 2. Q8_0 mesh WASM kernel still absent (JS path verified on peer39). Shexp mesh gated forward wired via `--mesh-shexp` (optional); default full-layer path still uses hub shexp reference.
 3. Norm/residual block composition + shared+routed combine in real forward path.
 4. GDN/QSA attention blocks + states (rusty-engine/Versus).
