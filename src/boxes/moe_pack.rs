@@ -286,9 +286,30 @@ pub fn pack_expert_ranges(
         .get("down_bytes")
         .and_then(Value::as_u64)
         .unwrap_or_else(|| role_len(ExpertRole::Down, 14));
-    let gate_type = entry.get("gate_type").and_then(Value::as_u64).unwrap_or(12) as u32;
-    let up_type = entry.get("up_type").and_then(Value::as_u64).unwrap_or(12) as u32;
-    let down_type = entry.get("down_type").and_then(Value::as_u64).unwrap_or(14) as u32;
+    let infer_type = |role: ExpertRole, len: u64, default: u32| -> u32 {
+        if len == role_len(role, 12) {
+            12
+        } else if len == role_len(role, 14) {
+            14
+        } else {
+            default
+        }
+    };
+    let gate_type = entry
+        .get("gate_type")
+        .and_then(Value::as_u64)
+        .map(|v| v as u32)
+        .unwrap_or_else(|| infer_type(ExpertRole::Gate, gate_len, 12));
+    let up_type = entry
+        .get("up_type")
+        .and_then(Value::as_u64)
+        .map(|v| v as u32)
+        .unwrap_or_else(|| infer_type(ExpertRole::Up, up_len, 12));
+    let down_type = entry
+        .get("down_type")
+        .and_then(Value::as_u64)
+        .map(|v| v as u32)
+        .unwrap_or_else(|| infer_type(ExpertRole::Down, down_len, 14));
     if record.len() != (gate_len + up_len + down_len) as usize {
         return Err(format!("pack record size {} unexpected", record.len()));
     }
