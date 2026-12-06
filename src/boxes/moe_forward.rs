@@ -1249,6 +1249,154 @@ async fn run_expert(
     Ok((v, max_err))
 }
 
+/// Real-orientation mesh dispatch (hidden->ffn->hidden), separate aliases.
+#[allow(dead_code, clippy::too_many_arguments)]
+async fn run_expert_real_mesh(
+    client: &reqwest::Client,
+    base: &str,
+    data_dir: &Path,
+    artifact: &Path,
+    offsets: &HashMap<String, TensorSource>,
+    registered: &std::collections::HashSet<String>,
+    pack_dir: Option<&Path>,
+    layer: usize,
+    eid: usize,
+    shards: usize,
+    wait_secs: u64,
+    hidden: &[f64],
+) -> Result<(Vec<f64>, f64), String> {
+    let base_s = base.trim_end_matches('/');
+    let slices = resolve_expert_slices(
+        data_dir, artifact, offsets, layer, eid, pack_dir, registered,
+    )?;
+    let mut max_err = 0.0f64;
+    async fn run_slice_real(
+        client: &reqwest::Client,
+        base: &str,
+        tensor: String,
+        dims: [u64; 2],
+        key: &str,
+        len: u64,
+        gt: u32,
+        x: Vec<f64>,
+        shards: usize,
+        wait_secs: u64,
+    ) -> Result<(Vec<f64>, f64), String> {
+        client
+            .post(format!("{base}/api/wgpu/weights/register_tensor"))
+            .json(&json!({
+                "tensor": tensor, "dims": [dims[0], dims[1]],
+                "chunks": [key], "source": "artifact",
+                "dtype": match gt { 14 => "q6_k", 8 => "q8_0", _ => "q4_k" }, "ggml_type": gt,
+                "bytes": len,
+            }))
+            .send()
+            .await
+            .ok();
+        let body = json!({"op":"weights_matvec","tensor":tensor,"shards":shards,"x":x});
+        let mut last_err = String::new();
+        for _attempt in 0..3u32 {
+            let enq: Value = client
+                .post(format!("{base}/api/wgpu/task/enqueue"))
+                .json(&body)
+                .send()
+                .await
+                .map_err(|e| format!("enqueue: {e}"))?
+                .json()
+                .await
+                .map_err(|e| format!("enqueue json: {e}"))?;
+            if enq.get("ok").and_then(Value::as_bool) == Some(false) {
+                last_err = format!(
+                    "enqueue: {}",
+                    enq.get("error").and_then(Value::as_str).unwrap_or("?")
+                );
+                continue;
+            }
+            let gid = enq["group_id"]
+                .as_str()
+                .map(str::to_string)
+                .or_else(|| {
+                    enq["task_id"]
+                        .as_str()
+                        .map(|t| format!("g-{}", t.trim_start_matches("mt-")))
+                })
+                .ok_or("no group")?;
+            let res = match collect_canary(client, base, &gid, wait_secs).await {
+                Ok(v) => v,
+                Err(e) => {
+                    last_err = e;
+                    continue;
+                }
+            };
+            let raw: Value = client
+                .get(format!("{base}/api/wgpu/task/result?group={gid}"))
+                .send()
+                .await
+                .map_err(|e| format!("result get: {e}"))?
+                .json()
+                .await
+                .map_err(|e| format!("result json: {e}"))?;
+            if let Some(arr) = raw["results"][0]["partial"].as_array() {
+                let partial: Vec<f64> = arr.iter().map(|v| v.as_f64().unwrap_or(0.0)).collect();
+                return Ok((partial, res["max_err_model"].as_f64().unwrap_or(0.0)));
+            }
+            last_err = "group completed without a partial vector".into();
+        }
+        Err(format!("no partial after 3 attempts: {last_err}"))
+    }
+
+    let (gate_key, _, gate_len, gate_gt) = &slices[0];
+    let (up_key, _, up_len, up_gt) = &slices[1];
+    let (down_key, _, down_len, down_gt) = &slices[2];
+    let gate_t = format!("q4k/L{layer}/e{eid}/gate_real");
+    let up_t = format!("q4k/L{layer}/e{eid}/up_real");
+    let down_t = format!("q4k/L{layer}/e{eid}/down_real");
+    let (g, e1) = run_slice_real(
+        client,
+        base_s,
+        gate_t,
+        [FFN as u64, D_MODEL as u64],
+        gate_key,
+        *gate_len,
+        *gate_gt,
+        hidden.to_vec(),
+        shards,
+        wait_secs,
+    )
+    .await?;
+    max_err = max_err.max(e1);
+    let (u, e2) = run_slice_real(
+        client,
+        base_s,
+        up_t,
+        [FFN as u64, D_MODEL as u64],
+        up_key,
+        *up_len,
+        *up_gt,
+        hidden.to_vec(),
+        shards,
+        wait_secs,
+    )
+    .await?;
+    max_err = max_err.max(e2);
+    let act = swiglu(&g, &u)?;
+    let (out, e3) = run_slice_real(
+        client,
+        base_s,
+        down_t,
+        [D_MODEL as u64, FFN as u64],
+        down_key,
+        *down_len,
+        *down_gt,
+        act,
+        shards,
+        wait_secs,
+    )
+    .await?;
+    max_err = max_err.max(e3);
+    Ok((out, max_err))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn report_one_layer(
     client: &reqwest::Client,
