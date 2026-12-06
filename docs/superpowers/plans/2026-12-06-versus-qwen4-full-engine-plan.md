@@ -121,6 +121,7 @@ Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-R
 - B4t: checkpoint/resume in mesh-all + L6-L8 top8 live PASS ✅ (621.8s, max_err 1.181113e-7/1.185749e-7/1.185542e-7, gates 0.606258/0.522570/0.587108, mixed_out_len=2048).
 - B4q: moe-shexp-mesh-canary command added (Q8_0 mesh matvec canary). Initial live run blocked by old hub JS/phone cache.
 - B4u: mesh Q8_0 shexp gate/up/down canary PASS ✅ after worker reload (peer39, blk.18: gate max_err 5.871079e-8, up 1.079905e-7, down 5.843606e-8; all_finite).
+- B4v: shexp_mesh_gated_forward + moe-shexp-mesh-forward PASS ✅ (peer39 blk.18: mesh Q8_0 gate/up/down + local gate_scalar, max_err_vs_hub_reference 5.500424e-8, gate_scalar 0.5611861866156665, out_len=2048).
 
 ### Still blocked / cross-repo
 - Full Qwen4 graph (embeddings/PLE/GDN/QSA/hyperconn/norm/LM head/KV/MTP/tokenizer/sampling) = rusty-engine/llama-rs work.

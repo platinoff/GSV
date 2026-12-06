@@ -1202,6 +1202,71 @@ fn main() -> ExitCode {
                 }
             }
         }
+        "moe-shexp-mesh-forward" => {
+            let artifact = flag_value(&args, "--artifact")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    PathBuf::from(
+                        "S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+                    )
+                });
+            let rusty = flag_value(&args, "--rusty")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("S:/rust/rusty-engine/target/debug/rusty.exe"));
+            let data_dir = flag_value(&args, "--data-dir")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| root.join("data"));
+            let hub = flag_value(&args, "--hub").unwrap_or_else(|| "http://127.0.0.1:9999".into());
+            let layer = flag_value(&args, "--layer")
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(18);
+            let shards = flag_value(&args, "--shards")
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(1);
+            let wait_secs = flag_value(&args, "--wait-secs")
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(180);
+            let seed = flag_value(&args, "--seed")
+                .and_then(|s| s.parse::<f64>().ok())
+                .unwrap_or(7.0);
+            let hidden: Vec<f64> = (0..2048)
+                .map(|i| ((i as f64) * 0.001 * seed).sin())
+                .collect();
+            let client = match reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(120))
+                .build()
+            {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("moe-shexp-mesh-forward: client: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let rt = match tokio::runtime::Runtime::new() {
+                Ok(rt) => rt,
+                Err(e) => {
+                    eprintln!("moe-shexp-mesh-forward: runtime: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let res = rt.block_on(gsv::boxes::moe_forward::shexp_mesh_gated_forward(
+                &client, &hub, &data_dir, &rusty, &artifact, layer, &hidden, shards, wait_secs,
+            ));
+            match res {
+                Ok(v) => {
+                    println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+                    if v.get("ok").and_then(|x| x.as_bool()) == Some(true) {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::FAILURE
+                    }
+                }
+                Err(e) => {
+                    eprintln!("moe-shexp-mesh-forward: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         "moe-shexp-mesh-canary" => {
             let artifact = flag_value(&args, "--artifact")
                 .map(PathBuf::from)

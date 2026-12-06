@@ -2127,6 +2127,230 @@ pub async fn shexp_mesh_matvec_canary(
     }))
 }
 
+/// Mesh-dispatched shexp gated FFN (Q8_0 gate/up/down, F32 gate_inp) for one layer.
+/// Numerics-only; compares to hub reference.
+#[allow(clippy::too_many_arguments)]
+pub async fn shexp_mesh_gated_forward(
+    client: &reqwest::Client,
+    base: &str,
+    data_dir: &Path,
+    rusty: &Path,
+    artifact: &Path,
+    layer: usize,
+    hidden: &[f64],
+    shards: usize,
+    wait_secs: u64,
+) -> Result<Value, String> {
+    if hidden.len() != D_MODEL {
+        return Err(format!("hidden len {} != {D_MODEL}", hidden.len()));
+    }
+    let offsets = manifest_offsets_split(rusty, artifact)?;
+    let base_s = base.trim_end_matches('/');
+
+    async fn run_one(
+        client: &reqwest::Client,
+        base: &str,
+        data_dir: &Path,
+        src_path: &Path,
+        start: u64,
+        gt: u32,
+        nbytes: usize,
+        alias: String,
+        rows: usize,
+        cols: usize,
+        x: Vec<f64>,
+        shards: usize,
+        wait_secs: u64,
+    ) -> Result<(Vec<f64>, f64), String> {
+        let _ = register_expert_range(data_dir, src_path, &alias, start, nbytes, gt);
+        let key = expert_key(data_dir, start);
+        let reg = json!({
+            "tensor": alias, "dims": [rows as u64, cols as u64],
+            "chunks": [key], "source": "artifact",
+            "dtype": match gt { 14 => "q6_k", 8 => "q8_0", _ => "q4_k" },
+            "ggml_type": gt, "bytes": nbytes
+        });
+        let _ = super::weight_store::register_tensor(data_dir, &reg);
+        let _ = client
+            .post(format!("{base}/api/wgpu/weights/register_tensor"))
+            .json(&reg)
+            .send()
+            .await;
+        let body = json!({"op":"weights_matvec","tensor":alias,"shards":shards,"x":x});
+        let mut last_err = String::new();
+        for _attempt in 0..3u32 {
+            let enq: Value = client
+                .post(format!("{base}/api/wgpu/task/enqueue"))
+                .json(&body)
+                .send()
+                .await
+                .map_err(|e| format!("enqueue: {e}"))?
+                .json()
+                .await
+                .map_err(|e| format!("enqueue json: {e}"))?;
+            if enq.get("ok").and_then(Value::as_bool) == Some(false) {
+                last_err = format!(
+                    "enqueue: {}",
+                    enq.get("error").and_then(Value::as_str).unwrap_or("?")
+                );
+                continue;
+            }
+            let gid = enq["group_id"]
+                .as_str()
+                .map(str::to_string)
+                .or_else(|| {
+                    enq["task_id"]
+                        .as_str()
+                        .map(|t| format!("g-{}", t.trim_start_matches("mt-")))
+                })
+                .ok_or("no group")?;
+            match collect_canary(client, base, &gid, wait_secs).await {
+                Ok(_) => {}
+                Err(e) => {
+                    last_err = e;
+                    continue;
+                }
+            }
+            let rawv: Value = client
+                .get(format!("{base}/api/wgpu/task/result?group={gid}"))
+                .send()
+                .await
+                .map_err(|e| format!("result get: {e}"))?
+                .json()
+                .await
+                .map_err(|e| format!("result json: {e}"))?;
+            if let Some(arr) = rawv["results"][0]["partial"].as_array() {
+                let partial: Vec<f64> = arr.iter().map(|v| v.as_f64().unwrap_or(0.0)).collect();
+                let max_err = rawv["results"][0]["max_err_model"].as_f64().unwrap_or(0.0);
+                return Ok((partial, max_err));
+            }
+            last_err = "no partial".into();
+        }
+        Err(format!("no partial after 3 attempts: {last_err}"))
+    }
+
+    let get = |name: &str| -> Result<(PathBuf, u64, u32), String> {
+        offsets
+            .get(name)
+            .cloned()
+            .ok_or_else(|| format!("missing {name}"))
+    };
+    let (gate_path, gate_start, gate_gt) = get(&format!("blk.{layer}.ffn_gate_shexp.weight"))?;
+    let (up_path, up_start, up_gt) = get(&format!("blk.{layer}.ffn_up_shexp.weight"))?;
+    let (down_path, down_start, down_gt) = get(&format!("blk.{layer}.ffn_down_shexp.weight"))?;
+    let (inp_path, inp_start, _inp_gt) = get(&format!("blk.{layer}.ffn_gate_inp_shexp.weight"))?;
+
+    let (gate, e1) = run_one(
+        client,
+        base_s,
+        data_dir,
+        &gate_path,
+        gate_start,
+        gate_gt,
+        1114112,
+        format!("qwen4/L{layer}/shexp_gate_real"),
+        512,
+        2048,
+        hidden.to_vec(),
+        shards,
+        wait_secs,
+    )
+    .await?;
+    let (up, e2) = run_one(
+        client,
+        base_s,
+        data_dir,
+        &up_path,
+        up_start,
+        up_gt,
+        1114112,
+        format!("qwen4/L{layer}/shexp_up_real"),
+        512,
+        2048,
+        hidden.to_vec(),
+        shards,
+        wait_secs,
+    )
+    .await?;
+    let act = swiglu(&gate, &up)?;
+    let (down_out, e3) = run_one(
+        client,
+        base_s,
+        data_dir,
+        &down_path,
+        down_start,
+        down_gt,
+        1114112,
+        format!("qwen4/L{layer}/shexp_down_real"),
+        2048,
+        512,
+        act,
+        shards,
+        wait_secs,
+    )
+    .await?;
+
+    // gate scalar (hub local)
+    let mut f = std::fs::File::open(&inp_path).map_err(|e| format!("gate_inp open: {e}"))?;
+    use std::io::{Read, Seek, SeekFrom};
+    f.seek(SeekFrom::Start(inp_start))
+        .map_err(|e| format!("seek: {e}"))?;
+    let mut raw = vec![0u8; 8192];
+    f.read_exact(&mut raw).map_err(|e| format!("read: {e}"))?;
+    let gate_inp: Vec<f32> = raw
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect();
+    let gate_scalar = shexp_gate_scalar(hidden, &gate_inp)?;
+    let gated: Vec<f64> = down_out.iter().map(|v| v * gate_scalar).collect();
+
+    // reference
+    let ref_out = (|| -> Result<(f64, Vec<f64>), String> {
+        let read = |path: &Path, start: u64, nbytes: usize| -> Result<Vec<u8>, String> {
+            let mut f = std::fs::File::open(path).map_err(|e| format!("open: {e}"))?;
+            f.seek(SeekFrom::Start(start))
+                .map_err(|e| format!("seek: {e}"))?;
+            let mut raw = vec![0u8; nbytes];
+            f.read_exact(&mut raw).map_err(|e| format!("read: {e}"))?;
+            Ok(raw)
+        };
+        let graw = read(&gate_path, gate_start, 1114112)?;
+        let uraw = read(&up_path, up_start, 1114112)?;
+        let draw = read(&down_path, down_start, 1114112)?;
+        shexp_gated_ffn_core_reference(
+            &graw, gate_gt, 512, 2048, &uraw, up_gt, 512, 2048, &draw, down_gt, 2048, 512, hidden,
+            &gate_inp,
+        )
+    })();
+
+    let mut max_err_vs_ref = 0.0f64;
+    let mut ref_scalar = None;
+    let mut ref_head = None;
+    if let Ok((gs, rv)) = &ref_out {
+        ref_scalar = Some(*gs);
+        ref_head = Some(rv[..rv.len().min(8)].to_vec());
+        for (a, b) in gated.iter().zip(rv.iter()) {
+            max_err_vs_ref = max_err_vs_ref.max((a - b).abs());
+        }
+    }
+    Ok(json!({
+        "ok": gated.iter().all(|v| v.is_finite()) && ref_out.is_ok(),
+        "layer": layer,
+        "numerics_only": true,
+        "no_quality_claim": true,
+        "real_orientation": true,
+        "mesh_dispatch": true,
+        "gate_scalar": gate_scalar,
+        "ref_gate_scalar": ref_scalar,
+        "max_err_model_mesh": [e1, e2, e3],
+        "max_err_vs_hub_reference": if ref_out.is_ok() { Some(max_err_vs_ref) } else { None },
+        "out_len": gated.len(),
+        "all_finite": gated.iter().all(|v| v.is_finite()),
+        "out_head": &gated[..gated.len().min(8)],
+        "ref_head": ref_head,
+    }))
+}
+
 pub async fn real_forward_mesh_all(
     client: &reqwest::Client,
     base: &str,
