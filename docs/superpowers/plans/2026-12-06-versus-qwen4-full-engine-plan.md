@@ -185,7 +185,8 @@ Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-R
 - B4bs (R5 prep): SSM/GDN tensor load smoke PASS (rusty-engine a333adf; blk0 qkv_gate Q8_0, ssm_out Q8_0, beta_alpha BF16, dt/a/conv/norm F32).
 - B4bw (R4 sanity+): real-weight HC combine sanity (real inject + synthetic block_out) PASS in rusty-engine (d973485, non-oracle).
 - B4bx (R5 sanity): real-weight SSM beta_alpha split sanity PASS in rusty-engine (9672661; 32 beta + 32 alpha, sigmoid beta finite, non-oracle).
-- B4by (R5 sanity): real-weight SSM gate formula sanity PASS in rusty-engine (7b6e44; beta=sigmoid, gate=softplus(alpha+dt)*ssm_a, real a/dt; non-oracle).
+- B4by (R5 sanity): real-weight SSM gate formula sanity PASS in rusty-engine (`f7b6e44`; beta=sigmoid, gate=softplus(alpha+dt)*ssm_a, real a/dt; non-oracle).
+- B4bz (R4 sanity): real-weight HC FFN mix sanity PASS in rusty-engine (`0353ac3`; bf16 down_inject/up + f32 norm, finite, non-oracle).
 - B4bt/bu/bv (R4/R5 oracle path): 0.1.161 smoke build PASS (43/0) but web-confirmed insufficient for full Qwen4 GGUF oracle (needs llama.cpp >= b12969/PR33626 qwen4 pretokenizer, 2026-12-03). Best plan: keep 0.1.161 as experiment only; real oracle = owner-gated post-b12969 llama-rs vendor/bump on RAM-safe node; parallel non-oracle R4/R5 prep only; no 20GB load on 7.4GB box.
 
 ### Next (evidence-gated)
