@@ -1,0 +1,24 @@
+{
+  "ok": true,
+  "numerics_only": true,
+  "no_quality_claim": true,
+  "model": "Qwen4-35B-A3B-Q4_K_M",
+  "source_pack": "L:/gsv_mirror/models/gsv-qwen4-35b-a3b/expert-pack/experts-L00.pack",
+  "manifest": "L:/gsv_mirror/models/gsv-qwen4-35b-a3b/expert-pack/manifest-L00.json",
+  "layer": 0,
+  "expert": 208,
+  "expert_selected_by": "moe-real-forward --layer 0 --top 1 --seed 7.0 (chosen_experts top1=208)",
+  "hidden": "deterministic_hidden(seed=7, token=0), D_MODEL=2048",
+  "record": {"offset": 368050176, "len": 1769472, "gate_bytes": 589824, "up_bytes": 589824, "down_bytes": 589824, "gate_type": 12, "up_type": 12, "down_type": 12},
+  "reference": "gsv::boxes::moe_forward::routed_expert_real_reference (GSV proven path)",
+  "result": {
+    "all_finite": true,
+    "sum": 4.612756886571,
+    "out0": -0.1103047628014,
+    "out1": 0.2879621582031,
+    "out100": -0.2993801310678,
+    "out1024": -0.08160162011058,
+    "out2047": -0.01483143008763,
+    "max_abs": 0.7338153376358
+  }
+}
