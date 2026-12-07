@@ -823,6 +823,120 @@ pub fn residual_add(a: &[f64], b: &[f64]) -> Result<Vec<f64>, String> {
     Ok(a.iter().zip(b).map(|(x, y)| x + y).collect())
 }
 
+/// Formula-only reference for llama.cpp qwen4exp `build_hc_mix` (R4 oracle note).
+/// NOT validated against real Qwen4 weights/oracle dumps. Numerics-only helper.
+/// Shapes (token-major flattened):
+/// - x: [hc * n_embd] wide residual for one token (stream s contiguous: s*n_embd ..)
+/// - w_norm: [hc * n_embd]
+/// - w_down: [hc_lr * hc_dim] row-major [out, in]
+/// - w_up:   [hc_dim * hc_lr] row-major [out, in]
+/// - w_inject: [hc * hc_dim] row-major [out, in]
+pub fn hc_mix_reference(
+    x: &[f64],
+    n_embd: usize,
+    hc: usize,
+    eps: f64,
+    w_norm: &[f64],
+    w_down: &[f64],
+    hc_lr: usize,
+    w_up: &[f64],
+    w_inject: &[f64],
+) -> Result<(Vec<f64>, Vec<f64>), String> {
+    let hc_dim = hc.checked_mul(n_embd).ok_or("hc_dim overflow")?;
+    if x.len() != hc_dim || w_norm.len() != hc_dim {
+        return Err("hc_mix: bad x/w_norm shape".into());
+    }
+    if w_down.len() != hc_lr * hc_dim
+        || w_up.len() != hc_dim * hc_lr
+        || w_inject.len() != hc * hc_dim
+    {
+        return Err("hc_mix: bad weight shape".into());
+    }
+    // Grouped RMSNorm over one stream (n_embd), scale by gamma over all hc_dim.
+    let mut xn = vec![0.0f64; hc_dim];
+    for s in 0..hc {
+        let base = s * n_embd;
+        let mut ss = 0.0f64;
+        for i in 0..n_embd {
+            let v = x[base + i];
+            ss += v * v;
+        }
+        let inv = 1.0 / ((ss / n_embd as f64) + eps).sqrt();
+        for i in 0..n_embd {
+            let idx = base + i;
+            xn[idx] = x[idx] * inv * w_norm[idx];
+        }
+    }
+    // lo = silu(mm(w_down, xn) * 1/hc)
+    let mut lo = vec![0.0f64; hc_lr];
+    for r in 0..hc_lr {
+        let mut s = 0.0f64;
+        let row = &w_down[r * hc_dim..(r + 1) * hc_dim];
+        for c in 0..hc_dim {
+            s += row[c] * xn[c];
+        }
+        let v = s / (hc as f64);
+        lo[r] = v / (1.0 + (-v).exp());
+    }
+    // gate = sigmoid(mm(w_up, lo))
+    let mut gate = vec![0.0f64; hc_dim];
+    for r in 0..hc_dim {
+        let mut s = 0.0f64;
+        let row = &w_up[r * hc_lr..(r + 1) * hc_lr];
+        for c in 0..hc_lr {
+            s += row[c] * lo[c];
+        }
+        gate[r] = 1.0 / (1.0 + (-s).exp());
+    }
+    // gated = xn * gate; mixed = mean over streams
+    let mut mixed = vec![0.0f64; n_embd];
+    for s in 0..hc {
+        let base = s * n_embd;
+        for i in 0..n_embd {
+            mixed[i] += xn[base + i] * gate[base + i];
+        }
+    }
+    let inv_hc = 1.0 / (hc as f64);
+    for v in &mut mixed {
+        *v *= inv_hc;
+    }
+    // inject = mm(w_inject, xn)
+    let mut inject = vec![0.0f64; hc];
+    for r in 0..hc {
+        let mut s = 0.0f64;
+        let row = &w_inject[r * hc_dim..(r + 1) * hc_dim];
+        for c in 0..hc_dim {
+            s += row[c] * xn[c];
+        }
+        inject[r] = s;
+    }
+    Ok((mixed, inject))
+}
+
+/// Formula-only reference for llama.cpp qwen4exp `build_hc_combine` (R4 oracle note).
+/// NOT validated against real Qwen4 weights/oracle dumps.
+pub fn hc_combine_reference(
+    residual: &[f64],
+    block_out: &[f64],
+    inject: &[f64],
+    n_embd: usize,
+    hc: usize,
+) -> Result<Vec<f64>, String> {
+    let hc_dim = hc.checked_mul(n_embd).ok_or("hc_dim overflow")?;
+    if residual.len() != hc_dim || block_out.len() != n_embd || inject.len() != hc {
+        return Err("hc_combine: bad shape".into());
+    }
+    let mut out = residual.to_vec();
+    for s in 0..hc {
+        let w = (1.0 / (1.0 + (-(inject[s] / hc as f64)).exp())) * 2.0; // 2*sigmoid(inject/hc)
+        let base = s * n_embd;
+        for i in 0..n_embd {
+            out[base + i] += block_out[i] * w;
+        }
+    }
+    Ok(out)
+}
+
 /// Generic FFN residual composition: hidden + combine(routed, weights, shexp).
 /// Numerics-only helper; DOES NOT implement Qwen4 HC/norm/attention semantics.
 pub fn ffn_residual_reference(
@@ -2917,6 +3031,41 @@ mod tests {
         let out = residual_add(&[1.0, -2.0], &[0.5, 3.0]).unwrap();
         assert_eq!(out, vec![1.5, 1.0]);
         assert!(residual_add(&[1.0], &[1.0, 2.0]).is_err());
+    }
+
+    #[test]
+    fn hc_mix_combine_formula_reference_synthetic() {
+        // Formula-only synthetic canary (llama.cpp qwen4exp build_hc_mix/build_hc_combine shape).
+        // NOT real Qwen4 weight parity.
+        let n_embd = 2usize;
+        let hc = 2usize;
+        let hc_dim = n_embd * hc;
+        let hc_lr = 2usize;
+        let eps = 1e-6f64;
+        let x = vec![1.0, 2.0, 3.0, 4.0]; // [s0,s1]
+        let w_norm = vec![1.0; hc_dim];
+        let w_down = vec![0.1; hc_lr * hc_dim];
+        let w_up = vec![0.05; hc_dim * hc_lr];
+        let w_inject = vec![0.01; hc * hc_dim];
+        let (mixed, inject) = hc_mix_reference(
+            &x, n_embd, hc, eps, &w_norm, &w_down, hc_lr, &w_up, &w_inject,
+        )
+        .unwrap();
+        assert_eq!(mixed.len(), n_embd);
+        assert_eq!(inject.len(), hc);
+        assert!(mixed.iter().all(|v| v.is_finite()));
+        assert!(inject.iter().all(|v| v.is_finite()));
+        // zero inject => combine is plain residual add
+        let residual = x.clone();
+        let block = vec![0.5, -0.5];
+        let out_zero = hc_combine_reference(&residual, &block, &[0.0, 0.0], n_embd, hc).unwrap();
+        let plain = vec![1.0 + 0.5, 2.0 - 0.5, 3.0 + 0.5, 4.0 - 0.5];
+        for (a, b) in out_zero.iter().zip(plain.iter()) {
+            assert!((a - b).abs() < 1e-9);
+        }
+        let out = hc_combine_reference(&residual, &block, &inject, n_embd, hc).unwrap();
+        assert_eq!(out.len(), hc_dim);
+        assert!(out.iter().all(|v| v.is_finite()));
     }
 
     #[test]

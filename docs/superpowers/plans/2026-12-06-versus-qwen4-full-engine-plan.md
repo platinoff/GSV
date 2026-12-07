@@ -178,6 +178,7 @@ Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-R
 - B4bl (R3 extend): anchors L1E9/L2E253/L39E224 (seed7/token0) + rusty-engine parity PASS (`3db3e88`); evidence `docs/gsv/research/QWEN4_VERSUS_FFN_ANCHORS_L0_L1_L2_L39_2026-12-07.json`.
 - B4bm (R3 extend): anchors L10E77/L20E19/L30E208 + rusty-engine parity PASS (`19112d7`); same evidence JSON updated.
 - B4bn (R4 prep): HC oracle semantics note from llama.cpp qwen4exp (uild_hc_mix/build_hc_combine) saved as QWEN4_R4_HC_ORACLE_NOTE_2026-12-07.md; no implementation claim.
+- B4bo (R4 formula ref): hc_mix_reference/hc_combine_reference + synthetic test PASS (ormula-only, no real-weight parity).
 
 ### Next (evidence-gated)
 1. **R3 parity bridge (GSV+rusty-engine):** deterministic FFN anchor for one Qwen4 expert/layer using GSV-proven reference (outed_expert_real_reference / real-forward deterministic hidden) and same bytes; record anchor JSON; rusty-engine compares to same expected values.
