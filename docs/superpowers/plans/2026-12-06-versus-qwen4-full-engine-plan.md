@@ -159,3 +159,28 @@ Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-R
 - Full Qwen4 graph (embeddings/PLE/GDN/QSA/hyperconn/norm/LM head/KV/MTP/tokenizer/sampling) = rusty-engine/llama-rs work.
 - C2 llama-rs qwen4_moe sys bump: owner/ECO-8.2 gated.
 - No G13/quality claim.
+
+## 8. Steady-state update (2026-12-07, web-researched)
+
+### Correctness check (web + local)
+- Web: llama.cpp/ik_llama.cpp convert paths expose MoE experts as stacked GGUF tensors lk.N.ffn_{gate,up,down}_exps.weight (gate/up split from gate_up_proj; expert dimension present). This matches local Qwen4 GGUF inventory.
+- Local: lk.0.ffn_gate_exps/up_exps [2048,512,256] Q4_K, lk.0.ffn_down_exps [512,2048,256] Q6_K, shexp Q8_0 [2048,512].
+- GSV slicing/orientation is proven by real mesh evidence (L0-L39 routed + L0-L39 mesh-shexp PASS). A temporary manual NaN canary was caused by a bad input vector (same NaN reproduced by GSV reference) and was removed; no layout change.
+
+### Progress (done)
+- B4ba: consolidated L0-L39 mesh-shexp report.
+- B4bb: moe-gguf-tensors read-only GGUF inventory xtask.
+- B4bc: rusty-engine qwen4exp gap audit (structure-only; no forward/serve/gguf path).
+- B4bd: rusty-engine R1-R7 next plan.
+- B4be/B4bf: rusty-engine qwen4 tensor-contract tests (local ignored) PASS.
+- B4bg/B4bh/B4bi: rusty-engine Q4_K/Q8_0 dequant smokes + regression anchors PASS.
+
+### Next (evidence-gated)
+1. **R3 parity bridge (GSV+rusty-engine):** deterministic FFN anchor for one Qwen4 expert/layer using GSV-proven reference (outed_expert_real_reference / real-forward deterministic hidden) and same bytes; record anchor JSON; rusty-engine compares to same expected values.
+2. **R4 HC/norm semantics (oracle-required):** confirm hc_* / output_hc_* formulas from llama.cpp/reference before coding.
+3. **R5 SSM/GDN (oracle-required):** per-component canaries (conv/dt/a/state/out) against oracle.
+4. **R6-R7:** PLE/embeddings/head then greedy decode parity.
+
+### Hard gates
+- No Python in GSV. No git add -A. No push. No G13/quality claim.
+- Do not guess HC/SSM/GDN layout/semantics; require oracle or reference canary.

@@ -17,20 +17,22 @@
 - **Mesh-shexp full-layer:** **L0-L39 (40/40) `--mesh-shexp` PASS** (batches L0-L2..L36-L39; mode=mesh_q8_0, max_err_vs_hub_reference ~1.6e-8..1.144e-7, mixed_out_len=2048).
 - **JS Q8_0 dequant:** added in mesh worker JS; **mesh canary PASS** on peer39 after worker reload (blk.18 gate/up/down Q8_0 matvec max_err_vs_hub_reference 5.871079e-8 / 1.079905e-7 / 5.843606e-8, all finite). **Mesh shexp gated forward PASS** (`moe-shexp-mesh-forward`, blk.18): gate/up/down via mesh Q8_0 + local gate scalar => `max_err_vs_hub_reference=5.500424e-8`, `gate_scalar=0.5611861866156665`, out_len=2048. No WASM Q8_0 kernel yet.
 
+## Correctness note (web research, 2026-12-07)
+
+- Web sources checked: llama.cpp/ik_llama.cpp convert/PR notes and GGUF expert-tensor layout docs indicate MoE expert weights are stacked as `blk.N.ffn_{gate,up,down}_exps.weight` (expert dimension present; gate/up split from `gate_up_proj`).
+- Local confirmation: `moe-gguf-tensors` shows `blk.0.ffn_gate_exps.weight [2048,512,256]` Q4_K, `blk.0.ffn_up_exps.weight [2048,512,256]` Q4_K, `blk.0.ffn_down_exps.weight [512,2048,256]` Q6_K.
+- Action correctness: GSV per-expert byte slicing (`values_per_expert` / 256-blocks) and `routed_expert_real_reference` orientation are consistent with proven L0-L39 mesh evidence. A temporary manual canary NaN was caused by a bad input vector (GSV reference reproduced NaN for same vector), not by GGUF layout; no layout change made.
+
 ## What this is NOT
 
 - Not a full Qwen4 inference/generation path.
 - Not attention/GDN/QSA/PLE/hyperconn/norm/embeddings/LM-head/KV-state/MTP/tokenizer/sampling.
-- Routed live path is still synthetic onehot probe convention; real-orientation routed forward is hub-only reference canary (not mesh-dispatched).
+- JS Q8_0 shexp path is verified; WASM Q8_0 kernel is still absent.
 
-## Remaining to “works like Qwen4”
+## Remaining to “works like Qwen4” (steady-state queue)
 
-1. Full real mesh forward-all evidence: **L0-L39 top8 proven** (`QWEN4_VERSUS_L0_L39_REAL_MESH_2026-12-06.json/.md`); **`--mesh-shexp` L0-L39 proven** (`QWEN4_VERSUS_L0_L39_MESH_SHEXP_2026-12-06.json/.md` + per-batch artifacts).
-2. Q8_0 mesh WASM kernel still absent (JS path verified on peer39). `--mesh-shexp` optional; default keeps hub shexp reference.
-3. Norm/residual block composition + shared+routed combine in real forward path. **Prep:** `QWEN4_VERSUS_BLOCK_COMPONENT_MAP_2026-12-06.md`, `rmsnorm`/`residual_add` ref helpers+tests.
-4. GDN/QSA attention blocks + states (rusty-engine/Versus).
-5. PLE/per-layer embeddings, norms, embeddings/LM head.
-6. Tokenizer/chat template/sampling/stop/EOS runtime loop.
-7. MTP optional.
-8. llama-rs `qwen4_moe` sys bump only with owner/ECO-8.2 decision.
-9. End-to-end oracle parity before any quality claim (no G13).
+1. **R3 parity bridge (next):** produce deterministic FFN reference anchors (same seed/hidden as GSV `moe-real-forward`) for selected Qwen4 experts/layers and make rusty-engine/GSV compare to the same numbers (oracle-backed, no guessed layout).
+2. **Block graph (oracle-required):** map/implement Qwen4 hybrid block semantics (fused `attn_qkv_gate`, SSM/GDN, HC up/down/inject norms, PLE) with per-component canaries before full block claim.
+3. **Runtime path:** embeddings/PLE injection, LM head/output_hc, KV/state, tokenizer/chat template, greedy decode loop, stop/EOS.
+4. **Performance/transport:** Q8_0 WASM kernel (optional, JS path works), pack/chunk tuning only with evidence.
+5. **Owner-gated:** llama-rs `qwen4_moe` sys bump (ECO-8.2 decision), no G13/quality claim, no PH-1206/PH-406/PH-1202/PH-A5/G19.
