@@ -7,11 +7,17 @@
 - `ggml-org/llama.cpp` `src/models/qwen4exp.cpp` (fetched raw: `6c5afc86a/src/models/qwen4exp.cpp`).
 - Public PR/commit references also show `qwen4exp` HC tensors (`hc_attn_norm/down/up/inject`, `hc_ffn_*`, `hc_head_*`) and graph wiring.
 
-## Confirmed tensor mapping (matches our GGUF names)
+## Confirmed tensor mapping (local GGUF observation)
 
-- Per layer: `hc_attn_norm`, `hc_attn_down`, `hc_attn_up`, `hc_attn_inject`, `hc_ffn_norm`, `hc_ffn_down`, `hc_ffn_up`, `hc_ffn_inject`.
-- Model/head: `hc_head_norm`, `hc_head_down`, `hc_head_up` (no head inject in observed path).
-- Config: `dsv4_hc_mult` (hc count), `hc_low_rank`, `n_embd_out_impl = hc * n_embd`.
+- Per layer (observed in Qwen4-35B-A3B Q4_K_M split):
+  - `blk.L.hc_attn_norm.weight` `[8192]` F32 (shard2)
+  - `blk.L.hc_attn_down_inject.weight` `[8192,260]` Q8_0 (shard3) — **fused name** (down+inject?) vs llama.cpp separate `hc_attn_down`/`hc_attn_inject`; needs oracle confirmation.
+  - `blk.L.hc_attn_up.weight` `[256,8192]` Q8_0 (shard3)
+  - `blk.L.hc_ffn_norm.weight` `[8192]` F32
+  - `blk.L.hc_ffn_down_inject.weight` `[8192,260]` BF16 (dtype 30)
+  - `blk.L.hc_ffn_up.weight` `[256,8192]` BF16 (dtype 30)
+- Head: `output_hc_norm.weight` `[8192]`, `output_hc_down.weight` `[8192,256]`, `output_hc_up.weight` `[256,8192]` (names differ from llama.cpp `hc_head_*` naming; mapping must be verified).
+- Shape hint: `8192 = hc*n_embd (4*2048)`, `256 = hc_lr`, `260 = 256+4 = hc_lr + hc` (consistent with fused down+inject). **Hypothesis only; requires oracle.**
 
 ## Semantics (from llama.cpp `build_hc_mix` / `build_hc_combine`)
 
