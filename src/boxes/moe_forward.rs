@@ -900,7 +900,7 @@ pub fn hc_mix_reference(
     for v in &mut mixed {
         *v *= inv_hc;
     }
-    // inject = mm(w_inject, xn)
+    // inject = mm(w_inject, xn) * 1/hc (master qwen4exp: both lo and inject scaled by 1/hc)
     let mut inject = vec![0.0f64; hc];
     for r in 0..hc {
         let mut s = 0.0f64;
@@ -908,7 +908,7 @@ pub fn hc_mix_reference(
         for c in 0..hc_dim {
             s += row[c] * xn[c];
         }
-        inject[r] = s;
+        inject[r] = s * inv_hc;
     }
     Ok((mixed, inject))
 }
@@ -928,7 +928,8 @@ pub fn hc_combine_reference(
     }
     let mut out = residual.to_vec();
     for s in 0..hc {
-        let w = (1.0 / (1.0 + (-(inject[s] / hc as f64)).exp())) * 2.0; // 2*sigmoid(inject/hc)
+        // master qwen4exp: w = 2*sigmoid(inject) (inject already scaled by 1/hc in mix)
+        let w = (1.0 / (1.0 + (-inject[s]).exp())) * 2.0;
         let base = s * n_embd;
         for i in 0..n_embd {
             out[base + i] += block_out[i] * w;

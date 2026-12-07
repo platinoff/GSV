@@ -19,21 +19,20 @@
 - Head: `output_hc_norm.weight` `[8192]`, `output_hc_down.weight` `[8192,256]`, `output_hc_up.weight` `[256,8192]` (names differ from llama.cpp `hc_head_*` naming; mapping must be verified).
 - Shape hint: `8192 = hc*n_embd (4*2048)`, `256 = hc_lr`, `260 = 256+4 = hc_lr + hc` (consistent with fused down+inject). **Hypothesis only; requires oracle.**
 
-## Semantics (from llama.cpp `build_hc_mix` / `build_hc_combine`)
+## Semantics (from llama.cpp `qwen4exp` master, verified 2026-12-07)
 
-`build_hc_mix(x, w_norm, w_down, w_up, w_inject, inject, il)` where `x` is wide residual `[n_embd, hc, T]`:
-1. `xn = rms_norm(x, eps)` (grouped over one stream), reshape to `[hc_dim, T]`, scale by `w_norm` (`gamma` folded as `1+w` in converter note).
-2. `lo = silu(scale(lora_mm(w_down, xn), 1/hc))`.
-3. `gate = sigmoid(lora_mm(w_up, lo))`.
-4. `gated = reshape(mul(xn, gate), [n_embd, hc, T])`.
-5. `mixed = mean over hc streams` (sum streams, scale by `1/hc`) => `[n_embd, T]`.
-6. if requested: `*inject = lora_mm(w_inject, xn)`.
-7. return `mixed`.
+`build_hc_mix(x, w_norm, w_down, w_up, w_inject, w_down_inject, il)` where `x` is wide residual `[n_embd, hc, T]`:
+1. `xn = mul(rms_norm(x, eps), w_norm)` (grouped over one stream), reshape `[hc_dim, T]`.
+2. **Fused path (our GGUF):** `lo_inject = mm(w_down_inject, xn)` where `n_lo = ne1-hc`; scale combined by `1/hc`; split first `n_lo` rows = `lo`, last `hc` rows = `inject` (already scaled). **Separate path:** `lo = scale(mm(w_down,xn),1/hc)`, `inject = scale(mm(w_inject,xn),1/hc)`.
+3. `gate = mm(w_up, silu(lo))` (raw), then `gated = xn * sigmoid(gate)`.
+4. `mixed = mean over hc streams` (`1/hc`) => `[n_embd, T]`.
+5. return `{mixed, inject}`.
 
 `build_hc_combine(residual, block_out, inject, il)`:
-1. `w = sigmoid(scale(inject, 1/hc)) * 2` reshaped `[1, hc, T]` (centers around 1; zero injection => plain residual add).
-2. `b = repeat(block_out [n_embd,1,T] over hc)`.
-3. return `residual + b*w`.
+1. `w = 2*sigmoid(inject)` reshaped `[1, hc, T]` (inject already scaled in mix).
+2. return `residual + repeat(block_out)*w`.
+
+GGUF mapping (master): supports both separate (`hc_attn_down` + `hc_attn_inject`) and fused (`hc_attn_down_inject` = down rows then inject rows). Our local GGUF uses fused form.
 
 Graph usage (qwen4exp): init wide residual as `hc` copies of embedding; for each layer: `mixed=hc_mix(attn)` -> attn/linear block -> `res=hc_combine(res, cur, inject)` -> `mixed=hc_mix(ffn)` -> ffn -> `res=hc_combine(...)`; final `build_hc_mix` with head norm/down/up (no inject) -> output projection.
 
