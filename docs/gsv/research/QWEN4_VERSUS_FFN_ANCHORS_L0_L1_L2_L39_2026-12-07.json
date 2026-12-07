@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "numerics_only": true,
+  "no_quality_claim": true,
+  "model": "Qwen4-35B-A3B-Q4_K_M",
+  "hidden": "deterministic_hidden(seed=7, token=0), D_MODEL=2048",
+  "reference": "gsv::boxes::moe_forward::routed_expert_real_reference",
+  "record_format": {"gate_bytes":589824,"up_bytes":589824,"down_bytes":589824,"gate_type":12,"up_type":12,"down_type":12,"record_bytes":1769472},
+  "anchors": [
+    {"layer":0,"expert":208,"pack":"experts-L00.pack","offset":368050176,"sum":4.612756886571,"out0":-0.1103047628014,"out1":0.2879621582031,"out100":-0.2993801310678,"out1024":-0.08160162011058,"out2047":-0.01483143008763,"max_abs":0.7338153376358,"all_finite":true},
+    {"layer":1,"expert":9,"pack":"experts-L01.pack","offset":15925248,"sum":-11.06009565795,"out0":-0.3250022323687,"out1":0.1679619094651,"out100":0.2079068042850,"out1024":-0.3090628117201,"out2047":-0.03798364285510,"max_abs":0.7407387775500,"all_finite":true},
+    {"layer":2,"expert":253,"pack":"experts-L02.pack","offset":447795456,"sum":-1.678047428291,"out0":-0.2014818347655,"out1":0.2262845713529,"out100":-0.09074041487049,"out1024":-0.01587508136797,"out2047":-0.1621627246523,"max_abs":0.5790371300707,"all_finite":true},
+    {"layer":39,"expert":224,"pack":"experts-L39.pack","offset":396460032,"sum":81.92273905520,"out0":0.4326282367777,"out1":1.170997180126,"out100":0.6566621053272,"out1024":-0.4180613497220,"out2047":-0.08314949011155,"max_abs":2.061977288266,"all_finite":true}
+  ]
+}

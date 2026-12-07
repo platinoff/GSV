@@ -23,6 +23,7 @@
 - Local confirmation: `moe-gguf-tensors` shows `blk.0.ffn_gate_exps.weight [2048,512,256]` Q4_K, `blk.0.ffn_up_exps.weight [2048,512,256]` Q4_K, `blk.0.ffn_down_exps.weight [512,2048,256]` Q6_K.
 - Action correctness: GSV per-expert byte slicing (`values_per_expert` / 256-blocks) and `routed_expert_real_reference` orientation are consistent with proven L0-L39 mesh evidence. A temporary manual canary NaN was caused by a bad input vector (GSV reference reproduced NaN for same vector), not by GGUF layout; no layout change made. Also deterministic_hidden seed7 token0 plus blk0 expert0 yields NaN in same reference path (expert may be non-top8); parity anchors must use a selected expert-layer-hidden pair from a proven command.
 - R3 parity bridge (local): GSV reference anchor L0 E208 seed7/token0 saved (QWEN4_VERSUS_L0_E208_FFN_ANCHOR_2026-12-07.json, sum=4.612756886571, finite). rusty-engine qwen4_l0_e208_ffn_parity_anchor PASS (392deaf, tol 1e-4) using same pack bytes + deterministic hidden + GSV-compatible orientation.
+- R3 extended: L1E9/L2E253/L39E224 anchors added (QWEN4_VERSUS_FFN_ANCHORS_L0_L1_L2_L39_2026-12-07.json), rusty-engine qwen4_ffn_parity_anchors_l1_l2_l39 PASS (3db3e88).
 
 ## What this is NOT
 
