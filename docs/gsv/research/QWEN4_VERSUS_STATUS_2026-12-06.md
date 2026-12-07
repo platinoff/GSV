@@ -21,7 +21,7 @@
 
 - Web sources checked: llama.cpp/ik_llama.cpp convert/PR notes and GGUF expert-tensor layout docs indicate MoE expert weights are stacked as `blk.N.ffn_{gate,up,down}_exps.weight` (expert dimension present; gate/up split from `gate_up_proj`).
 - Local confirmation: `moe-gguf-tensors` shows `blk.0.ffn_gate_exps.weight [2048,512,256]` Q4_K, `blk.0.ffn_up_exps.weight [2048,512,256]` Q4_K, `blk.0.ffn_down_exps.weight [512,2048,256]` Q6_K.
-- Action correctness: GSV per-expert byte slicing (`values_per_expert` / 256-blocks) and `routed_expert_real_reference` orientation are consistent with proven L0-L39 mesh evidence. A temporary manual canary NaN was caused by a bad input vector (GSV reference reproduced NaN for same vector), not by GGUF layout; no layout change made.
+- Action correctness: GSV per-expert byte slicing (`values_per_expert` / 256-blocks) and `routed_expert_real_reference` orientation are consistent with proven L0-L39 mesh evidence. A temporary manual canary NaN was caused by a bad input vector (GSV reference reproduced NaN for same vector), not by GGUF layout; no layout change made. Also deterministic_hidden seed7 token0 plus blk0 expert0 yields NaN in same reference path (expert may be non-top8); parity anchors must use a selected expert-layer-hidden pair from a proven command.
 
 ## What this is NOT
 
