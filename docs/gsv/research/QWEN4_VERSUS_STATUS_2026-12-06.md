@@ -34,7 +34,7 @@
 ## Remaining to “works like Qwen4” (steady-state queue)
 
 1. **R3 parity bridge (next):** produce deterministic FFN reference anchors (same seed/hidden as GSV `moe-real-forward`) for selected Qwen4 experts/layers and make rusty-engine/GSV compare to the same numbers (oracle-backed, no guessed layout).
-2. **Block graph (oracle-required):** map/implement Qwen4 hybrid block semantics (fused `attn_qkv_gate`, SSM/GDN, HC up/down/inject norms, PLE) with per-component canaries before full block claim.
+2. **Block graph (oracle-required):** map/implement Qwen4 hybrid block semantics (fused `attn_qkv_gate`, SSM/GDN, HC up/down/inject norms, PLE) with per-component canaries before full block claim. R4 HC oracle note added (`docs/gsv/research/QWEN4_R4_HC_ORACLE_NOTE_2026-12-07.md`, llama.cpp `qwen4exp` `build_hc_mix/build_hc_combine`).
 3. **Runtime path:** embeddings/PLE injection, LM head/output_hc, KV/state, tokenizer/chat template, greedy decode loop, stop/EOS.
 4. **Performance/transport:** Q8_0 WASM kernel (optional, JS path works), pack/chunk tuning only with evidence.
 5. **Owner-gated:** llama-rs `qwen4_moe` sys bump (ECO-8.2 decision), no G13/quality claim, no PH-1206/PH-406/PH-1202/PH-A5/G19.
