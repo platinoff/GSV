@@ -182,6 +182,7 @@ Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-R
 - B4bp (R4 prep): rusty-engine real HC tensor load smoke PASS (fb98177; norm F32 shard2, attn down/up Q8_0 shard3, ffn up BF16 bytes).
 - B4bq (R4 sanity): real-weight HC mix sanity PASS on blk0 fused down_inject (00f4bb2, finite mixed/inject; no oracle parity). Master fused semantics confirmed from llama.cpp source.
 - B4br (R5 prep): SSM/GDN oracle note from llama.cpp qwen4exp (uild_layer_attn_linear, fused beta_alpha, qkv/z, norm_gated=sigmoid) saved; no impl claim.
+- B4bs (R5 prep): SSM/GDN tensor load smoke PASS (rusty-engine a333adf; blk0 qkv_gate Q8_0, ssm_out Q8_0, beta_alpha BF16, dt/a/conv/norm F32).
 
 ### Next (evidence-gated)
 1. **R3 parity bridge (GSV+rusty-engine):** deterministic FFN anchor for one Qwen4 expert/layer using GSV-proven reference (outed_expert_real_reference / real-forward deterministic hidden) and same bytes; record anchor JSON; rusty-engine compares to same expected values.
