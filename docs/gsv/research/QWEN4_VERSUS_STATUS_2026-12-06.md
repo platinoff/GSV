@@ -25,7 +25,7 @@
 
 ## Remaining to “works like Qwen4”
 
-1. Full real mesh forward-all evidence: **L0-L39 top8 proven** (`QWEN4_VERSUS_L0_L39_REAL_MESH_2026-12-06.json/.md`); **`--mesh-shexp` L0-L39 proven** (per-batch JSON artifacts). Remaining: consolidate mesh-shexp report.
+1. Full real mesh forward-all evidence: **L0-L39 top8 proven** (`QWEN4_VERSUS_L0_L39_REAL_MESH_2026-12-06.json/.md`); **`--mesh-shexp` L0-L39 proven** (`QWEN4_VERSUS_L0_L39_MESH_SHEXP_2026-12-06.json/.md` + per-batch artifacts).
 2. Q8_0 mesh WASM kernel still absent (JS path verified on peer39). `--mesh-shexp` optional; default keeps hub shexp reference.
 3. Norm/residual block composition + shared+routed combine in real forward path. **Prep:** `QWEN4_VERSUS_BLOCK_COMPONENT_MAP_2026-12-06.md`, `rmsnorm`/`residual_add` ref helpers+tests.
 4. GDN/QSA attention blocks + states (rusty-engine/Versus).
