@@ -966,6 +966,176 @@ fn main() -> ExitCode {
                 }
             }
         }
+        "moe-gguf-tensors" => {
+            // Read-only GGUF tensor inventory (local). No python.
+            let gguf = flag_value(&args, "--gguf").map(std::path::PathBuf::from);
+            let filter = flag_value(&args, "--filter").unwrap_or_default();
+            let limit = flag_value(&args, "--limit")
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(200);
+            let Some(gguf) = gguf else {
+                eprintln!("moe-gguf-tensors: --gguf <file.gguf> [--filter <substr>] [--limit N]");
+                return ExitCode::FAILURE;
+            };
+            fn ru32(f: &mut std::fs::File) -> Result<u32, String> {
+                use std::io::Read;
+                let mut b = [0u8; 4];
+                f.read_exact(&mut b).map_err(|e| e.to_string())?;
+                Ok(u32::from_le_bytes(b))
+            }
+            fn ru64(f: &mut std::fs::File) -> Result<u64, String> {
+                use std::io::Read;
+                let mut b = [0u8; 8];
+                f.read_exact(&mut b).map_err(|e| e.to_string())?;
+                Ok(u64::from_le_bytes(b))
+            }
+            fn rstr(f: &mut std::fs::File) -> Result<String, String> {
+                use std::io::Read;
+                let len = ru64(f)? as usize;
+                let mut b = vec![0u8; len];
+                f.read_exact(&mut b).map_err(|e| e.to_string())?;
+                Ok(String::from_utf8_lossy(&b).to_string())
+            }
+            fn skip_val(f: &mut std::fs::File, vtype: u32) -> Result<(), String> {
+                use std::io::{Seek, SeekFrom};
+                match vtype {
+                    0 | 1 | 7 => {
+                        f.seek(SeekFrom::Current(1)).map_err(|e| e.to_string())?;
+                    }
+                    2 | 3 => {
+                        f.seek(SeekFrom::Current(2)).map_err(|e| e.to_string())?;
+                    }
+                    4 | 5 | 6 => {
+                        f.seek(SeekFrom::Current(4)).map_err(|e| e.to_string())?;
+                    }
+                    10 | 11 | 12 => {
+                        f.seek(SeekFrom::Current(8)).map_err(|e| e.to_string())?;
+                    }
+                    8 => {
+                        let _ = rstr(f)?;
+                    }
+                    9 => {
+                        let et = ru32(f)?;
+                        let n = ru64(f)?;
+                        for _ in 0..n {
+                            skip_val(f, et)?;
+                        }
+                    }
+                    _ => return Err(format!("bad gguf vtype {vtype}")),
+                }
+                Ok(())
+            }
+            let mut f = match std::fs::File::open(&gguf) {
+                Ok(f) => f,
+                Err(e) => {
+                    eprintln!("moe-gguf-tensors: open: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let mut magic = [0u8; 4];
+            if let Err(e) = std::io::Read::read_exact(&mut f, &mut magic) {
+                eprintln!("read: {e}");
+                return ExitCode::FAILURE;
+            }
+            if &magic != b"GGUF" {
+                eprintln!("not GGUF");
+                return ExitCode::FAILURE;
+            }
+            let _ver = match ru32(&mut f) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("{e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let tensor_count = match ru64(&mut f) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("{e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let kv_count = match ru64(&mut f) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("{e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            for _ in 0..kv_count {
+                let _k = match rstr(&mut f) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        return ExitCode::FAILURE;
+                    }
+                };
+                let vt = match ru32(&mut f) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        return ExitCode::FAILURE;
+                    }
+                };
+                if let Err(e) = skip_val(&mut f, vt) {
+                    eprintln!("{e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+            let mut shown = 0usize;
+            for _ in 0..tensor_count {
+                let name = match rstr(&mut f) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        return ExitCode::FAILURE;
+                    }
+                };
+                let nd = match ru32(&mut f) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        return ExitCode::FAILURE;
+                    }
+                };
+                let mut dims = Vec::new();
+                for _ in 0..nd {
+                    dims.push(match ru64(&mut f) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            eprintln!("{e}");
+                            return ExitCode::FAILURE;
+                        }
+                    });
+                }
+                let dtype = match ru32(&mut f) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        return ExitCode::FAILURE;
+                    }
+                };
+                let _off = match ru64(&mut f) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        return ExitCode::FAILURE;
+                    }
+                };
+                if filter.is_empty() || name.contains(&filter) {
+                    println!("{}\t{:?}\tdtype={}", name, dims, dtype);
+                    shown += 1;
+                    if shown >= limit {
+                        break;
+                    }
+                }
+            }
+            eprintln!(
+                "--- shown={} tensor_count={} kv_count={}",
+                shown, tensor_count, kv_count
+            );
+            ExitCode::SUCCESS
+        }
         "moe-pack" => {
             // LOAD-1: build one expert-major pack layer on the mirror.
             let artifact = flag_value(&args, "--artifact")
