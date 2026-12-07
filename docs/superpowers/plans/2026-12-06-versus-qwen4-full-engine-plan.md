@@ -183,7 +183,7 @@ Related done tickets: 	-1796553877970459100 ENG-1, 	-1796553878079784500 QWEN4-R
 - B4bq (R4 sanity): real-weight HC mix sanity PASS on blk0 fused down_inject (00f4bb2, finite mixed/inject; no oracle parity). Master fused semantics confirmed from llama.cpp source.
 - B4br (R5 prep): SSM/GDN oracle note from llama.cpp qwen4exp (uild_layer_attn_linear, fused beta_alpha, qkv/z, norm_gated=sigmoid) saved; no impl claim.
 - B4bs (R5 prep): SSM/GDN tensor load smoke PASS (rusty-engine a333adf; blk0 qkv_gate Q8_0, ssm_out Q8_0, beta_alpha BF16, dt/a/conv/norm F32).
-- B4bt (R4/R5 oracle path): llama-rs oracle bump decision package added (QWEN4_LLAMA_RS_ORACLE_BUMP_DECISION_2026-12-07.md); 0.1.154 too old, 0.1.161 likely pre-qwen4 tokenizer fix; ECO-8.2 owner-gated.
+- B4bt/bu (R4/R5 oracle path): llama-rs oracle bump decision package + smoke bump experiment (owner go=1). 0.1.161 builds on MinGW, llama-rs lib tests 43/0 after vocab-API migration; Qwen4 20GB load smoke RAM-blocked; tokenizer-fix still likely needs post-b12969. ECO-8.2 owner decision remains for keep/revert/next bump.
 
 ### Next (evidence-gated)
 1. **R3 parity bridge (GSV+rusty-engine):** deterministic FFN anchor for one Qwen4 expert/layer using GSV-proven reference (outed_expert_real_reference / real-forward deterministic hidden) and same bytes; record anchor JSON; rusty-engine compares to same expected values.

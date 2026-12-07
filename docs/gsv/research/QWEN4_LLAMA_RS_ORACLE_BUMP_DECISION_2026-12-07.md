@@ -51,11 +51,22 @@ Conclusion: **0.1.154 cannot be Qwen4 oracle.** 0.1.157+ may load qwen4exp archi
 - Qwen4 tokenizer mismatch if sys is post-qwen4exp but pre-b12969.
 - Large rebuild + RAM/disk pressure on 7.4 GiB box (use S0 disk discipline).
 
-## Not done now
+## Smoke result (B4bu, owner go=1, 2026-12-07)
 
-- No sys bump, no Cargo.lock/Cargo.toml change, no patch migration.
-- No external binary download; all future work should stay inside GSV ecosystem repos (`llama-rs`/`rusty-engine`/GSV).
+- `S:/rust/llama-rs` bumped to `llama-cpp-2/sys-2 =0.1.161` (lockstep, precise update; no blind `cargo update`).
+- `llama-cpp-sys-2 0.1.161` compiled on MinGW/GNU without reapplying 0.1.154 patches (8m34s).
+- `llama-cpp-2 0.1.161` compiled.
+- llama-rs required minimal API migration (`str_to_token/AddBos/token_eos/is_eog_token/token_to_piece` moved to `model.vocab()` API; `tokenize`/`token_to_piece` signatures changed). Fixed in `src/safe/context.rs`, `src/safe/embed.rs`, `src/safe/mtp.rs`.
+- Gates: `cargo check --lib` PASS, `cargo check --bin llama_serve` PASS, `cargo test --lib` PASS (**43 passed, 0 failed**).
+- **Qwen4 GGUF load smoke NOT executed**: local model is `Qwen4-35B-A3B-Q4_K_M` split (~20GB) on a 7.4GB RAM box; loading risks OOM/hub impact. Needs a dedicated/bigger-RAM run or a small Qwen4 artifact.
+- MTP production path **not revalidated** (known 0.1.156 `eh_proj` history; 0.1.161 not tested on MTP draft).
 
-## Decision needed
+## Interpretation
 
-Owner go/no-go for ECO-8.2 Qwen4-oracle bump experiment in `S:/rust/llama-rs`, and target choice (`0.1.161` smoke vs wait/vendor for post-b12969). 
+- Build/API smoke: **positive** (0.1.161 pair is buildable in this ecosystem after small migration).
+- Qwen4 oracle readiness: **partial/unknown**. 0.1.161 likely predates llama.cpp qwen4 tokenizer fix (b12969, 2026-12-03) but may include qwen4exp-era graph support (post-2026-09-21 bump). Real proof still needed: load Qwen4 GGUF and confirm `qwen4moe` + tokenizer pre + numeric dump.
+
+## Next decision
+
+- Keep this bump as an experiment branch/commit in llama-rs, or revert to 0.1.154 for stable MTP/27B path.
+- For real Qwen4 oracle: run load smoke on a RAM-safe node with `S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf`; if tokenizer/arch mismatch, move to post-b12969 sys/vendor pin (ECO-8.2). 
