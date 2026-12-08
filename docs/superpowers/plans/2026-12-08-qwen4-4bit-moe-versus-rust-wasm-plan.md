@@ -1,0 +1,100 @@
+# Qwen4 4-bit MoE Versus (Rust/WASM) — execution plan
+
+**Date:** 2026-12-08  
+**Ticket:** `t-1796710822000744900` (QWEN4-VERSUS-EPIC-4BIT)  
+**Status:** planning (evidence-gated)
+
+## Goal
+
+Зробити Qwen4-35B-A3B робочим у екосистемі GSV через **Rusty engine + Versus**:
+
+- **4-bit MoE only** (no MTP).
+- **Partially distributed Versus** з mirror (SSD-like paging) по Wi-Fi кластеру.
+- **WebGPU hybrid** (browser/phone/PC workers) + CPU fallback.
+- Максимум **Rust + WASM** (JS only thin glue where required by browser APIs).
+- GSV оркеструє; llama-rs/rusty-engine — локальні плагіни/двигуни.
+
+## Hard constraints
+
+- No MTP / no speculative draft.
+- No G13 / no quality claim until full oracle parity + real end-to-end evidence.
+- No PH-1206/PH-406/PH-1202/PH-A5/G19 scope creep.
+- No Python product files in GSV; no `git add -A`; no blind `cargo update`.
+- Source of truth model: local `S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf`.
+
+## Current evidence (facts)
+
+- Routed MoE experts are **Q4_K** (`blk.0.ffn_{gate,up,down}_exps.weight`, ggml_type=12). Shared expert is Q8_0; router F32 (dtype evidence 2026-12-08).
+- Versus FFN numerics PASS L0-L39 (routed real mesh + mesh-shexp), no quality claim.
+- llama-rs b12969 wiring compiles/tests 43/0; Qwen4 load reached tensor mapping but OOM on 7.4GB node (18.1GB CPU_REPACK). Full oracle needs RAM-safe node.
+- Mirror/pack streaming exists (LOAD-0..6, expert-major pack, chunk/range reads).
+
+## Target architecture (Rust/WASM)
+
+```text
+GGUF (Q4_K_M, local)
+  -> Rust mirror/index/pack builder (GSV xtask/rusty-engine)
+  -> L:/mirror packs (SSD-like, immutable source)
+  -> Versus hub (Rust, GSV)
+       -> paging/cache (hotset LRU, range reads, per-layer stream)
+       -> scheduler (no MTP, prefill/decode, proof-gated)
+       -> Wi-Fi mesh (HTTP/WS)
+            -> WebGPU/WASM workers (browser/phone/PC)
+            -> CPU workers (fallback)
+  -> Rusty engine block graph (Rust)
+       -> token/logits/output
+```
+
+## Capability map (borrowed by research; implement in Rust/WASM)
+
+| Source engine | Capability to borrow | GSV/Rusty adaptation | MTP |
+|---|---|---|---|
+| llama.cpp | mmap/lazy GGUF, tensor metadata, `--no-mmap`/lazy, MoE expert offload/cache | Rust range-read/mmap-like paging from mirror packs; no draft | no |
+| llama.cpp ggml | Q4_K dequant/matmul kernels | existing Rust/WASM Q4_K path; keep routed experts 4-bit | no |
+| vLLM | paged scheduling idea for KV/block memory | KV block allocator in Rust (future, post-graph) | no |
+| SGLang | scheduler/runtime separation | hub scheduler vs worker kernels split | no |
+| WebLLM/MLC | WebGPU+WASM browser runtime model | Versus WASM kernels + browser worker protocol | no |
+| TensorRT-LLM/FasterTransformer | fused kernels concept only | Rust/WASM fused ops later; correctness first | no |
+| llama-rs (local) | oracle/reference runtime | RAM-safe oracle dumps for R4/R5 only | no |
+
+## Phases (tickets)
+
+### P0 Contract (now)
+- **P0-1** 4-bit contract: routed experts Q4_K required; decide shexp (Q8_0 keep or requant-to-4-bit) with owner.
+- **P0-2** No-MTP guard: docs/tests/CLI flags reject/avoid MTP path.
+- **P0-3** Mirror source-of-truth manifest: Qwen4 GGUF + pack hashes + dtype evidence.
+
+### P1 Versus 4-bit MoE data plane (Rust)
+- **P1-1** Expert-major Q4_K-only routed pack builder (gate/up/down Q4_K). Shexp handled per P0-1.
+- **P1-2** SSD-like paging: range-read windows, hotset LRU, per-layer stream, resident budget.
+- **P1-3** Proof-gated numerics canary per layer (routed experts only) on Wi-Fi mesh.
+
+### P2 WASM/WebGPU hybrid cluster
+- **P2-1** WASM Q4_K matmul kernel parity (routed experts) + JS glue minimization.
+- **P2-2** Worker protocol: capability/dtype/proof/latency, chunk fetch from mirror, no MTP.
+- **P2-3** Hybrid scheduler: CPU fallback, GPU preferred, partial distributed layers.
+
+### P3 Rusty engine full Qwen4 block graph
+- **P3-1** HC mix/combine wiring (real layout) with canaries.
+- **P3-2** GDN/SSM/linear-attn path (qkv_gate split, conv/state, beta/alpha/dt/a, out/norm).
+- **P3-3** PLE/per-layer embeddings + final norm/lm_head.
+- **P3-4** Tokenizer/chat-template/decode loop (no MTP), RAM-safe oracle parity.
+
+### P4 End-to-end (gated)
+- **P4-1** RAM-safe node oracle dumps.
+- **P4-2** Deterministic parity tests (selected layers/tokens).
+- **P4-3** Only after evidence: end-to-end run claim (still no G13 unless owner gate passed).
+
+## Immediate next (this node, safe)
+
+1. Record P0-1 dtype evidence (done for blk0 routed/shexp/router).
+2. Add P0-2 no-MTP guard note to runtime/docs.
+3. Prepare P1-1 pack spec for Q4_K routed experts from existing GGUF metadata (no 20GB load).
+4. Continue P3 non-oracle structural canaries (qkv_gate/SSM/HC) using local GGUF reads.
+
+## Risks
+
+- 7.4GB node cannot load full 20GB model (oracle smoke blocked).
+- Shared expert Q8_0 conflicts with literal "4-bit MoE only" unless scoped.
+- Qwen4 hybrid graph is larger than MoE FFN: GDN/SSM/HC/PLE required.
+- Wi-Fi/WebGPU variability: needs proof-gated scheduling and chunk retries.
