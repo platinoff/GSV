@@ -16,11 +16,18 @@
 
 ## Hard constraints
 
-- No MTP / no speculative draft.
+- **MTP FORBIDDEN** (owner). No speculative draft, no `--spec-type draft-mtp`, no MTP head decode path.
 - No G13 / no quality claim until full oracle parity + real end-to-end evidence.
 - No PH-1206/PH-406/PH-1202/PH-A5/G19 scope creep.
 - No Python product files in GSV; no `git add -A`; no blind `cargo update`.
 - Source of truth model: local `S:/rust/rusty-engine/data/models/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf`.
+
+## No-MTP guard (P0-2)
+
+- CLI/runtime: do not expose or enable MTP/speculative flags for Qwen4 path.
+- Tests/docs: any Qwen4 run example must omit MTP; grep guard for `draft-mtp`/`mtp` decode flags in GSV/rusty-engine Qwen4 scripts.
+- Oracle smoke: load/infer without MTP only.
+- Performance work allowed only via non-MTP methods (paging/cache/4-bit kernels/scheduling).
 
 ## Current evidence (facts)
 
