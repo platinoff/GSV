@@ -76,6 +76,7 @@ GGUF (Q4_K_M, local)
 - **P1-1b DONE** Routed expert inventory: 40 layers × 3 = 120 routed tensors, all Q4_K; 120 shexp Q8_0.
 - **P1-1c/d DONE** Q4_K routed expert packs built on mirror: `L:/gsv_mirror/models/gsv-versus-ai/qwen4-expert-pack/` layers L00-L39, 40/40 manifests+packs, 256 experts/layer, 452984832 bytes/layer, gate_type=12(Q4_K). No MTP. L: 13G free.
 - **P1-3 DONE (canary)** `moe-forward` on rebuilt pack PASS (2026-12-08, no MTP, numerics only): L0 `9.167e-11`; sampled L1 `7.978e-11`, L10 `8.330e-11`, L20 `5.713e-11`, L30 `1.148e-10`, L39 `1.122e-10` (all ok).
+- **P1-3c IN PROGRESS** full 40/40 sweep running (remaining layers 2-9,11-19,21-29,31-38) on live mesh.
 - **P1-2** SSD-like paging: range-read windows, hotset LRU, per-layer stream, resident budget.
 - **P1-3** Proof-gated numerics canary per layer (routed experts only) on Wi-Fi mesh.
 
