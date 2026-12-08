@@ -67,8 +67,8 @@ GGUF (Q4_K_M, local)
 ## Phases (tickets)
 
 ### P0 Contract (now)
-- **P0-1** 4-bit contract: routed experts Q4_K required; decide shexp (Q8_0 keep or requant-to-4-bit) with owner.
-- **P0-2** No-MTP guard: docs/tests/CLI flags reject/avoid MTP path.
+- **P0-1** 4-bit contract: routed experts Q4_K required; decide shexp (Q8_0 keep or requant-to-4-bit) with owner. (dtype evidence: routed Q4_K, shexp Q8_0, router F32, PLE ggml_type20).
+- **P0-2** No-MTP guard: docs/tests/CLI flags reject/avoid MTP path. **DONE (8e5e1dc).**
 - **P0-3** Mirror source-of-truth manifest: Qwen4 GGUF + pack hashes + dtype evidence.
 
 ### P1 Versus 4-bit MoE data plane (Rust)
@@ -87,17 +87,24 @@ GGUF (Q4_K_M, local)
 - **P3-3** PLE/per-layer embeddings + final norm/lm_head.
 - **P3-4** Tokenizer/chat-template/decode loop (no MTP), RAM-safe oracle parity.
 
-### P4 End-to-end (gated)
-- **P4-1** RAM-safe node oracle dumps.
-- **P4-2** Deterministic parity tests (selected layers/tokens).
-- **P4-3** Only after evidence: end-to-end run claim (still no G13 unless owner gate passed).
+### P4 Manipulation (LoRA/NanoJev, no-MTP, 4-bit MoE)
+- **P4-M0** Manifest/spec only: manipulation contract (no weight mutation). **IN PROGRESS.**
+- **P4-M1** Activation steering hook (runtime, reversible, no file mutation), fixed-prompt A/B evidence.
+- **P4-M2** Routed-expert LoRA sidecar (Q4_K base immutable; delta in f32 at dequant/matmul boundary; Rust/WASM).
+- **P4-M3** NanoJev/WSP tiny weight patch only with frozen battery + rollback + hash manifest (owner gate before apply).
+
+### P5 End-to-end (gated)
+- **P5-1** RAM-safe node oracle dumps.
+- **P5-2** Deterministic parity tests (selected layers/tokens).
+- **P5-3** Only after evidence: end-to-end run claim (still no G13 unless owner gate passed).
 
 ## Immediate next (this node, safe)
 
-1. Record P0-1 dtype evidence (done for blk0 routed/shexp/router).
-2. Add P0-2 no-MTP guard note to runtime/docs.
-3. Prepare P1-1 pack spec for Q4_K routed experts from existing GGUF metadata (no 20GB load).
-4. Continue P3 non-oracle structural canaries (qkv_gate/SSM/HC) using local GGUF reads.
+1. Record P0-1 dtype evidence (done for blk0 routed/shexp/router/embed/output/PLE).
+2. P0-2 no-MTP guard note (done).
+3. P4-M0 manipulation contract/spec (LoRA sidecar + NanoJev/WSP discipline, no weight mutation).
+4. P1-1 pack spec for Q4_K routed experts from existing GGUF metadata (no 20GB load).
+5. Continue P3 non-oracle structural canaries (qkv_gate/SSM/HC) using local GGUF reads.
 
 ## Risks
 
