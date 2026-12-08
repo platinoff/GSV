@@ -74,7 +74,7 @@ GGUF (Q4_K_M, local)
 ### P1 Versus 4-bit MoE data plane (Rust)
 - **P1-1** Expert-major Q4_K-only routed pack builder (gate/up/down Q4_K). Shexp handled per P0-1.
 - **P1-1b DONE** Routed expert inventory: 40 layers × 3 = 120 routed tensors, all Q4_K; 120 shexp Q8_0.
-- **P1-1c DONE** Canary pack built: `L:/gsv_mirror/models/gsv-versus-ai/qwen4-expert-pack/` layer 0, 256 experts, 452984832 bytes, gate_type=12(Q4_K). No MTP.
+- **P1-1c/d DONE** Q4_K routed expert packs built on mirror: `L:/gsv_mirror/models/gsv-versus-ai/qwen4-expert-pack/` layers L00-L39, 40/40 manifests+packs, 256 experts/layer, 452984832 bytes/layer, gate_type=12(Q4_K). No MTP. L: 13G free.
 - **P1-2** SSD-like paging: range-read windows, hotset LRU, per-layer stream, resident budget.
 - **P1-3** Proof-gated numerics canary per layer (routed experts only) on Wi-Fi mesh.
 
