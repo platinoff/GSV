@@ -115,3 +115,21 @@ GGUF (Q4_K_M, local)
 - Shared expert Q8_0 conflicts with literal "4-bit MoE only" unless scoped.
 - Qwen4 hybrid graph is larger than MoE FFN: GDN/SSM/HC/PLE required.
 - Wi-Fi/WebGPU variability: needs proof-gated scheduling and chunk retries.
+
+## Adaptation 2026-12-08 (engine research + real forward smoke)
+
+### Evidence
+- Engines supporting Qwen4-35B-A3B already: llama.cpp b12969+ (PR #33626), vLLM/SGLang/Ollama/MLX-VLM/Unsloth/LiteRT-LM (per model card/docs). MTP fixes need b13006+ (we keep MTP out of scope).
+- Rusty local real-GGUF smoke (split 3-shard Q4_K_M, 7.4GB node, streaming reads): 40/40 layers finite; output HC fix + shared-expert sigmoid gate give semantically related first-token logits for "Hello" (greetings/nihao/saludo seen in top-10). Greedy multi-token loop works but drifts (no RoPE pos>0, no PLE, no mmap/cache).
+
+### Plan delta (P3-6..P3-8)
+- [ ] P3-6i RoPE pos>0 for qwen4exp (mrope sections [11,11,10,0], rope dim 64 of head_dim 256). Verify text-only position form from llama.cpp source before coding.
+- [ ] P3-6j PLE minimal path (ple_key/value/norm/conv, per-layer where present).
+- [ ] P3-6k Weight cache/mmap strategy (safe for 7.4GB): mmap GGUF/read-only cache, keep experts streamed.
+- [ ] P3-6l Chat-template + EOS + greedy smoke on prompt tokens.
+- [ ] P3-7 Oracle parity (RAM-safe node): llama.cpp b12969+ mmap/lazy --reasoning off logits/tensor dump vs Rusty.
+- [ ] P3-8 Versus hybrid: wire streamed 4-bit experts into Rusty forward path (reuse packs/range reads).
+
+### Constraints unchanged
+No MTP. No G13/quality claim. No 20GB full load on 7.4GB node. Owner-gated: P0-1 4-bit scope for shexp/PLE, oracle node, ECO-8.2 upstreaming.
+
