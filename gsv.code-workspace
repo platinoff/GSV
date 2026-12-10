@@ -43,6 +43,10 @@
     {
       "name": "sport-forcast",
       "path": "../sport-forcast"
+    },
+    {
+      "name": "gsv-fruttyfly",
+      "path": "../gsv-fruttyfly"
     }
   ],
   "settings": {
