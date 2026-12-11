@@ -61,7 +61,7 @@ ECO-9.x drain [`2026-11-28-rust-1-100-wasm-standards-drain.md`](2026-11-28-rust-
 | План | Статус | Наступний крок |
 |---|---|---|
 | `2026-11-27-ticket-board-logic-reconciliation` | verified-current; superseded-by live board + this register | see reconciliation note in that plan; do not re-close original 2026-11-27 counts |
-| `2026-11-28-steady-state-convergence-bands` | active | C1 ✅ → C2 (owner_gated wire/UI) |
+| `2026-11-28-steady-state-convergence-bands` | active | C1 ✅ **C2 ✅ code-verified 2026-12-11** (`owner_gated` у `/api/tickets` wire, UI badge + claim-refusal, `render_tickets_marks_owner_gated_rows`; live binary вже містить C2 — `update_available=false`, restart не потрібен) C3 ✅ C4b ✅; лишились C4a / C4c / C5 = owner-gated |
 | `2026-11-18-p4-protocol-federation` | owner-gated | «no code until owner go» |
 | `2026-11-18-poolai-p6-2-rewrite-plan` | open, CI-only | GitHub Actions, не локально (RAM/EDR) |
 | `2026-11-15-minicpm-mesh-wsp` | частково superseded | MC-6 rollback; WSP Phase 2 тільки з go |

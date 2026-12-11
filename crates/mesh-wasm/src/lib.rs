@@ -272,6 +272,70 @@ unsafe fn dequant_widen_store(bytes: v128, scale: f32, min: f32, dst: *mut f32) 
     }
 }
 
+/// Dot product of `n` f32 pairs: SIMD128 accumulate on wasm, scalar natively
+/// (the native stubs only exist to keep the module compiling for tests).
+#[cfg(target_arch = "wasm32")]
+#[inline(always)]
+unsafe fn dot_f32(a: *const f32, b: *const f32, n: usize) -> f32 {
+    let mut acc = f32x4_splat(0.0);
+    let mut base = 0usize;
+    while base + 4 <= n {
+        acc = f32x4_add(acc, f32x4_mul(loadx4(a.add(base)), loadx4(b.add(base))));
+        base += 4;
+    }
+    let mut sum = sumx4(acc);
+    while base < n {
+        sum += *a.add(base) * *b.add(base);
+        base += 1;
+    }
+    sum
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[inline(always)]
+unsafe fn dot_f32(a: *const f32, b: *const f32, n: usize) -> f32 {
+    let mut sum = 0.0f32;
+    for i in 0..n {
+        sum += *a.add(i) * *b.add(i);
+    }
+    sum
+}
+
+/// y[r] = Σ_k W[r,k] · X[k] for a row-major Q4_K matrix W: `cols` elements per
+/// row stored as `cols/256` super-blocks of 144 B. Fused dequant+dot: each
+/// super-block goes through the golden `mesh_dequant_q4_k` math into a 256-f32
+/// stack scratch and is dotted with the matching X slice, so a phone never
+/// materialises the full f32 row.
+///
+/// # Safety
+/// `src` must point to `rows * (cols/256) * 144` readable bytes, `x` to `cols`
+/// readable f32 and `y` to `rows` writable f32. `cols` must be a positive
+/// multiple of 256; otherwise nothing is written.
+#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", target_feature(enable = "simd128"))]
+pub unsafe extern "C" fn mesh_matvec_q4_k(
+    src: *const u8,
+    x: *const f32,
+    y: *mut f32,
+    rows: usize,
+    cols: usize,
+) {
+    if cols == 0 || !cols.is_multiple_of(256) {
+        return;
+    }
+    let blocks = cols / 256;
+    let mut scratch = [0f32; 256];
+    for r in 0..rows {
+        let row = src.add(r * blocks * 144);
+        let mut acc = 0.0f32;
+        for b in 0..blocks {
+            mesh_dequant_q4_k(row.add(b * 144), scratch.as_mut_ptr(), 1);
+            acc += dot_f32(scratch.as_ptr(), x.add(b * 256), 256);
+        }
+        *y.add(r) = acc;
+    }
+}
+
 /// ABI marker for the JS side (bump on breaking kernel signature changes).
 #[no_mangle]
 pub extern "C" fn mesh_version() -> u32 {
@@ -459,11 +523,11 @@ mod tests {
         let mut golden_block = [0u8; 144];
         golden_block[0..2].copy_from_slice(&0x0001u16.to_le_bytes());
         golden_block[2..4].copy_from_slice(&0x3800u16.to_le_bytes());
-        for s in 4..16 {
-            golden_block[s] = 0x21;
+        for s in golden_block.iter_mut().take(16).skip(4) {
+            *s = 0x21;
         }
-        for q in 16..144 {
-            golden_block[q] = ((q - 16) % 16) as u8 + 1;
+        for (q, b) in golden_block.iter_mut().enumerate().skip(16) {
+            *b = ((q - 16) % 16) as u8 + 1;
         }
         let mut golden_out = [0f32; 256];
         unsafe { mesh_dequant_q4_k(golden_block.as_ptr(), golden_out.as_mut_ptr(), 1) };
@@ -525,5 +589,79 @@ mod tests {
             simd, scalar,
             "SIMD nibble-widen math must match scalar kernel"
         );
+    }
+
+    /// Two distinct Q4_K super-blocks reused by the matvec tests: a plain
+    /// `d=1, scales=1` block with nibbles 5/7 and the subnormal golden block.
+    fn matvec_blocks() -> ([u8; 144], [u8; 144]) {
+        let mut b1 = [0u8; 144];
+        b1[0..2].copy_from_slice(&0x3c00u16.to_le_bytes()); // d = 1.0
+        for s in b1.iter_mut().take(16).skip(4) {
+            *s = 1;
+        }
+        b1[16] = 5;
+        b1[17] = 7;
+        let mut b2 = [0u8; 144];
+        b2[0..2].copy_from_slice(&0x0001u16.to_le_bytes()); // subnormal d
+        b2[2..4].copy_from_slice(&0x3800u16.to_le_bytes()); // min = 0.5
+        for s in b2.iter_mut().take(16).skip(4) {
+            *s = 0x21;
+        }
+        for (i, q) in b2[16..144].iter_mut().enumerate() {
+            *q = (i % 16) as u8 + 1;
+        }
+        (b1, b2)
+    }
+
+    #[test]
+    fn q4_k_matvec_fused_matches_dequant_then_dot() {
+        let (b1, b2) = matvec_blocks();
+        // 2 rows x 2 blocks, rows use the blocks in opposite order so a
+        // row-stride bug cannot cancel.
+        let mut src = Vec::new();
+        src.extend_from_slice(&b1);
+        src.extend_from_slice(&b2);
+        src.extend_from_slice(&b2);
+        src.extend_from_slice(&b1);
+        let rows = 2usize;
+        let cols = 512usize;
+        let x: Vec<f32> = (0..cols).map(|i| ((i % 13) as f32) * 0.37 - 1.0).collect();
+        let mut y = [f32::NAN; 2];
+        unsafe { mesh_matvec_q4_k(src.as_ptr(), x.as_ptr(), y.as_mut_ptr(), rows, cols) };
+        for (r, got) in y.iter().enumerate() {
+            let mut want = 0f32;
+            for b in 0..2 {
+                let mut dq = [0f32; 256];
+                unsafe {
+                    mesh_dequant_q4_k(src.as_ptr().add((r * 2 + b) * 144), dq.as_mut_ptr(), 1)
+                };
+                for k in 0..256 {
+                    want += dq[k] * x[b * 256 + k];
+                }
+            }
+            assert!(
+                (got - want).abs() <= 1e-4 * want.abs().max(1.0),
+                "row {r}: got {got} want {want}"
+            );
+        }
+        assert!(y.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn q4_k_matvec_rejects_unaligned_cols_without_writing() {
+        let (b1, _) = matvec_blocks();
+        let x = [1f32; 512];
+        let mut y = [42f32; 2];
+        unsafe { mesh_matvec_q4_k(b1.as_ptr(), x.as_ptr(), y.as_mut_ptr(), 2, 500) };
+        assert_eq!(y, [42f32; 2], "invalid cols must not write y");
+    }
+
+    #[test]
+    fn q4_k_matvec_zero_block_row_is_zero() {
+        let zero = [0u8; 144]; // d = 0, scales 0 => all values 0
+        let x = [1f32; 256];
+        let mut y = [f32::NAN; 1];
+        unsafe { mesh_matvec_q4_k(zero.as_ptr(), x.as_ptr(), y.as_mut_ptr(), 1, 256) };
+        assert_eq!(y[0], 0.0);
     }
 }

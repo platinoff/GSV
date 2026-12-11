@@ -50,7 +50,7 @@ IndexedDB cache) були **спростовані** одна за одною �
 ## 5. WASM-прискорення (канон 2026-11-26)
 
 - **Пріоритет:** важкі числові шляхи → `crates/mesh-wasm` (Rust → wasm32-SIMD), JS — лише glue/fallback.
-- Наявні ядра: `mesh_matmul64`, `mesh_matvec[_partial]`, `mesh_softmax`, `mesh_layernorm`, `mesh_mlpblock`, нове **`mesh_dequant_q4_k`** (144 B → 256 f32 на блок).
+- Наявні ядра: `mesh_matmul64`, `mesh_matvec[_partial]`, `mesh_softmax`, `mesh_layernorm`, `mesh_mlpblock`, **`mesh_dequant_q4_k`** (144 B → 256 f32 на блок), нове **`mesh_matvec_q4_k`** (fused dequant+dot для row-major Q4_K матриці: 256-f32 scratch на супер-блок, повний f32 рядок не матеріалізується).
 - Artifact-backed `weights_matvec` у `/wgpu` тепер викликає `mesh_dequant_q4_k` нативним кодом; JS `dequantQ4K` лишається fallback-ом. Phone-піри тимчасово йдуть через golden-tested JS-маtvек (див. G47/G48) і підхоплять новий `.wasm` після reload сторінки.
 - Build/disploy: `cargo xtask wasm-opt` (ECO-9.7) — збирає `mesh-wasm` для `wasm32-unknown-unknown`, проганяє Binaryen `wasm-opt -Oz --enable-simd --strip-debug` і пише `ui/assets/mesh-wasm.wasm` + size/sha256. Ручний еквівалент: `cargo build --release -p mesh-wasm --target wasm32-unknown-unknown` → `cp target/wasm32-unknown-unknown/release/mesh_wasm.wasm ui/assets/mesh-wasm.wasm`; далі `cargo build --bin gsv-server` + `POST /api/update/apply`. Relaxed SIMD не вмикати (ламає Q4_K golden).
 - Верифікація: `cargo test -p mesh-wasm` (native, scalar kernel), контракт сторінки (`mesh_dequant_q4_k` marker), живий canary `weights_matvec` (`g-7353` PASS `1.39e-17`) і `/assets/mesh-wasm.wasm` розмір/наявність.
