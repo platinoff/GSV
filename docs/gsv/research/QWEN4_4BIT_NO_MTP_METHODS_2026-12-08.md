@@ -26,7 +26,7 @@
 
 ## Recommended next steps (GSV ecosystem)
 
-- **R-M1 (doc/contract):** define "4-bit MoE only" concretely. Confirmed: routed experts gate/up/down are Q4_K already; shexp is Q8_0, router F32. Decide if shexp must be 4-bit too.
+- **R-M1 (doc/contract):** define "4-bit MoE only" concretely. Confirmed: routed experts gate/up/down are Q4_K already; shexp is Q8_0, router F32. **Decided A 2026-12-12** (owner delegated the pick): keep shexp Q8_0, scope the contract to routed MoE experts; PLE stays IQ4_NL. No requant.
 - **R-M2 (no-MTP runtime):** keep all smoke/decode paths MTP-off; add explicit guard in docs/tests.
 - **R-M3 (non-oracle, this node):** continue Qwen4 block-graph non-oracle canaries (HC wiring, GDN/SSM formula/shape, qkv split) using real GGUF tensors; no 20GB load.
 - **R-M4 (RAM-safe oracle):** run b12969 llama-rs smoke on node with enough RAM; capture arch/tokenizer/1-2 token logits or tensor dumps for R4/R5 parity.

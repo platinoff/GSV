@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-12 · **Ticket:** `t-1797086878893460900`
 **Status:** brief only — the decision stays owner-gated. No requant was run, no weights were touched.
+**Decision (2026-12-12):** option **A** chosen after the owner delegated the pick ("обирай найлогічніше"):
+keep shexp Q8_0, scope the 4-bit contract to routed MoE experts; PLE stays IQ4_NL.
 
 ## Why this is open
 

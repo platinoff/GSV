@@ -8,7 +8,7 @@
 
 Зробити Qwen4-35B-A3B робочим у екосистемі GSV через **Rusty engine + Versus**:
 
-- **4-bit MoE only** (no MTP).
+- **4-bit MoE only for routed experts** (shexp stays Q8_0, PLE IQ4_NL; no MTP) — P0-1 decided A 2026-12-12.
 - **Partially distributed Versus** з mirror (SSD-like paging) по Wi-Fi кластеру.
 - **WebGPU hybrid** (browser/phone/PC workers) + CPU fallback.
 - Максимум **Rust + WASM** (JS only thin glue where required by browser APIs).
@@ -67,7 +67,7 @@ GGUF (Q4_K_M, local)
 ## Phases (tickets)
 
 ### P0 Contract (now)
-- **P0-1** 4-bit contract: routed experts Q4_K required; decide shexp (Q8_0 keep or requant-to-4-bit) with owner. (dtype evidence: routed Q4_K, shexp Q8_0, router F32, PLE ggml_type20).
+- **P0-1** 4-bit contract: routed experts Q4_K required; **DECIDED A (2026-12-12, owner delegated the pick)**: shexp stays Q8_0 and the contract is scoped to routed MoE experts (60 MiB total difference, see `QWEN4_SHEXP_PLE_4BIT_SCOPE_2026-12-12.md`). (dtype evidence: routed Q4_K, shexp Q8_0, router F32, PLE ggml_type20).
 - **P0-2** No-MTP guard: docs/tests/CLI flags reject/avoid MTP path. **DONE (8e5e1dc).**
 - **P0-3** Mirror source-of-truth manifest: Qwen4 GGUF + pack hashes + dtype evidence.
 
@@ -112,7 +112,7 @@ GGUF (Q4_K_M, local)
 ## Risks
 
 - 7.4GB node cannot load full 20GB model (oracle smoke blocked).
-- Shared expert Q8_0 conflicts with literal "4-bit MoE only" unless scoped.
+- Shared expert Q8_0 vs literal "4-bit MoE only" — resolved 2026-12-12 (P0-1 = A: contract scoped to routed experts).
 - Qwen4 hybrid graph is larger than MoE FFN: GDN/SSM/HC/PLE required.
 - Wi-Fi/WebGPU variability: needs proof-gated scheduling and chunk retries.
 
