@@ -552,6 +552,12 @@ pub(crate) fn ewma_elapsed_ms(tasks: &[Value], peer_id: u64) -> Option<(f64, u64
     ewma.map(|e| (e, newest))
 }
 
+/// Round a latency in ms for the wire (3 decimals is plenty for display and
+/// keeps the JSON stable across runs).
+fn round_ms(ms: f64) -> f64 {
+    (ms * 1000.0).round() / 1000.0
+}
+
 /// Browser device classes (page JS + WebGPU) vs native mesh-node agents.
 /// Block ops run in the browser; native agents can't pick those task types.
 fn is_browser_peer_class(device_class: &str) -> bool {
@@ -2063,7 +2069,7 @@ pub fn task_enqueue(data_dir: &Path, body: &Value) -> Result<Value, String> {
         1
     };
     // MC-2: weights_matvec carries its own geometry from the registered tensor.
-    let weights_meta: Option<(usize, usize, Vec<f64>, String)> = if op == "weights_matvec" {
+    let weights_meta: Option<(usize, usize, Vec<f64>, String, String)> = if op == "weights_matvec" {
         let tensor = body
             .get("tensor")
             .and_then(Value::as_str)
@@ -2134,7 +2140,13 @@ pub fn task_enqueue(data_dir: &Path, body: &Value) -> Result<Value, String> {
                 x.len()
             ));
         }
-        Some((rows, cols, x, tensor.to_string()))
+        Some((
+            rows,
+            cols,
+            x,
+            tensor.to_string(),
+            tensor_dtype_label(&entry),
+        ))
     } else {
         None
     };
@@ -2154,7 +2166,7 @@ pub fn task_enqueue(data_dir: &Path, body: &Value) -> Result<Value, String> {
             ));
         }
     }
-    let flops_per_iter = if let Some((rows, cols, _, _)) = &weights_meta {
+    let flops_per_iter = if let Some((rows, cols, _, _, _)) = &weights_meta {
         (*rows as u64) * (*cols as u64) * 2 / shards as u64
     } else if shards > 1 {
         op_flops(op) / shards as u64
@@ -2203,7 +2215,7 @@ pub fn task_enqueue(data_dir: &Path, body: &Value) -> Result<Value, String> {
     let group_id = format!("g-{seq}");
     let row_count = weights_meta
         .as_ref()
-        .map(|(r, _, _, _)| r / shards)
+        .map(|(r, _, _, _, _)| r / shards)
         .unwrap_or(0);
     let mut task_ids: Vec<String> = Vec::new();
     for shard_id in 0..shards {
@@ -2222,10 +2234,11 @@ pub fn task_enqueue(data_dir: &Path, body: &Value) -> Result<Value, String> {
             "status": "queued",
             "created_ts": now_secs(),
         });
-        if let Some((rows, cols, x, tensor)) = &weights_meta {
+        if let Some((rows, cols, x, tensor, dtype)) = &weights_meta {
             row["tensor"] = json!(tensor);
             row["rows"] = json!(rows);
             row["cols"] = json!(cols);
+            row["dtype"] = json!(dtype);
             // GASV-G22: never persist a 131072-float x (~262 KB JSON) — keep
             // only the compact spec for huge tensors; peers get it expanded
             // at poll time. Small tensors keep the direct x for compatibility.
@@ -2335,6 +2348,28 @@ pub fn task_enqueue(data_dir: &Path, body: &Value) -> Result<Value, String> {
     }
 }
 
+/// Short dtype label from a weight-store tensor entry for the mesh wire
+/// (`"q4_k"` / `"q6_k"` / `"q8_0"` / `"f32"`). Sanitized to `[a-z0-9_]` and
+/// bounded, so a hand-edited registry row cannot smuggle arbitrary text onto
+/// the wire.
+pub(crate) fn tensor_dtype_label(entry: &Value) -> String {
+    let raw = entry
+        .get("dtype")
+        .and_then(Value::as_str)
+        .unwrap_or("f32")
+        .to_ascii_lowercase();
+    let label: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .take(16)
+        .collect();
+    if label.is_empty() {
+        "unknown".to_string()
+    } else {
+        label
+    }
+}
+
 /// Per-peer capability profile (band D): best measured throughput per peer.
 ///
 /// Peer ids are minted per join, so a re-joined peer shows up under a new id
@@ -2393,6 +2428,19 @@ fn capability_rows(peers: &[Value], tasks: &[Value], now: u64) -> Vec<Value> {
             iters = iters.max(t.get("iters").and_then(Value::as_u64).unwrap_or(0));
             last_task = t.get("task_id").cloned().unwrap_or(Value::Null);
         }
+        // P2-2 worker protocol: dtype support measured from done task rows
+        // (stamped at enqueue) and the R1 predicted latency, both hub-side.
+        let mut dtypes: Vec<String> = tasks
+            .iter()
+            .filter(|t| t.get("status").and_then(Value::as_str) == Some("done"))
+            .filter(|t| t.get("peer_id").and_then(Value::as_u64) == Some(pid))
+            .filter_map(|t| t.get("dtype").and_then(Value::as_str))
+            .map(str::to_string)
+            .collect();
+        dtypes.sort();
+        dtypes.dedup();
+        dtypes.truncate(8);
+        let latency_ms = ewma_elapsed_ms(tasks, pid).map(|(e, _)| round_ms(e));
         rows.push(json!({
             "peer_id": pid,
             "adapter": row
@@ -2407,6 +2455,8 @@ fn capability_rows(peers: &[Value], tasks: &[Value], now: u64) -> Vec<Value> {
             "ops_per_sec_max": ops,
             "iters_max": iters,
             "last_task": last_task,
+            "latency_ms": latency_ms,
+            "dtypes": dtypes,
             // Band J: capacity profile — how many tasks this peer may hold and
             // how many it holds right now.
             "concurrent_limit": max_concurrent_per_peer(),
@@ -2717,6 +2767,12 @@ pub fn mesh_wire(data_dir: &Path) -> Value {
                 "device_class": p.get("device_class").cloned().unwrap_or(json!("unknown")),
                 "alive": row_alive(p, now),
                 "ready": ready,
+                // P2-2 worker protocol: proof counts (R2 evidence) and the R1
+                // predicted latency, so the page/routing surface sees why a
+                // peer is ready instead of just the boolean.
+                "proofs_fresh": fresh_proofs(&tasks, pid, now, PROOF_FRESH_SECS),
+                "proofs_total": task_proofs(&tasks, pid),
+                "latency_ms": ewma_elapsed_ms(&tasks, pid).map(|(e, _)| round_ms(e)),
                 "age_secs": now - p.get("last_seen_ts").and_then(Value::as_u64).unwrap_or(now),
                 "lease_until": p.get("lease_until").cloned().unwrap_or(Value::Null),
             })
@@ -2935,7 +2991,7 @@ function wasmRefMlpblock(W1,X,W2,hidden,out,k){if(!WASM.loaded)return null;
   WASM.inst.mesh_mlpblock(w1,x,w2,y,hidden,out,k);const REF=wasmDownload(y,out);wasmFree(w1,W1.length);wasmFree(x,x.length);wasmFree(w2,W2.length);WASM.inst.mesh_free(y,wasmF32(out));return REF;}
 async function post(report){try{const r=await fetch('api/wgpu/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(report)});const d=await r.json();log('hub ack: '+JSON.stringify(d));setNet(true);}catch(e){log('hub unreachable (retrying on next poll)');setNet(false);}}
 async function refreshFeed(){try{const d=await(await fetch('api/wgpu')).json();feed.textContent='hub feed: count='+d.count+(d.latest?'\nlatest: '+JSON.stringify(d.latest):'');setNet(true);}catch(e){feed.textContent='hub feed: unreachable — retrying…';setNet(false);}}
-async function refreshMesh(){try{const d=await(await fetch('api/wgpu/mesh')).json();setNet(true);const k=document.getElementById('kpStats');if(k){const alive=d.peers.filter(p=>p.alive).length;k.textContent='ready '+d.peers.filter(p=>p.ready).length+' · alive '+alive+'/'+d.peers.length+' · done '+d.done+' · fail '+d.failed;k.style.color=(alive?'#86efac':'#fca5a5');}const caps=(d.capability||[]).filter(c=>c.measured>0).map(c=>'#'+c.peer_id+' '+(c.adapter||'?')+' '+c.mflops_max+' MFLOPS / '+c.ops_per_sec_max+' ops/s');const grp=(d.groups||[]).map(g=>g.group_id+' '+g.done_shards+'/'+g.shards+(g.complete?(' err='+g.max_err.toExponential(1)+(g.ok?' OK':' FAIL')):' pending'));mesh.textContent='mesh: peers='+d.peers.length+' (alive '+d.peers.filter(p=>p.alive).length+') · queued='+d.queued+' claimed='+d.claimed+' done='+d.done+' failed='+d.failed+(caps.length?'\ncapability: '+caps.join(' | '):'')+(d.best_peer&&d.best_peer.peer_id!==undefined?'\nbest peer: #'+d.best_peer.peer_id+' ('+(d.best_peer.adapter||'?')+') '+d.best_peer.mflops_max+' MFLOPS':'')+(grp.length?'\nreduce: '+grp.join(' | '):'')+(d.tasks.length?'\ntasks: '+d.tasks.map(t=>t.task_id+':'+t.status+(t.elapsed_ms!==undefined?' '+t.elapsed_ms+'ms':'')+(t.mflops?' '+t.mflops+'MF':'')).join(' | '):'')+(d.quotas?'\nquota: '+d.quotas.max_flops_per_task+' FLOP/task · '+d.quotas.max_concurrent_per_peer+' task/peer · sticky '+d.quotas.route_sticky_secs+'s':'');}catch(e){mesh.textContent='mesh: unreachable — retrying…';const k=document.getElementById('kpStats');if(k){k.textContent='offline';k.style.color='#fca5a5';}setNet(false);}}
+async function refreshMesh(){try{const d=await(await fetch('api/wgpu/mesh')).json();setNet(true);const k=document.getElementById('kpStats');if(k){const alive=d.peers.filter(p=>p.alive).length;k.textContent='ready '+d.peers.filter(p=>p.ready).length+' · alive '+alive+'/'+d.peers.length+' · done '+d.done+' · fail '+d.failed;k.style.color=(alive?'#86efac':'#fca5a5');}const caps=(d.capability||[]).filter(c=>c.measured>0).map(c=>'#'+c.peer_id+' '+(c.adapter||'?')+' '+c.mflops_max+' MFLOPS / '+c.ops_per_sec_max+' ops/s'+(c.dtypes&&c.dtypes.length?' ['+c.dtypes.join(',')+']':'')+(c.latency_ms!=null?' ~'+c.latency_ms+'ms':''));const grp=(d.groups||[]).map(g=>g.group_id+' '+g.done_shards+'/'+g.shards+(g.complete?(' err='+g.max_err.toExponential(1)+(g.ok?' OK':' FAIL')):' pending'));mesh.textContent='mesh: peers='+d.peers.length+' (alive '+d.peers.filter(p=>p.alive).length+') · queued='+d.queued+' claimed='+d.claimed+' done='+d.done+' failed='+d.failed+(caps.length?'\ncapability: '+caps.join(' | '):'')+(d.best_peer&&d.best_peer.peer_id!==undefined?'\nbest peer: #'+d.best_peer.peer_id+' ('+(d.best_peer.adapter||'?')+') '+d.best_peer.mflops_max+' MFLOPS':'')+(grp.length?'\nreduce: '+grp.join(' | '):'')+(d.tasks.length?'\ntasks: '+d.tasks.map(t=>t.task_id+':'+t.status+(t.elapsed_ms!==undefined?' '+t.elapsed_ms+'ms':'')+(t.mflops?' '+t.mflops+'MF':'')).join(' | '):'')+(d.quotas?'\nquota: '+d.quotas.max_flops_per_task+' FLOP/task · '+d.quotas.max_concurrent_per_peer+' task/peer · sticky '+d.quotas.route_sticky_secs+'s':'');}catch(e){mesh.textContent='mesh: unreachable — retrying…';const k=document.getElementById('kpStats');if(k){k.textContent='offline';k.style.color='#fca5a5';}setNet(false);}}
 const WGSL=`
 @group(0) @binding(0) var<storage,read> a:array<f32>;
 @group(0) @binding(1) var<storage,read> b:array<f32>;
@@ -3891,6 +3947,43 @@ mod tests {
     }
 
     #[test]
+    fn capability_rows_expose_dtypes_and_latency() {
+        let now = 1_000_000u64;
+        let peers = vec![json!({
+            "peer_id": 7,
+            "adapter": "arm/x",
+            "device_class": "phone",
+            "last_seen_ts": now,
+            "lease_until": now + 600,
+        })];
+        let tasks = vec![
+            json!({"task_id":"mt-1","op":"weights_matvec","peer_id":7,"status":"done","done_ts":now-10,"elapsed_ms":100.0,"mflops":5.0,"dtype":"q4_k","max_err":0.0}),
+            json!({"task_id":"mt-2","op":"weights_matvec","peer_id":7,"status":"done","done_ts":now-5,"elapsed_ms":200.0,"mflops":6.0,"dtype":"q8_0","max_err":0.0}),
+            json!({"task_id":"mt-3","op":"weights_matvec","peer_id":7,"status":"done","done_ts":now-1,"elapsed_ms":50.0,"mflops":7.0,"dtype":"q4_k","max_err":0.0}),
+            // A queued row is not evidence: its dtype must not leak in.
+            json!({"task_id":"mt-4","op":"weights_matvec","peer_id":7,"status":"queued","dtype":"q6_k"}),
+        ];
+        let rows = capability_rows(&peers, &tasks, now);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["dtypes"], json!(["q4_k", "q8_0"]));
+        // EWMA (alpha=0.3) over chronological samples 100, 200, 50:
+        // 100 -> 0.3*200+0.7*100 = 130 -> 0.3*50+0.7*130 = 106.
+        let lat = rows[0]["latency_ms"].as_f64().expect("latency");
+        assert!((lat - 106.0).abs() < 1e-6, "latency was {lat}");
+    }
+
+    #[test]
+    fn tensor_dtype_label_is_bounded_and_sanitized() {
+        assert_eq!(tensor_dtype_label(&json!({"dtype": "q4_k"})), "q4_k");
+        assert_eq!(tensor_dtype_label(&json!({})), "f32");
+        assert_eq!(
+            tensor_dtype_label(&json!({"dtype": "Q8_0!! <script>"})),
+            "q8_0script"
+        );
+        assert_eq!(tensor_dtype_label(&json!({"dtype": "---"})), "unknown");
+    }
+
+    #[test]
     fn validate_report_accepts_minimal_and_rejects_missing() {
         let ok = json!({"task_id":"t1","peer":"browser-webgpu","elapsed_ms":12.5,"max_err":0.0});
         assert!(validate_report(&ok).is_ok());
@@ -3964,6 +4057,12 @@ mod tests {
         );
         assert!(p.contains("Start mesh worker"));
         assert!(p.contains("api/wgpu/mesh"));
+        // P2-2: the capability line shows measured dtypes + predicted latency.
+        assert!(p.contains("c.dtypes"), "capability line must show dtypes");
+        assert!(
+            p.contains("c.latency_ms"),
+            "capability line must show latency"
+        );
     }
 
     #[test]
@@ -5042,6 +5141,12 @@ mod tests {
         assert_eq!(cap["mflops_max"], 33.6);
         assert_eq!(cap["ops_per_sec_max"], 8205.1);
         assert_eq!(cap["iters_max"], 64);
+        // P2-2 worker protocol: predicted latency + proof counts ride the wire.
+        assert_eq!(cap["latency_ms"], 7.8);
+        assert_eq!(cap["dtypes"], json!([]));
+        assert_eq!(m["peers"][0]["latency_ms"], 7.8);
+        assert!(m["peers"][0]["proofs_fresh"].as_u64().unwrap() >= 1);
+        assert!(m["peers"][0]["proofs_total"].as_u64().unwrap() >= 1);
         assert_eq!(m["best_peer"]["peer_id"], peer);
         assert_eq!(m["best_peer"]["mflops_max"], 33.6);
         // A second, slower peer must not beat the fastest one.
@@ -5473,6 +5578,13 @@ mod tests {
         .expect("enqueue weights_matvec");
         assert_eq!(e["ok"], true);
         assert_eq!(e["task_ids"].as_array().unwrap().len(), 2);
+        // P2-2: each shard row carries the tensor dtype for the capability wire.
+        let tasks = read_jsonl(&dir.join(TASKS_FILE));
+        let first = tasks
+            .iter()
+            .find(|t| t["task_id"] == e["task_ids"][0])
+            .expect("enqueued shard row");
+        assert_eq!(first["dtype"], "f32");
 
         let j = peer_join(&dir, &json!({"adapter":"a","ua":"u"})).expect("join");
         let peer = j["peer_id"].as_u64().unwrap();
