@@ -1,34 +1,31 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-04",
+  "generated_at": "2026-12-12",
   "host_label": "PLATINOV",
-  "git_head": "afe3dbe",
+  "git_head": "3d90a9f",
   "source": "local",
   "notes": [
     "Machine-readable Rust/Clippy warning+error index for vision Rust panel.",
     "Record via poolai-rust-diagnostics or bin/record-rust-diagnostics.sh (abrakadabra drain + CI)."
   ],
   "latest": {
-    "warnings": 0,
+    "warnings": 36,
     "errors": 0,
     "ok": true,
-    "recorded_at": "2026-12-04T22:10:10Z",
+    "recorded_at": "2026-12-12T05:49:55Z",
     "command": "cargo clippy --message-format=json --all-targets",
-    "wall_secs": 62.7401181
+    "wall_secs": 75.6649814,
+    "top_codes": [
+      "clippy::chunks_exact_to_as_chunks×16",
+      "clippy::too_many_arguments×8",
+      "clippy::manual_range_patterns×4",
+      "clippy::manual_div_ceil×3",
+      "clippy::needless_range_loop×2",
+      "clippy::unnecessary_cast×2",
+      "clippy::useless_vec×1"
+    ]
   },
   "history": [
-    {
-      "kind": "rust_diagnostics",
-      "command": "cargo clippy --message-format=json --all-targets",
-      "warnings": 0,
-      "errors": 0,
-      "ok": true,
-      "recorded_at": "2026-10-12T21:38:20Z",
-      "wall_secs": 77.9294485,
-      "host_label": "PLATINOV",
-      "git_head": "f8b8e3c",
-      "source": "local"
-    },
     {
       "kind": "rust_diagnostics",
       "command": "cargo clippy --message-format=json --all-targets",
@@ -404,6 +401,27 @@
       "host_label": "PLATINOV",
       "git_head": "afe3dbe",
       "source": "local"
+    },
+    {
+      "kind": "rust_diagnostics",
+      "command": "cargo clippy --message-format=json --all-targets",
+      "warnings": 36,
+      "errors": 0,
+      "ok": true,
+      "recorded_at": "2026-12-12T05:49:55Z",
+      "wall_secs": 75.6649814,
+      "host_label": "PLATINOV",
+      "git_head": "3d90a9f",
+      "source": "local",
+      "top_codes": [
+        "clippy::chunks_exact_to_as_chunks×16",
+        "clippy::too_many_arguments×8",
+        "clippy::manual_range_patterns×4",
+        "clippy::manual_div_ceil×3",
+        "clippy::needless_range_loop×2",
+        "clippy::unnecessary_cast×2",
+        "clippy::useless_vec×1"
+      ]
     }
   ]
 }
