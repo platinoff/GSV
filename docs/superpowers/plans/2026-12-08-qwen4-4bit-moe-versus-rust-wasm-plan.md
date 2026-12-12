@@ -160,4 +160,11 @@ Full history: rusty-engine `docs/HANDOFF_NEW_SESSION.md`.
   residual streams (layer 0 bit-identical; 5% relative max-error budget for the
   llama.cpp q8_1 activation quantization). Measured worst rel **3.9%** (layer 35),
   40/40 layers under budget; `cargo xtask check` green.
+- **P4-M3 canary** (owner go 2026-12-12): frozen battery + hash manifest + rollback
+  proven with a single-block zero canary on `blk.0.ffn_gate_exps.weight` (shard 2)
+  via the new `rusty patch-stage` CLI. Anchors unchanged (France top5 and math ids
+  identical; top1 score 16.746 → 16.748). Patched copy deleted after measurement,
+  base sha256 untouched (mirror manifest value). Evidence + manifest:
+  `docs/gsv/research/QWEN4_P4M3_WSP_CANARY_2026-12-12.md`. A non-canary NanoJev
+  patch still needs a concrete hypothesis with evidence.
 
