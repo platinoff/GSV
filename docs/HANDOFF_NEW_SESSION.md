@@ -11,6 +11,14 @@ gsv-fruttyfly доведено до багатокрокового coding-епі
 репо запушено в кінці сесії 2026-12-12. Деталі плану:
 `docs/superpowers/plans/2026-12-08-qwen4-4bit-moe-versus-rust-wasm-plan.md`.
 
+**Оновлення 2026-12-12 (P2-1c, wasm artifact):** `ui/assets/mesh-wasm.wasm`
+прийнято в git як **21 154 B**, sha256
+`92fdf1432fd16672b38ac0b1efe3182c07e3217c09133b4949994b0fbf57592b` (містить
+`mesh_lora_delta`; instantiate + softmax smoke у браузері: max_err 2.24e-8).
+Live `:9999` уже віддавав цей артефакт (задеплоєно 15:27 до цієї сесії), тож
+deploy не робився; контракт `gsv_steady_state_contracts` оновлено з
+20 084 B / `96e250bd…` на нові числа + перевірку LoRA-експорту.
+
 **Оновлення 2026-11-29 (ECO-11):** 20 тікетів `ECO-11.x` створено з read-only аудиту
 16 проєктів; **усі 20 закрито** — 18 free-lane + rusty-engine CI і poolAI credentials за явним
 owner go «продовжуй». Включно з warn-only `[lints.cargo]` у 7 workspaces (ECO-11.14…11.20),

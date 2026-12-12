@@ -13,20 +13,23 @@ fn mcp_tool_count_is_62() {
 }
 
 #[test]
-fn mesh_wasm_is_20084_bytes_and_sha256_prefix_96e250bd() {
+fn mesh_wasm_matches_the_adopted_artifact() {
     let p = repo().join("ui").join("assets").join("mesh-wasm.wasm");
     let bytes = std::fs::read(&p).expect("read mesh-wasm.wasm");
-    assert_eq!(bytes.len(), 20_084, "mesh-wasm.wasm size");
+    assert_eq!(bytes.len(), 21_154, "mesh-wasm.wasm size");
     let mut h = Sha256::new();
     h.update(&bytes);
     let hex = format!("{:x}", h.finalize());
-    assert!(
-        hex.starts_with("96e250bd"),
-        "sha256 prefix 96e250bd, got {hex}"
-    );
     assert_eq!(
         hex,
-        "96e250bd23e1ad23205db196f7e62d56c99d74d248a431138563870a2b769360"
+        "92fdf1432fd16672b38ac0b1efe3182c07e3217c09133b4949994b0fbf57592b"
+    );
+    // The LoRA delta kernel must be in the shipped artifact, not only the source.
+    assert!(
+        bytes
+            .windows(b"mesh_lora_delta".len())
+            .any(|w| w == b"mesh_lora_delta"),
+        "artifact exports mesh_lora_delta"
     );
 }
 
