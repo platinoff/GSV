@@ -3522,10 +3522,11 @@ async function downloadWeightsFlat(tensor,shardId,shards){
   // GASV-G22: dequantize only this shard's value range. For a huge MoE expert
   // this avoids materializing ~1 GB of f32 in the browser.
   const vStart=r0*cols,vEnd=(r0+per)*cols;
-  let W;
+  let W,rawQ4K=null;
   if(qt===8||qt===12||qt===14){
     const BLK=qt===8?32:256,BB=qt===8?34:(qt===14?210:144),b0=Math.floor(vStart/BLK),b1=Math.ceil(vEnd/BLK);
     const raw=flat.subarray(b0*BB,b1*BB);
+    if(qt===12)rawQ4K=raw;
     let full=null;
     // GASV-WASM: native Q4_K dequant kernel instead of the JS interpreter.
     // Phones use the golden-tested JS dequant: WASM dequant produced non-finite
@@ -3551,7 +3552,7 @@ async function downloadWeightsFlat(tensor,shardId,shards){
   }else{
     W=new Float32Array(flat.buffer,vStart*4,vEnd-vStart);
   }
-  return {W:W,rows:per,cols:cols,r0:r0,fullRows:fullRows};
+  return {W:W,rows:per,cols:cols,r0:r0,fullRows:fullRows,rawQ4K:rawQ4K};
 }
 async function buildWeightsMatvec(device,tensor,shardId,shards){
   const key='weights_matvec#'+tensor+'#'+shardId+'#'+shards;
@@ -3622,15 +3623,29 @@ async function runWeightsMatvecWasmOnce(tensor,shardId,shards,xArr,attempt){
     // GASV-G22/G42: free cached shards before allocating — several cached
     // shards can fill WASM linear memory and crash the Firefox worker.
     clearWasmWeightCache();
-    // GASV-G22: cache only this shard's dequantized rows, not the whole tensor.
+    // GASV-G22: cache only this shard's rows, not the whole tensor.
     const flat=await downloadWeightsFlat(tensor,shardId,shards);
     if(attempt>0)log('wasm retry: reduced cache for '+tensor+' '+flat.rows+'x'+flat.cols);
-    const wptr=WASM.inst.mesh_alloc(flat.W.byteLength); if(!wptr)throw new Error('wasm alloc tensor failed');
-    if(wptr+flat.W.byteLength>WASM.inst.memory.buffer.byteLength){WASM.inst.mesh_free(wptr,flat.W.byteLength);throw new Error('wasm tensor exceeds linear memory');}
-    new Float32Array(WASM.inst.memory.buffer,wptr,flat.W.length).set(flat.W);
-    entry={ptr:wptr,rows:flat.rows,cols:flat.cols,bytes:flat.W.byteLength,r0:flat.r0};
+    // QWEN4 P2-1b: keep the raw Q4_K bytes (1/4 of the f32 footprint) and let
+    // the fused kernel dequant+dot per super-block. Feature-detected: the
+    // shipped artifact may not export it yet, and phones keep the proven JS
+    // dequant path (Bifrost non-finite history).
+    const fused=flat.rawQ4K&&flat.cols%256===0&&flat.rawQ4K.length===flat.rows*(flat.cols/256)*144&&WASM.inst.mesh_matvec_q4_k&&!(WORKER&&WORKER.phone);
+    if(fused){
+      const rb=flat.rawQ4K;
+      const wptr=WASM.inst.mesh_alloc(rb.byteLength); if(!wptr)throw new Error('wasm alloc tensor failed');
+      if(wptr+rb.byteLength>WASM.inst.memory.buffer.byteLength){WASM.inst.mesh_free(wptr,rb.byteLength);throw new Error('wasm tensor exceeds linear memory');}
+      new Uint8Array(WASM.inst.memory.buffer,wptr,rb.length).set(rb);
+      entry={ptr:wptr,rows:flat.rows,cols:flat.cols,bytes:rb.byteLength,r0:flat.r0,q4k:true};
+      log('wasm q4_k raw cached: '+tensor+' shard '+(shardId|0)+' '+entry.rows+'x'+entry.cols+' ('+Math.round(entry.bytes/1024)+' KB)');
+    }else{
+      const wptr=WASM.inst.mesh_alloc(flat.W.byteLength); if(!wptr)throw new Error('wasm alloc tensor failed');
+      if(wptr+flat.W.byteLength>WASM.inst.memory.buffer.byteLength){WASM.inst.mesh_free(wptr,flat.W.byteLength);throw new Error('wasm tensor exceeds linear memory');}
+      new Float32Array(WASM.inst.memory.buffer,wptr,flat.W.length).set(flat.W);
+      entry={ptr:wptr,rows:flat.rows,cols:flat.cols,bytes:flat.W.byteLength,r0:flat.r0};
+      log('wasm tensor cached: '+tensor+' shard '+(shardId|0)+' '+entry.rows+'x'+entry.cols+' ('+Math.round(entry.bytes/1024)+' KB)');
+    }
     WASM_W_CACHE[wkey]=entry;
-    log('wasm tensor cached: '+tensor+' shard '+(shardId|0)+' '+entry.rows+'x'+entry.cols+' ('+Math.round(entry.bytes/1024)+' KB)');
   }
   const per=entry.rows;
   const cols=entry.cols, xBytes=cols*4;
@@ -3640,7 +3655,8 @@ async function runWeightsMatvecWasmOnce(tensor,shardId,shards,xArr,attempt){
   for(let i=0;i<cols;i++)xb[i]=xArr&&xArr[i]?xArr[i]:0;
   const yptr=WASM.inst.mesh_alloc(per*4); if(!yptr){WASM.inst.mesh_free(xptr,xBytes);throw new Error('wasm alloc y failed');}
   if(yptr+per*4>WASM.inst.memory.buffer.byteLength){WASM.inst.mesh_free(xptr,xBytes);WASM.inst.mesh_free(yptr,per*4);throw new Error('wasm y exceeds linear memory');}
-  WASM.inst.mesh_matvec_partial(entry.ptr,xptr,yptr,per,cols,0,cols);
+  if(entry.q4k)WASM.inst.mesh_matvec_q4_k(entry.ptr,xptr,yptr,per,cols);
+  else WASM.inst.mesh_matvec_partial(entry.ptr,xptr,yptr,per,cols,0,cols);
   const y=wasmDownload(yptr,per);
   WASM.inst.mesh_free(xptr,xBytes); WASM.inst.mesh_free(yptr,per*4);
   const total=performance.now()-t0;
@@ -4313,6 +4329,10 @@ mod tests {
         let p = page();
         for marker in ["dequantQ4K", "f16ToF32", "tm.ggml_type"] {
             assert!(p.contains(marker), "missing G21 dequant marker: {marker}");
+        }
+        // QWEN4 P2-1b: the fused Q4_K kernel is used when the artifact exports it.
+        for marker in ["mesh_matvec_q4_k", "rawQ4K", "q4k:true"] {
+            assert!(p.contains(marker), "missing fused Q4_K marker: {marker}");
         }
         // G22: shard-range streaming (no full-tensor f32 on the peer).
         for marker in [

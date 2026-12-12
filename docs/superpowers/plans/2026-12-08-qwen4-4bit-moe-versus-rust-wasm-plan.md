@@ -80,7 +80,7 @@ GGUF (Q4_K_M, local)
 - **P1-3** Proof-gated numerics canary per layer (routed experts only) on Wi-Fi mesh.
 
 ### P2 WASM/WebGPU hybrid cluster
-- **P2-1** WASM Q4_K matmul kernel parity (routed experts) + JS glue minimization.
+- **P2-1** WASM Q4_K matmul kernel parity (routed experts) + JS glue minimization. Kernel + parity done (QWEN4-VERSUS-P2-1a); page wiring feature-detected (P2-1b); artifact rebuild pending (wasm-opt hangs in the agent harness).
 - **P2-2** Worker protocol: capability/dtype/proof/latency, chunk fetch from mirror, no MTP.
 - **P2-3** Hybrid scheduler: CPU fallback, GPU preferred, partial distributed layers. Hub-side covered: `ranked_peers` tiers (fresh EWMA → fresh proofs → stale proofs → probation) + f16 nudge, quota-aware best peer, block ops browser-only, poll fallback to any alive peer, shard groups; anchor `weights_matvec_cpu_fallback_reaches_ready_native_peer`. Remaining: page CPU-only worker mode (`startWorker` requires WebGPU) — needs a browser to verify.
 
