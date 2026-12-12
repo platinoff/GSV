@@ -128,7 +128,7 @@ GGUF (Q4_K_M, local)
 - [ ] P3-6k Weight cache/mmap strategy (safe for 7.4GB): mmap GGUF/read-only cache, keep experts streamed.
 - [ ] P3-6l Chat-template + EOS + greedy smoke on prompt tokens.
 - [ ] P3-7 Oracle parity (RAM-safe node): llama.cpp b12969+ mmap/lazy --reasoning off logits/tensor dump vs Rusty.
-- [ ] P3-8 Versus hybrid: wire streamed 4-bit experts into Rusty forward path (reuse packs/range reads).
+- [ ] P3-8 Versus hybrid: wire streamed 4-bit experts into Rusty forward path (reuse packs/range reads). **P3-8a DONE** `df720c6` rusty-engine (Qwen4 expert-pack reader + sha256 fail-closed, ticket `t-1797083667363785600`); forward wiring still open.
 
 ### Constraints unchanged
 No MTP. No G13/quality claim. No 20GB full load on 7.4GB node. Owner-gated: P0-1 4-bit scope for shexp/PLE, oracle node, ECO-8.2 upstreaming.
