@@ -336,6 +336,55 @@ pub unsafe extern "C" fn mesh_matvec_q4_k(
     }
 }
 
+/// In-place LoRA sidecar delta on a finished projection (P4-M2):
+/// `y[o] += scale · Σ_r B[o,r] · mid[r]`, `mid[r] = Σ_i A[r,i] · x[i]`.
+///
+/// `A` is `rank × in_dim` and `B` is `out_dim × rank`, row-major f32. The base
+/// projection already in `y` is never rewritten by the sidecar itself.
+///
+/// # Safety
+/// `x` must point to `in_dim` readable f32, `y` to `out_dim` writable f32, `a`
+/// to `rank * in_dim` and `b` to `out_dim * rank` readable f32.
+///
+/// Returns `0` on success, `-1` on a null pointer or a zero dimension (nothing
+/// is written in that case).
+#[no_mangle]
+pub unsafe extern "C" fn mesh_lora_delta(
+    x: *const f32,
+    y: *mut f32,
+    in_dim: usize,
+    out_dim: usize,
+    rank: usize,
+    scale: f32,
+    a: *const f32,
+    b: *const f32,
+) -> i32 {
+    if in_dim == 0 || out_dim == 0 || rank == 0 {
+        return -1;
+    }
+    if x.is_null() || y.is_null() || a.is_null() || b.is_null() {
+        return -1;
+    }
+    let mut mid = vec![0f32; rank];
+    for (r, m) in mid.iter_mut().enumerate() {
+        let row = a.add(r * in_dim);
+        let mut acc = 0f32;
+        for i in 0..in_dim {
+            acc += *row.add(i) * *x.add(i);
+        }
+        *m = acc;
+    }
+    for o in 0..out_dim {
+        let row = b.add(o * rank);
+        let mut acc = 0f32;
+        for (r, m) in mid.iter().enumerate() {
+            acc += *row.add(r) * m;
+        }
+        *y.add(o) += scale * acc;
+    }
+    0
+}
+
 /// ABI marker for the JS side (bump on breaking kernel signature changes).
 #[no_mangle]
 pub extern "C" fn mesh_version() -> u32 {
@@ -663,5 +712,112 @@ mod tests {
         let mut y = [f32::NAN; 1];
         unsafe { mesh_matvec_q4_k(zero.as_ptr(), x.as_ptr(), y.as_mut_ptr(), 1, 256) };
         assert_eq!(y[0], 0.0);
+    }
+
+    /// in 3, out 2, rank 2: A = [[1,0,-1],[0.5,2,0]], B = [[1,0],[0,1]].
+    fn lora_ab() -> (Vec<f32>, Vec<f32>) {
+        (
+            vec![1.0, 0.0, -1.0, 0.5, 2.0, 0.0],
+            vec![1.0, 0.0, 0.0, 1.0],
+        )
+    }
+
+    #[test]
+    fn lora_delta_matches_explicit_low_rank_product() {
+        let (a, b) = lora_ab();
+        let x = [1f32, 2.0, 3.0];
+        // A x = [-2, 4.5]; B (A x) = [-2, 4.5]; scale 0.25 => [-0.5, 1.125].
+        let mut y = [10f32, 20.0];
+        let rc = unsafe {
+            mesh_lora_delta(
+                x.as_ptr(),
+                y.as_mut_ptr(),
+                3,
+                2,
+                2,
+                0.25,
+                a.as_ptr(),
+                b.as_ptr(),
+            )
+        };
+        assert_eq!(rc, 0);
+        assert!((y[0] - 9.5).abs() < 1e-6, "y0 = {}", y[0]);
+        assert!((y[1] - 21.125).abs() < 1e-6, "y1 = {}", y[1]);
+    }
+
+    #[test]
+    fn lora_delta_scale_multiplies_the_delta() {
+        let (a, b) = lora_ab();
+        let x = [1f32, 2.0, 3.0];
+        let mut y = [0f32; 2];
+        unsafe {
+            mesh_lora_delta(
+                x.as_ptr(),
+                y.as_mut_ptr(),
+                3,
+                2,
+                2,
+                1.0,
+                a.as_ptr(),
+                b.as_ptr(),
+            )
+        };
+        assert!((y[0] + 2.0).abs() < 1e-6);
+        assert!((y[1] - 4.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn lora_delta_rejects_zero_rank_without_writing() {
+        let (a, b) = lora_ab();
+        let x = [1f32, 2.0, 3.0];
+        let mut y = [7f32, 7.0];
+        let rc = unsafe {
+            mesh_lora_delta(
+                x.as_ptr(),
+                y.as_mut_ptr(),
+                3,
+                2,
+                0,
+                1.0,
+                a.as_ptr(),
+                b.as_ptr(),
+            )
+        };
+        assert_eq!(rc, -1);
+        assert_eq!(y, [7f32, 7.0]);
+    }
+
+    #[test]
+    fn lora_delta_rejects_null_pointers() {
+        let (a, b) = lora_ab();
+        let x = [1f32, 2.0, 3.0];
+        let mut y = [7f32, 7.0];
+        let rc = unsafe {
+            mesh_lora_delta(
+                std::ptr::null(),
+                y.as_mut_ptr(),
+                3,
+                2,
+                2,
+                1.0,
+                a.as_ptr(),
+                b.as_ptr(),
+            )
+        };
+        assert_eq!(rc, -1);
+        let rc = unsafe {
+            mesh_lora_delta(
+                x.as_ptr(),
+                y.as_mut_ptr(),
+                3,
+                2,
+                2,
+                1.0,
+                std::ptr::null(),
+                b.as_ptr(),
+            )
+        };
+        assert_eq!(rc, -1);
+        assert_eq!(y, [7f32, 7.0]);
     }
 }
