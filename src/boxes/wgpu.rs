@@ -478,6 +478,29 @@ pub(crate) fn peer_has_f16(p: &Value) -> bool {
         .unwrap_or(false)
 }
 
+/// P2-2 worker protocol: advertised WebGPU feature names, sanitized for the
+/// wire (`[A-Za-z0-9._-]`, <=32 chars each, at most 8). Empty when the peer
+/// never reported a device status.
+pub(crate) fn peer_features(p: &Value) -> Vec<String> {
+    p.get("device_status")
+        .and_then(|d| d.get("features"))
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .filter(|s| {
+                    !s.is_empty()
+                        && s.len() <= 32
+                        && s.chars()
+                            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                })
+                .take(8)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Rank peers for routing: alive first, then tier (fresh-predicted latency →
 /// fresh-proofed → stale-proofed → unproven), then evidence within tier.
 /// Bootstrap (probation) floor: a peer with zero measurements AND zero task
@@ -2449,6 +2472,7 @@ fn capability_rows(peers: &[Value], tasks: &[Value], now: u64) -> Vec<Value> {
             "device_class": row
                 .and_then(|r| r.get("device_class").cloned())
                 .unwrap_or(json!("unknown")),
+            "features": row.map(peer_features).unwrap_or_default(),
             "alive": row.map(|r| row_alive(r, now)).unwrap_or(false),
             "measured": measured,
             "mflops_max": mflops,
@@ -2765,6 +2789,7 @@ pub fn mesh_wire(data_dir: &Path) -> Value {
                 "peer_id": p.get("peer_id").cloned().unwrap_or(Value::Null),
                 "adapter": p.get("adapter").cloned().unwrap_or(Value::Null),
                 "device_class": p.get("device_class").cloned().unwrap_or(json!("unknown")),
+                "features": peer_features(p),
                 "alive": row_alive(p, now),
                 "ready": ready,
                 // P2-2 worker protocol: proof counts (R2 evidence) and the R1
@@ -4000,6 +4025,16 @@ mod tests {
     }
 
     #[test]
+    fn peer_features_are_sanitized_and_bounded() {
+        let p = json!({"device_status": {"features": [
+            "shader-f16", "bad feature!", "", "subgroups", "x".repeat(40)
+        ]}});
+        assert_eq!(peer_features(&p), vec!["shader-f16", "subgroups"]);
+        assert!(peer_features(&json!({})).is_empty());
+        assert!(peer_features(&json!({"device_status": {"features": "nope"}})).is_empty());
+    }
+
+    #[test]
     fn weights_matvec_cpu_fallback_reaches_ready_native_peer() {
         // P2-3: no browser peer alive. A proof-carrying pi4-cpu agent must
         // still receive heavyweight weights work (CPU fallback), not a
@@ -5219,6 +5254,7 @@ mod tests {
         // P2-2 worker protocol: predicted latency + proof counts ride the wire.
         assert_eq!(cap["latency_ms"], 7.8);
         assert_eq!(cap["dtypes"], json!([]));
+        assert_eq!(cap["features"], json!([]));
         assert_eq!(m["peers"][0]["latency_ms"], 7.8);
         assert!(m["peers"][0]["proofs_fresh"].as_u64().unwrap() >= 1);
         assert!(m["peers"][0]["proofs_total"].as_u64().unwrap() >= 1);
