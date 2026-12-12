@@ -3854,19 +3854,106 @@ function connectPush(){try{const proto=location.protocol==='https:'?'wss':'ws';c
 async function probeTelemetry(){const t={ua:navigator.userAgent||'',lang:navigator.language||'',cores:navigator.hardwareConcurrency||0,screen:(screen.width||0)+'x'+(screen.height||0),dpr:window.devicePixelRatio||1,online:(typeof navigator.onLine==='boolean')?navigator.onLine:true};if(typeof navigator.deviceMemory==='number')t.mem=navigator.deviceMemory;const c=navigator.connection||navigator.mozConnection||navigator.webkitConnection;if(c){t.effectiveType=c.effectiveType||'';if(typeof c.downlink==='number')t.downlink=c.downlink;if(typeof c.rtt==='number')t.rtt=c.rtt;t.saveData=!!c.saveData;}if(navigator.getBattery){try{const b=await navigator.getBattery();t.battery=b.level;t.charging=!!b.charging;}catch(e){}}try{const est=await navigator.storage.estimate();if(est&&typeof est.quota==='number')t.storageQuota=est.quota;if(est&&typeof est.usage==='number')t.storageUsage=est.usage;}catch(e){}return t;}
 async function postTelemetry(){try{const t=await probeTelemetry();t.peer=(WORKER&&WORKER.peer)?String(WORKER.peer):'page';const d=await(await fetch('api/wgpu/telemetry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(t)})).json();if(!d||d.ok!==true)log('telemetry post rejected');}catch(e){log('telemetry error: '+e);}}
 setInterval(postTelemetry,5000);
+// QWEN4 P2-3b: CPU-only worker mode. Without WebGPU the worker still joins and
+// runs the WASM SIMD128 kernels (mesh-wasm) for the probe ops, plus the
+// existing WASM weight paths. '?cpu=1' forces the fallback for testing.
+const CPU_ONLY=new URLSearchParams(location.search).get('cpu')==='1';
+async function runCpuTask(task){
+  const op=task.op;
+  if(op==='weights_matvec')return await runWeightsMatvecWasm(task.tensor,task.shard_index||0,task.shards||2,taskX(task));
+  if(op==='weights_matvec_block')return await runWeightsMatvecBlock(task.items||[],task.shard_index||0,task.shards||1);
+  if(op==='minilm')return await runCpuMinilm(task.token||0,task.layer||0);
+  if(!(await loadMeshWasm()))throw new Error('wasm mesh unavailable');
+  const t0=performance.now();
+  let flops=0,partial=null,maxErr=0;
+  if(op==='matmul64'){
+    const N=64,A=new Float32Array(N*N),B=new Float32Array(N*N);
+    for(let i=0;i<N*N;i++){A[i]=(i%7)+1;B[i]=((i*3)%5)+1;}
+    const C=wasmRefMatmul64(A,B);if(!C)throw new Error('wasm matmul64 unavailable');
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){let acc=0;for(let k=0;k<N;k++)acc+=A[y*N+k]*B[k*N+x];const e=Math.abs(C[y*N+x]-acc);if(e>maxErr)maxErr=e;}
+    flops=OPS.matmul64.flops;
+  }else if(op==='matvec'){
+    const R=256,K=1024,W=new Float32Array(R*K),X=new Float32Array(K);
+    for(let i=0;i<R*K;i++){W[i]=((i%13)-6)*0.125;}
+    for(let k=0;k<K;k++){X[k]=((k%7)-3)*0.25;}
+    const Y=wasmRefMatvec(W,X,R,K);if(!Y)throw new Error('wasm matvec unavailable');
+    for(let r=0;r<R;r++){let acc=0;for(let k=0;k<K;k++)acc+=W[r*K+k]*X[k];const e=Math.abs(Y[r]-acc);if(e>maxErr)maxErr=e;}
+    flops=OPS.matvec.flops;
+  }else if(op==='matvec_shard'){
+    const R=256,K=1024,n=Math.max(1,task.shards||1),chunk=Math.floor(K/n),k0=(task.shard_id||0)*chunk,k1=k0+chunk;
+    const W=new Float32Array(R*K),X=new Float32Array(K);
+    for(let i=0;i<R*K;i++){W[i]=((i%13)-6)*0.125;}
+    for(let k=0;k<K;k++){X[k]=((k%7)-3)*0.25;}
+    const Y=wasmRefMatvecRange(W,X,R,K,k0,k1);if(!Y)throw new Error('wasm matvec_partial unavailable');
+    for(let r=0;r<R;r++){let acc=0;for(let k=k0;k<k1;k++)acc+=W[r*K+k]*X[k];const e=Math.abs(Y[r]-acc);if(e>maxErr)maxErr=e;}
+    partial=Array.from(Y).map(v=>Math.round(v*1e6)/1e6);flops=2*R*(k1-k0);
+  }else if(op==='mlpblock'){
+    const H=256,O=1024,W1=new Float32Array(H*1024),X=new Float32Array(1024),W2=new Float32Array(O*H);
+    for(let i=0;i<H*1024;i++){W1[i]=((i%13)-6)*0.125;}
+    for(let k=0;k<1024;k++){X[k]=((k%7)-3)*0.25;}
+    for(let i=0;i<O*H;i++){W2[i]=((i%13)-6)*0.125;}
+    if(!wasmRefMlpblock(W1,X,W2,H,O,1024))throw new Error('wasm mlpblock unavailable');
+    flops=2*H*1024+2*O*H;
+  }else if(op==='layernorm'){
+    const V=new Float32Array(1024);for(let i=0;i<1024;i++){V[i]=((i%7)-3)*0.25;}
+    const Y=wasmRefLayernorm(V);if(!Y)throw new Error('wasm layernorm unavailable');
+    let sum=0;for(let i=0;i<1024;i++)sum+=V[i];const mean=sum/1024;let vs=0;for(let i=0;i<1024;i++){const d=V[i]-mean;vs+=d*d;}const varr=vs/1024;
+    for(let i=0;i<1024;i++){const ref=(V[i]-mean)/Math.sqrt(varr+1e-5);const e=Math.abs(Y[i]-ref);if(e>maxErr)maxErr=e;}
+    flops=OPS.layernorm.flops;
+  }else if(op==='softmax'){
+    const V=new Float32Array(1024);for(let i=0;i<1024;i++){V[i]=((i%7)-3)*0.25;}
+    const Y=wasmRefSoftmax(V);if(!Y)throw new Error('wasm softmax unavailable');
+    let maxv=V[0];for(let k=1;k<1024;k++){if(V[k]>maxv)maxv=V[k];}
+    let s=0;for(let k=0;k<1024;k++)s+=Math.exp(V[k]-maxv);
+    for(let i=0;i<1024;i++){const ref=Math.exp(V[i]-maxv)/s;const e=Math.abs(Y[i]-ref);if(e>maxErr)maxErr=e;}
+    flops=OPS.softmax.flops;
+  }else{throw new Error('cpu mode: unsupported op '+op);}
+  const total=performance.now()-t0;
+  const mflops=flops/(((total/1000)||1e-9)*1e6);
+  const out={ok:maxErr<1e-3,adapter:'wasm-cpu',elapsed_ms:Math.round(total*100)/100,max_err:maxErr,iters:1,mflops:Math.round(mflops*100)/100,ops_per_sec:Math.round((1/((total/1000)||1e-9))*100)/100,device_reused:true};
+  if(partial)out.partial=partial;
+  log('wasm-cpu '+op+': '+total.toFixed(2)+'ms · '+mflops.toFixed(2)+' MFLOPS · max_err='+maxErr.toExponential(2));
+  return out;
+}
+async function runCpuMinilm(token,layer){
+  const t0=performance.now();
+  const W1=new Float32Array(256*1024),X=new Float32Array(1024),W2=new Float32Array(1024*256);
+  for(let i=0;i<256*1024;i++){W1[i]=(((i+layer*256*1024)%13)-6)*0.125;}
+  for(let k=0;k<1024;k++){X[k]=(((token*7+k*3)%11)-5)*0.25;}
+  for(let j=0;j<1024*256;j++){W2[j]=(((j+layer*256*1024)%13)-6)*0.125;}
+  if(!(await loadMeshWasm()))throw new Error('wasm mesh unavailable');
+  const C=wasmRefMlpblock(W1,X,W2,256,1024,1024);if(!C)throw new Error('wasm mlpblock unavailable');
+  const total=performance.now()-t0;
+  let maxv=C[0];for(let k=1;k<1024;k++){if(C[k]>maxv)maxv=C[k];}
+  let s=0;for(let k=0;k<1024;k++)s+=Math.exp(C[k]-maxv);
+  let next=-1,best=-1;
+  for(let i=0;i<1024;i++){const yv=Math.exp(C[i]-maxv)/s;if(yv>best){best=yv;next=i;}}
+  const mflops=524288/(((total/1000)||1e-9)*1e6);
+  log('wasm-cpu minilm layer '+(layer||0)+' token '+(token||0)+': '+total.toFixed(2)+'ms · '+mflops.toFixed(2)+' MFLOPS');
+  return {ok:true,adapter:'wasm-cpu',elapsed_ms:Math.round(total*100)/100,max_err:0,iters:1,mflops:Math.round(mflops*100)/100,ops_per_sec:Math.round((1/((total/1000)||1e-9))*100)/100,device_reused:true,token:token||0,layer:layer||0,next_token:next,partial:Array.from(C).map(v=>Math.round(v*1e6)/1e6)};
+}
 async function startWorker(){
   if(WORKER){log('worker already running');return;}
   minilmSteps=0;
-  if(!navigator.gpu){setCap('no navigator.gpu — worker cannot start',false);log('worker start error: navigator.gpu missing');return;}
+  // QWEN4 P2-3b: GPU preferred, WASM CPU fallback allowed.
+  let cpu=CPU_ONLY,name='wasm-cpu';
+  if(!cpu){
+    if(!navigator.gpu){cpu=true;}
+    else{
+      try{
+        const ad=await navigator.gpu.requestAdapter();
+        if(!ad){cpu=true;}
+        else{try{const i=ad.info||{};name=[i.vendor,i.architecture,i.device].filter(Boolean).join('/')||'adapter';}catch(e){}}
+      }catch(e){cpu=true;}
+    }
+  }
+  if(cpu){name='wasm-cpu';log('WebGPU unavailable → WASM CPU fallback worker');}
   try{
-    const ad=await navigator.gpu.requestAdapter();
-    if(!ad){setCap('WebGPU adapter unavailable — worker cannot start',false);log('worker start error: requestAdapter returned null');return;}
-    let name='adapter';try{const i=ad.info||{};name=[i.vendor,i.architecture,i.device].filter(Boolean).join('/')||'adapter';}catch(e){}
-    const j=await(await fetch('api/wgpu/peer/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adapter:name,ua:navigator.userAgent.slice(0,120),device_class:(/Android|iPhone|iPad/i.test(navigator.userAgent||'')?'phone':'pc-wgpu'),cores:navigator.hardwareConcurrency||null,device_memory:(typeof navigator.deviceMemory==='number'?navigator.deviceMemory:null),device_status:await browserDeviceStatus()})})).json();
+    const j=await(await fetch('api/wgpu/peer/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adapter:name,ua:navigator.userAgent.slice(0,120),device_class:(cpu?'browser-cpu':(/Android|iPhone|iPad/i.test(navigator.userAgent||'')?'phone':'pc-wgpu')),cores:navigator.hardwareConcurrency||null,device_memory:(typeof navigator.deviceMemory==='number'?navigator.deviceMemory:null),device_status:await browserDeviceStatus()})})).json();
     if(!j.ok){log('join failed: '+(j.error||'?'));return;}
-    WORKER={peer:j.peer_id,poll:j.poll_secs||2,lease:j.lease_secs||60,running:true,adapter:name,phone:/Android|iPhone|iPad/i.test(navigator.userAgent)};
+    WORKER={peer:j.peer_id,poll:j.poll_secs||2,lease:j.lease_secs||60,running:true,adapter:name,phone:/Android|iPhone|iPad/i.test(navigator.userAgent),cpu:cpu};
     postTelemetry();
-    setCap('mesh worker · peer #'+j.peer_id+' · '+name,true);
+    setCap((cpu?'CPU fallback worker':'mesh worker')+' · peer #'+j.peer_id+' · '+name,true);
     log('mesh worker online: peer #'+j.peer_id+' poll='+WORKER.poll+'s lease='+WORKER.lease+'s');
     wjoin.disabled=true;wstop.disabled=false;
     workerLoop();
@@ -3899,14 +3986,14 @@ async function workerLoop(){
       if(fails>0){log('hub: connection restored'+(fails>1?' (after '+fails+' failed polls)':''));fails=0;}
       if(d.ok===false&&(d.code==='unknown_peer'||/unknown peer/i.test(d.error||''))){
         // Band E: the registry was wiped or our row vanished -> re-join instead of dying.
-        const j=await(await fetch('api/wgpu/peer/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adapter:WORKER.adapter||'adapter',ua:navigator.userAgent.slice(0,120),device_class:(/Android|iPhone|iPad/i.test(navigator.userAgent||'')?'phone':'pc-wgpu'),cores:navigator.hardwareConcurrency||null,device_memory:(typeof navigator.deviceMemory==='number'?navigator.deviceMemory:null),device_status:await browserDeviceStatus()})})).json();
+        const j=await(await fetch('api/wgpu/peer/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adapter:WORKER.adapter||'adapter',ua:navigator.userAgent.slice(0,120),device_class:(WORKER.cpu?'browser-cpu':(/Android|iPhone|iPad/i.test(navigator.userAgent||'')?'phone':'pc-wgpu')),cores:navigator.hardwareConcurrency||null,device_memory:(typeof navigator.deviceMemory==='number'?navigator.deviceMemory:null),device_status:await browserDeviceStatus()})})).json();
         if(j.ok){WORKER.peer=j.peer_id;WORKER.phone=/Android|iPhone|iPad/i.test(navigator.userAgent);log('peer was gone ('+(d.error||'?')+') -> re-joined as peer #'+j.peer_id);setCap('mesh worker · peer #'+j.peer_id+' · '+(WORKER.adapter||'adapter'),true);}
         else{log('re-join failed: '+(j.error||'?'));}
       }
       if(d.ok&&d.task){
         const iters=d.task.iters||1;
         log('mesh task '+d.task.task_id+' ('+d.task.op+' x'+iters+')');
-        let r;try{if(d.task.op==='matvec_shard'){r=await runShard(d.task.shard_id||0,d.task.shards||1);}else if(d.task.op==='mlpblock'){r=await runBlock();}else if(d.task.op==='layernorm'){r=await runLayernorm();}else if(d.task.op==='softmax'){r=await runSoftmax();}else if(d.task.op==='minilm'){r=await runMinilm(d.task.token||0,d.task.layer||0);}else if(d.task.op==='weights_matvec'){r=await runWeightsMatvec(d.task.tensor,d.task.shard_index||0,d.task.shards||2,taskX(d.task));}else if(d.task.op==='weights_matvec_block'){r=await runWeightsMatvecBlock(d.task.items||[],d.task.shard_index||0,d.task.shards||1);}else{r=await runOp(d.task.op,iters);}}catch(e){r={ok:false,elapsed_ms:0,max_err:0,adapter:'error: '+String(e).slice(0,60)};log('task '+d.task.task_id+' ERR: '+r.adapter);}
+        let r;try{if(WORKER&&WORKER.cpu){r=await runCpuTask(d.task);}else if(d.task.op==='matvec_shard'){r=await runShard(d.task.shard_id||0,d.task.shards||1);}else if(d.task.op==='mlpblock'){r=await runBlock();}else if(d.task.op==='layernorm'){r=await runLayernorm();}else if(d.task.op==='softmax'){r=await runSoftmax();}else if(d.task.op==='minilm'){r=await runMinilm(d.task.token||0,d.task.layer||0);}else if(d.task.op==='weights_matvec'){r=await runWeightsMatvec(d.task.tensor,d.task.shard_index||0,d.task.shards||2,taskX(d.task));}else if(d.task.op==='weights_matvec_block'){r=await runWeightsMatvecBlock(d.task.items||[],d.task.shard_index||0,d.task.shards||1);}else{r=await runOp(d.task.op,iters);}}catch(e){r={ok:false,elapsed_ms:0,max_err:0,adapter:'error: '+String(e).slice(0,60)};log('task '+d.task.task_id+' ERR: '+r.adapter);}
         if(d.task.op==='minilm'){
           const lay=(d.task.layer||0)+1;
           if(r.ok&&(lay<2)){await fetch('api/wgpu/task/enqueue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'minilm',token:d.task.token||0,layer:lay})});}
@@ -4169,6 +4256,14 @@ mod tests {
             p.contains("c.latency_ms"),
             "capability line must show latency"
         );
+        // QWEN4 P2-3b: CPU-only worker mode (WASM fallback), opt-in testable.
+        for marker in [
+            "runCpuTask",
+            "browser-cpu",
+            "URLSearchParams(location.search).get('cpu')",
+        ] {
+            assert!(p.contains(marker), "missing CPU fallback marker: {marker}");
+        }
     }
 
     #[test]
