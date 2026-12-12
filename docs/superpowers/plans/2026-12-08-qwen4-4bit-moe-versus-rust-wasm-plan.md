@@ -82,7 +82,7 @@ GGUF (Q4_K_M, local)
 ### P2 WASM/WebGPU hybrid cluster
 - **P2-1** WASM Q4_K matmul kernel parity (routed experts) + JS glue minimization.
 - **P2-2** Worker protocol: capability/dtype/proof/latency, chunk fetch from mirror, no MTP.
-- **P2-3** Hybrid scheduler: CPU fallback, GPU preferred, partial distributed layers.
+- **P2-3** Hybrid scheduler: CPU fallback, GPU preferred, partial distributed layers. Hub-side covered: `ranked_peers` tiers (fresh EWMA → fresh proofs → stale proofs → probation) + f16 nudge, quota-aware best peer, block ops browser-only, poll fallback to any alive peer, shard groups; anchor `weights_matvec_cpu_fallback_reaches_ready_native_peer`. Remaining: page CPU-only worker mode (`startWorker` requires WebGPU) — needs a browser to verify.
 
 ### P3 Rusty engine full Qwen4 block graph
 - **P3-1** HC mix/combine wiring (real layout) with canaries.

@@ -3984,6 +3984,61 @@ mod tests {
     }
 
     #[test]
+    fn weights_matvec_cpu_fallback_reaches_ready_native_peer() {
+        // P2-3: no browser peer alive. A proof-carrying pi4-cpu agent must
+        // still receive heavyweight weights work (CPU fallback), not a
+        // no_ready_peer queue.
+        let dir = temp_dir("cpu_fallback");
+        let pi = peer_join(
+            &dir,
+            &json!({"adapter":"arm/cortex-a72","ua":"u","device_class":"pi4-cpu"}),
+        )
+        .expect("join pi");
+        let pid = pi["peer_id"].as_u64().unwrap();
+        {
+            let path = dir.join(TASKS_FILE);
+            let mut tasks = read_jsonl(&path);
+            tasks.push(json!({
+                "task_id": format!("mt-fake-{pid}"),
+                "status": "done",
+                "peer_id": pid,
+                "op": "matvec",
+                "done_ts": now_secs(),
+                "max_err_model": 5e-7,
+                "elapsed_ms": 10.0,
+                "mflops": 10.0,
+            }));
+            write_jsonl(&path, &tasks).unwrap();
+        }
+        let payload: Vec<u8> = [1.0f32, 0.0, 0.0, 1.0]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let s1 = crate::boxes::weight_store::store_chunk(&dir, &payload).expect("store");
+        let key = s1["key"].as_str().expect("key").to_string();
+        crate::boxes::weight_store::register_tensor(
+            &dir,
+            &json!({"tensor":"cpu.weight","dims":[2,2],"chunks":[key]}),
+        )
+        .expect("register");
+        let e = task_enqueue(
+            &dir,
+            &json!({"op":"weights_matvec","tensor":"cpu.weight","shards":1,"x":[1.0,2.0]}),
+        )
+        .expect("enqueue");
+        assert_eq!(
+            e["route_peer"].as_u64(),
+            Some(pid),
+            "CPU peer must be routed: {e}"
+        );
+        let tid = e["task_ids"][0].as_str().unwrap().to_string();
+        let p = peer_poll(&dir, &json!({"peer_id": pid})).expect("poll");
+        assert_eq!(p["task"]["task_id"], tid.as_str());
+        assert_eq!(p["task"]["op"], "weights_matvec");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn validate_report_accepts_minimal_and_rejects_missing() {
         let ok = json!({"task_id":"t1","peer":"browser-webgpu","elapsed_ms":12.5,"max_err":0.0});
         assert!(validate_report(&ok).is_ok());
