@@ -93,7 +93,7 @@ GGUF (Q4_K_M, local)
 ### P4 Manipulation (LoRA/NanoJev, no-MTP, 4-bit MoE)
 - **P4-M0** Manifest/spec only: manipulation contract (no weight mutation). **IN PROGRESS.**
 - **P4-M1** Activation steering hook (runtime, reversible, no file mutation), fixed-prompt A/B evidence.
-- **P4-M2** Routed-expert LoRA sidecar (Q4_K base immutable; delta in f32 at dequant/matmul boundary; Rust/WASM). **Rust side DONE** (`e5da4e1` rusty-engine: `src/lora.rs` `LoraDelta`/`LoraManifest`/`matvec_with_sidecar`, ticket `t-1797080002221076600`); WASM kernel optional delta buffer still pending.
+- **P4-M2** Routed-expert LoRA sidecar (Q4_K base immutable; delta in f32 at dequant/matmul boundary; Rust/WASM). **DONE** Rust side `e5da4e1` rusty-engine (`src/lora.rs` `LoraDelta`/`LoraManifest`/`matvec_with_sidecar`, ticket `t-1797080002221076600`) + WASM `mesh_lora_delta` `3329a53` GSV (ticket `t-1797081722362289800`).
 - **P4-M3** NanoJev/WSP tiny weight patch only with frozen battery + rollback + hash manifest (owner gate before apply).
 
 ### P5 End-to-end (gated)
