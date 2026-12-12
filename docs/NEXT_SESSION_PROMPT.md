@@ -1,5 +1,18 @@
 # Промпт наступної сесії (GSV)
 
+**Підготовка наступної сесії (веб-ресерч 2026-12-12):** зовнішній стан звірено —
+Qwen4 upstream уже стабільний у llama.cpp (PR #33626, b12969+), QSA-семантика
+(4-токенні пули, неповний хвіст-блок завжди видимий) збігається з нашим
+`qsa_cell_mask`, MCP-ревізія **2026-07-28** депрекує Logging/Roots/Sampling і
+робить ядро stateless, WSP став окремим дослідницьким полем (MIT CSAIL
+WeightCode/WeightBench), poolAI UIX краще робити через permission-extractor
+патерн. Повний дайджест з джерелами:
+[`gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md).
+Запропонована черга (owner pick): 1) poolAI UIX-8.2a jobs-write auth,
+2) QSA >8k live-прогін, 3) WeightBench-informed Qwen4 battery,
+4) MCP 2026-07-28 alignment note, 5) MoE cross-precision research note.
+Безпечна черга GSV на цю мить порожня (CLN-1, P5-2, P4-M3 canary закриті).
+
 **Сесія 2026-12-12 (free drain: FF-34..FF-42 + QWEN4 P3-6w/P2-1c):** gsv-fruttyfly -
 тюнінг-черга FF-34..FF-37 закрита (value-ordered blind fallback, чесна нагорода
 compile-раунду, 3 епізоди + in-flight кнопка; повторний вимір: rounds `[4,5,4,4,4]`
