@@ -81,8 +81,8 @@ GGUF (Q4_K_M, local)
 
 ### P2 WASM/WebGPU hybrid cluster
 - **P2-1** WASM Q4_K matmul kernel parity (routed experts) + JS glue minimization. Kernel + parity done (QWEN4-VERSUS-P2-1a); page wiring feature-detected (P2-1b); artifact rebuild pending (wasm-opt hangs in the agent harness).
-- **P2-2** Worker protocol: capability/dtype/proof/latency, chunk fetch from mirror, no MTP.
-- **P2-3** Hybrid scheduler: CPU fallback, GPU preferred, partial distributed layers. Hub-side covered: `ranked_peers` tiers (fresh EWMA → fresh proofs → stale proofs → probation) + f16 nudge, quota-aware best peer, block ops browser-only, poll fallback to any alive peer, shard groups; anchor `weights_matvec_cpu_fallback_reaches_ready_native_peer`. Remaining: page CPU-only worker mode (`startWorker` requires WebGPU) — needs a browser to verify.
+- **P2-2** Worker protocol: capability/dtype/proof/latency, chunk fetch from mirror, no MTP. Done: capability wire exposes adapter/device_class/features, dtypes, proofs_fresh/proofs_total and R1 latency_ms (P2-2a/P2-2b); chunk fetch from mirror already existed (octet-stream + sha256 + IndexedDB); no MTP path.
+- **P2-3** Hybrid scheduler: CPU fallback, GPU preferred, partial distributed layers. Hub-side covered: `ranked_peers` tiers (fresh EWMA → fresh proofs → stale proofs → probation) + f16 nudge, quota-aware best peer, block ops browser-only, poll fallback to any alive peer, shard groups; anchor `weights_matvec_cpu_fallback_reaches_ready_native_peer`. Page CPU-only WASM worker mode implemented and E2E-verified in the in-app browser (P2-3b, `?cpu=1`: probe ops + hub-verified minilm chain, 19 done / 0 failed).
 
 ### P3 Rusty engine full Qwen4 block graph
 - **P3-1** HC mix/combine wiring (real layout) with canaries.
