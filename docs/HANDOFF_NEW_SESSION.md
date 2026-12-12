@@ -1,5 +1,16 @@
 # Передача контексту новій сесії (GSV)
 
+**Оновлення 2026-12-12 (QWEN4 drain, owner «продовжуй по планах»):** QWEN4 4-bit
+Versus/Rust band продовжено: P4-M2 LoRA sidecar (`e5da4e1` rusty-engine) + WASM
+`mesh_lora_delta` (`3329a53`), P0-3 mirror manifest (`0a41fa8`), P3-8a Qwen4
+expert-pack reader (`df720c6`) + pack-backed experts у `qwen4-greedy`
+(`762946d`, live A/B ідентичний на 40/40 шарах; pack 97 s vs GGUF 122 s, один
+прогін), P0-1 вирішено **A** (shexp Q8_0; контракт = routed experts). Паралельно
+gsv-fruttyfly доведено до багатокрокового coding-епізоду (FF-21…FF-33), черга
+наступного бенду: `gsv-fruttyfly/docs/TUNING_RESEARCH_2026-12-12.md` §5. Усі три
+репо запушено в кінці сесії 2026-12-12. Деталі плану:
+`docs/superpowers/plans/2026-12-08-qwen4-4bit-moe-versus-rust-wasm-plan.md`.
+
 **Оновлення 2026-11-29 (ECO-11):** 20 тікетів `ECO-11.x` створено з read-only аудиту
 16 проєктів; **усі 20 закрито** — 18 free-lane + rusty-engine CI і poolAI credentials за явним
 owner go «продовжуй». Включно з warn-only `[lints.cargo]` у 7 workspaces (ECO-11.14…11.20),
