@@ -154,4 +154,10 @@ Full history: rusty-engine `docs/HANDOFF_NEW_SESSION.md`.
   `cargo test --release --test qwen4_parity -- --ignored` — France top-5 anchor **ok**
   (119.67 s) and `2+2=` 8-token sequence anchor **ok** (141.14 s). Numerics-only;
   no G13/quality claim. **P5-3 claim stays gated** (P4-M3 weight patch not attempted).
+- **P5-2 deterministic layer parity** in rusty-engine `1a9ff3c`:
+  `layer_inputs_match_llama_cpp_oracle` (`#[ignore]`, `--release`) runs the llama.cpp
+  oracle and rusty on the France prompt and compares the `[token][layer][n_embd]`
+  residual streams (layer 0 bit-identical; 5% relative max-error budget for the
+  llama.cpp q8_1 activation quantization). Measured worst rel **3.9%** (layer 35),
+  40/40 layers under budget; `cargo xtask check` green.
 
