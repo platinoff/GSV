@@ -141,6 +141,17 @@ The P3-6 checkboxes above are historical: P3-6i..v are done in rusty-engine
 `e30dc27` sequence parity, `58088aa` op dumps, `123be34` head skip, `ac33d5e`,
 `6855b5e`, `6d47629`, `9763e1e`, `fce7bb7`, `9bb6d3f`) plus P3-6w (`3fbfa5a`, QSA
 helper + tests). P3-8a/b and P4-M0..M2 are done; P2-1c (`94286e8`) adopted the
-mesh-wasm artifact. Remaining: owner-gated (P4-M3, P5) and the CLN-1 clippy debt.
+mesh-wasm artifact. Remaining: owner-gated (P4-M3, P5).
 Full history: rusty-engine `docs/HANDOFF_NEW_SESSION.md`.
+
+### CLN-1 + P5 evidence (2026-12-12, owner go)
+
+- **CLN-1 done** in GSV `f3ca7de`: `moe_forward.rs` lint debt (`unnecessary_cast`,
+  `needless_range_loop`, `manual_div_ceil`, `useless_vec`, `chunks_exact` → `as_chunks`,
+  `#[allow(too_many_arguments)]` on the reference/mesh kernels) + xtask range patterns.
+  `cargo clippy --all-targets -- -D warnings` clean; `cargo test` exit 0 (629 lib).
+- **P5 evidence re-run** (read-only, owner go 2026-12-12): rusty-engine HEAD `97430f2`,
+  `cargo test --release --test qwen4_parity -- --ignored` — France top-5 anchor **ok**
+  (119.67 s) and `2+2=` 8-token sequence anchor **ok** (141.14 s). Numerics-only;
+  no G13/quality claim. **P5-3 claim stays gated** (P4-M3 weight patch not attempted).
 
