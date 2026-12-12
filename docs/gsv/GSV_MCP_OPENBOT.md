@@ -208,6 +208,33 @@ Galaxy discovery and stand-smoke keep working. Stdio does not issue HTTP session
 
 No secrets in tool output (`omni.toml` keys stay redacted). POST body cap and CSRF do not apply to stdio; HTTP `/mcp` stays loopback unless `--allow-lan`.
 
+## MCP 2026-07-28 alignment note (docs-only, 2026-12-12)
+
+The **2026-07-28** revision (previous: 2025-11-25) reshapes MCP around a stateless core. This server declares `PROTOCOL_VERSION = "2025-03-26"` (`src/mcp.rs`) and speaks the classic handshake, so nothing breaks today; the point of this note is that the next MCP band must not build on features the revision removed. Source of record: [modelcontextprotocol.io specification](https://modelcontextprotocol.io/specification/2026-07-28) + changelog (SEPs 2567, 2575, 2322, 2663, 2549, 2243, 2577).
+
+What changes upstream:
+
+- **Stateless core.** `initialize` / `notifications/initialized` handshake removed; every request carries the protocol version and client capabilities in `_meta` (`io.modelcontextprotocol/protocolVersion`, `io.modelcontextprotocol/clientCapabilities`, `clientInfo`), servers identify themselves in result `_meta` (`serverInfo`), and a version mismatch returns `UnsupportedProtocolVersionError`.
+- **`server/discover`** is now a MUST RPC (supported versions, capabilities, identity).
+- **Streamable HTTP:** `Mcp-Session-Id` removed; the `GET` endpoint and `resources/subscribe` / `resources/unsubscribe` are replaced by **`subscriptions/listen`** (one long-lived POST-response stream, opt-in notification types, tagged with `subscriptionId`).
+- **Removed:** `ping`, `logging/setLevel`, `notifications/roots/list_changed`. Log level is per request via `_meta` `io.modelcontextprotocol/logLevel`; servers MUST NOT emit `notifications/message` for requests that did not include it.
+- **Multi Round-Trip Requests (MRTR)** replace server-initiated requests; every result carries `resultType` (`complete` | `input_required`).
+- **Minor but wiring-relevant:** required `Mcp-Method` / `Mcp-Name` POST headers (+ `x-mcp-header`), `ttlMs` / `cacheScope` on list/read results, no SSE `Last-Event-ID` redelivery, and the error-code split `-32020` HeaderMismatch / `-32021` MissingRequiredClientCapability / `-32022` UnsupportedProtocolVersion.
+- **Deprecated (12-month window):** Roots, Sampling, Logging; also the HTTP+SSE transport.
+
+Our surface against that:
+
+| Ours | 2026-07-28 | Next MCP band action |
+|---|---|---|
+| `PROTOCOL_VERSION 2025-03-26` + `initialize` handshake | removed for the new revision | add a stateless path; keep legacy negotiation for current Cursor / OpenCode / Grok |
+| `Mcp-Session-Id`, session `GET` SSE hold, `DELETE /mcp` | removed | legacy-only; new path stateless; subscriptions via `subscriptions/listen` |
+| `logging/setLevel` + `notifications/message` | Logging deprecated, method removed | read per-request `_meta.logLevel`; keep the legacy method during the deprecation window |
+| `resources/subscribe` / `unsubscribe` | replaced | mount `subscriptions/listen` beside the legacy methods |
+| `ping` | removed | drop in the new path |
+| custom JSON-RPC, no SDK | `resultType` + `_meta` tightened | add `resultType: "complete"` + `serverInfo` `_meta` on the new path |
+
+This note lives in `gsv://docs/mcp-openbot`; no new `gsv://` URI was added, so the tool/resource surface is unchanged (`62==62`).
+
 ## Security
 
 - Default bind remains `127.0.0.1`. `/mcp` must not widen LAN without `--allow-lan`.
