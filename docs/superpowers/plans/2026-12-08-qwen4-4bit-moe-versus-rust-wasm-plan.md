@@ -128,7 +128,7 @@ GGUF (Q4_K_M, local)
 - [ ] P3-6k Weight cache/mmap strategy (safe for 7.4GB): mmap GGUF/read-only cache, keep experts streamed.
 - [ ] P3-6l Chat-template + EOS + greedy smoke on prompt tokens.
 - [ ] P3-7 Oracle parity (RAM-safe node): llama.cpp b12969+ mmap/lazy --reasoning off logits/tensor dump vs Rusty.
-- [ ] P3-8 Versus hybrid: wire streamed 4-bit experts into Rusty forward path (reuse packs/range reads). **P3-8a DONE** `df720c6` rusty-engine (Qwen4 expert-pack reader + sha256 fail-closed, ticket `t-1797083667363785600`); **P3-8b DONE** `762946d` + `63ee500` rusty-engine (`RUSTY_EXPERT_PACK_DIR` in `qwen4-greedy`, live A/B identical next token/top5 on the real model; full 40/40-layer A/B identical; 1-token run pack 97 s vs GGUF 122 s wall, single run, no benchmark claim; ticket `t-1797085014908336800`).
+- [ ] P3-8 Versus hybrid: wire streamed 4-bit experts into Rusty forward path (reuse packs/range reads). **P3-8a DONE** `df720c6` rusty-engine (Qwen4 expert-pack reader + sha256 fail-closed, ticket `t-1797083667363785600`); **P3-8b DONE** `762946d` + `63ee500` rusty-engine (`RUSTY_EXPERT_PACK_DIR` in `qwen4-greedy`, live A/B identical next token/top5 on the real model; full 40/40-layer A/B identical; 1-token run pack 97 s vs GGUF 122 s wall, single run, no benchmark claim; ticket `t-1797085014908336800`); **P3-6w DONE** `3fbfa5a` rusty-engine (QSA cell-mask selection extracted to `qwen4exp::qsa_cell_mask` + 6 unit tests, NaN-safe stable ordering; ticket `t-1797096337442983000`).
 
 ### Constraints unchanged
 No MTP. No G13/quality claim. No 20GB full load on 7.4GB node. Owner-gated: P0-1 4-bit scope for shexp/PLE, oracle node, ECO-8.2 upstreaming.
