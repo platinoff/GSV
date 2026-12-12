@@ -1,5 +1,17 @@
 # Промпт наступної сесії (GSV)
 
+**Сесія 2026-12-12 (free drain: FF-34..FF-42 + QWEN4 P3-6w/P2-1c):** gsv-fruttyfly -
+тюнінг-черга FF-34..FF-37 закрита (value-ordered blind fallback, чесна нагорода
+compile-раунду, 3 епізоди + in-flight кнопка; повторний вимір: rounds `[4,5,4,4,4]`
+без змін, rewards `[4.0,4.0,4.0,3.9,4.0]`) і completeness band FF-38..FF-42
+(seed+toggle навчання в лабі, FlyWire import CLI, bench-панель, connectome
+export/validate, checkpoint export/import) - **246 тестів**, усі тікети закрито.
+QWEN4: P3-6w (`3fbfa5a`, QSA cell-mask helper + 6 тестів) і P2-1c (`94286e8`,
+артефакт `mesh-wasm.wasm` 21 154 B прийнято в контракт; live `:9999` уже віддавав
+його). Відкрито на борді: **CLN-1** clippy-борг `moe_forward.rs` (перший safe
+пункт наступної сесії) і старі owner-gated `QWEN4-OWNER-14` / P6.2. Усі репо
+clean/pushed.
+
 **Сесія 2026-11-30 (AGI-12 — сталевий стан + хендсофф, product pick GSV):** живий аудит
 MCP/MSYS2: хаб `:9999` **up** v0.249.0 (`version_lag=false`, 62/62 tools), watchdog pid 8592
 alive, S: **24.3 GiB free** / target 30 GiB, **16/16 репо чисті** без ahead/behind (GSV
