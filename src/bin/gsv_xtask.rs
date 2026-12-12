@@ -1005,10 +1005,10 @@ fn main() -> ExitCode {
                     2 | 3 => {
                         f.seek(SeekFrom::Current(2)).map_err(|e| e.to_string())?;
                     }
-                    4 | 5 | 6 => {
+                    4..=6 => {
                         f.seek(SeekFrom::Current(4)).map_err(|e| e.to_string())?;
                     }
-                    10 | 11 | 12 => {
+                    10..=12 => {
                         f.seek(SeekFrom::Current(8)).map_err(|e| e.to_string())?;
                     }
                     8 => {

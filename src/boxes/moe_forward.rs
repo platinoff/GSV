@@ -806,10 +806,7 @@ pub fn rmsnorm(x: &[f64], weight: &[f64], eps: f64) -> Result<Vec<f64>, String> 
     }
     let ss = x.iter().map(|v| v * v).sum::<f64>() / (x.len() as f64);
     let inv = 1.0 / (ss + eps).sqrt();
-    Ok(x.iter()
-        .zip(weight)
-        .map(|(v, w)| v * inv * (*w as f64))
-        .collect())
+    Ok(x.iter().zip(weight).map(|(v, w)| v * inv * *w).collect())
 }
 
 pub fn residual_add(a: &[f64], b: &[f64]) -> Result<Vec<f64>, String> {
@@ -831,6 +828,7 @@ pub fn residual_add(a: &[f64], b: &[f64]) -> Result<Vec<f64>, String> {
 /// - w_down: [hc_lr * hc_dim] row-major [out, in]
 /// - w_up:   [hc_dim * hc_lr] row-major [out, in]
 /// - w_inject: [hc * hc_dim] row-major [out, in]
+#[allow(clippy::too_many_arguments)]
 pub fn hc_mix_reference(
     x: &[f64],
     n_embd: usize,
@@ -927,9 +925,9 @@ pub fn hc_combine_reference(
         return Err("hc_combine: bad shape".into());
     }
     let mut out = residual.to_vec();
-    for s in 0..hc {
+    for (s, &inj) in inject.iter().enumerate() {
         // master qwen4exp: w = 2*sigmoid(inject) (inject already scaled by 1/hc in mix)
-        let w = (1.0 / (1.0 + (-inject[s]).exp())) * 2.0;
+        let w = (1.0 / (1.0 + (-inj).exp())) * 2.0;
         let base = s * n_embd;
         for i in 0..n_embd {
             out[base + i] += block_out[i] * w;
@@ -967,6 +965,7 @@ pub fn swiglu(gate: &[f64], up: &[f64]) -> Result<Vec<f64>, String> {
 
 /// Hub-only shared-expert FFN core: `down(swiglu(gate(x), up(x)))`.
 /// Numerics-only reference path (no `ffn_gate_inp_shexp` semantics).
+#[allow(clippy::too_many_arguments)]
 pub fn shexp_ffn_core_reference(
     gate_raw: &[u8],
     gate_type: u32,
@@ -1045,6 +1044,7 @@ pub fn shexp_gate_scalar(x: &[f64], gate_inp_shexp: &[f32]) -> Result<f64, Strin
     Ok(1.0 / (1.0 + (-dot).exp()))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn shexp_gated_ffn_core_reference(
     gate_raw: &[u8],
     gate_type: u32,
@@ -1694,8 +1694,10 @@ pub async fn report_one_layer(
         let (down_raw, down_gt) = read(&format!("blk.{layer}.ffn_down_shexp.weight"))?;
         let (gate_inp_raw, _) = read(&format!("blk.{layer}.ffn_gate_inp_shexp.weight"))?;
         let gate_inp: Vec<f32> = gate_inp_raw
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
             .collect();
         let (g, shexp_out) = shexp_gated_ffn_core_reference(
             &gate_raw, gate_gt, 512, 2048, &up_raw, up_gt, 512, 2048, &down_raw, down_gt, 2048,
@@ -1890,8 +1892,10 @@ pub fn real_forward_reference_layer(
     f.read_exact(&mut raw)
         .map_err(|e| format!("router read: {e}"))?;
     let router_f32: Vec<f32> = raw
-        .chunks_exact(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
         .collect();
     let logits = router_logits(&router_f32, hidden)?;
     let chosen = top8_experts(&logits);
@@ -1969,8 +1973,10 @@ pub fn real_forward_reference_layer(
         let (down_raw, down_gt) = read(&format!("blk.{layer}.ffn_down_shexp.weight"))?;
         let (gate_inp_raw, _) = read(&format!("blk.{layer}.ffn_gate_inp_shexp.weight"))?;
         let gate_inp: Vec<f32> = gate_inp_raw
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
             .collect();
         let (g, shexp_out) = shexp_gated_ffn_core_reference(
             &gate_raw, gate_gt, 512, 2048, &up_raw, up_gt, 512, 2048, &down_raw, down_gt, 2048,
@@ -2051,8 +2057,10 @@ pub async fn real_forward_mesh_layer(
     f.read_exact(&mut raw)
         .map_err(|e| format!("router read: {e}"))?;
     let router_f32: Vec<f32> = raw
-        .chunks_exact(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
         .collect();
     let logits = router_logits(&router_f32, hidden)?;
     let mut chosen = top8_experts(&logits);
@@ -2128,8 +2136,10 @@ pub async fn real_forward_mesh_layer(
                     let (gate_inp_raw, _) =
                         read(&format!("blk.{layer}.ffn_gate_inp_shexp.weight"))?;
                     let gate_inp: Vec<f32> = gate_inp_raw
-                        .chunks_exact(4)
-                        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|b| f32::from_le_bytes(*b))
                         .collect();
                     let (_g, shexp_out) = shexp_gated_ffn_core_reference(
                         &gate_raw, gate_gt, 512, 2048, &up_raw, up_gt, 512, 2048, &down_raw,
@@ -2183,8 +2193,10 @@ pub async fn real_forward_mesh_layer(
             let (down_raw, down_gt) = read(&format!("blk.{layer}.ffn_down_shexp.weight"))?;
             let (gate_inp_raw, _) = read(&format!("blk.{layer}.ffn_gate_inp_shexp.weight"))?;
             let gate_inp: Vec<f32> = gate_inp_raw
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
                 .collect();
             let (g, shexp_out) = shexp_gated_ffn_core_reference(
                 &gate_raw, gate_gt, 512, 2048, &up_raw, up_gt, 512, 2048, &down_raw, down_gt, 2048,
@@ -2537,8 +2549,10 @@ pub async fn shexp_mesh_gated_forward(
     let mut raw = vec![0u8; 8192];
     f.read_exact(&mut raw).map_err(|e| format!("read: {e}"))?;
     let gate_inp: Vec<f32> = raw
-        .chunks_exact(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
         .collect();
     let gate_scalar = shexp_gate_scalar(hidden, &gate_inp)?;
     let gated: Vec<f64> = down_out.iter().map(|v| v * gate_scalar).collect();
@@ -2590,6 +2604,7 @@ pub async fn shexp_mesh_gated_forward(
     }))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn real_forward_mesh_all(
     client: &reqwest::Client,
     base: &str,
@@ -3060,7 +3075,7 @@ mod tests {
         let residual = x.clone();
         let block = vec![0.5, -0.5];
         let out_zero = hc_combine_reference(&residual, &block, &[0.0, 0.0], n_embd, hc).unwrap();
-        let plain = vec![1.0 + 0.5, 2.0 - 0.5, 3.0 + 0.5, 4.0 - 0.5];
+        let plain = [1.0 + 0.5, 2.0 - 0.5, 3.0 + 0.5, 4.0 - 0.5];
         for (a, b) in out_zero.iter().zip(plain.iter()) {
             assert!((a - b).abs() < 1e-9);
         }
@@ -3203,7 +3218,7 @@ mod tests {
             tensor_off: u64,
             nbytes: usize,
         ) -> Vec<u8> {
-            let data_start = ((data_offset + align - 1) / align) * align;
+            let data_start = data_offset.div_ceil(align) * align;
             let mut f = std::fs::File::open(path).unwrap();
             f.seek(SeekFrom::Start(data_start + tensor_off)).unwrap();
             let mut raw = vec![0u8; nbytes];
@@ -3246,7 +3261,7 @@ mod tests {
             tensor_off: u64,
             nbytes: usize,
         ) -> Vec<u8> {
-            let data_start = ((data_offset + align - 1) / align) * align;
+            let data_start = data_offset.div_ceil(align) * align;
             let mut f = std::fs::File::open(path).unwrap();
             f.seek(SeekFrom::Start(data_start + tensor_off)).unwrap();
             let mut raw = vec![0u8; nbytes];
@@ -3264,8 +3279,10 @@ mod tests {
         let down = read_raw(s2, 8753, 32, 20127133696, 1114112);
         let gate_inp_raw = read_raw(s3, 48022, 32, 3151456384, 8192);
         let gate_inp: Vec<f32> = gate_inp_raw
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
             .collect();
         let x: Vec<f64> = (0..2048).map(|i| ((i as f64) * 0.001).sin()).collect();
         let (g, out) = shexp_gated_ffn_core_reference(
@@ -3386,7 +3403,7 @@ mod tests {
             tensor_off: u64,
             nbytes: usize,
         ) -> Vec<u8> {
-            let data_start = ((data_offset + align - 1) / align) * align;
+            let data_start = data_offset.div_ceil(align) * align;
             let mut f = std::fs::File::open(path).unwrap();
             f.seek(SeekFrom::Start(data_start + tensor_off)).unwrap();
             let mut raw = vec![0u8; nbytes];
@@ -3398,8 +3415,10 @@ mod tests {
         let down = read_raw(s2, 8753, 32, 20127133696, 1114112);
         let gate_inp_raw = read_raw(s3, 48022, 32, 3151456384, 8192);
         let gate_inp: Vec<f32> = gate_inp_raw
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
             .collect();
         let (sg, shexp) = shexp_gated_ffn_core_reference(
             &gate, 8, 512, 2048, &up, 8, 512, 2048, &down, 8, 2048, 512, &x, &gate_inp,
