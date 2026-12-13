@@ -1,5 +1,10 @@
 # Промпт наступної сесії (GSV)
 
+**Навігація екосистеми → 100 % (актуальна, 2026-12-13):**
+[`gsv/ECOSYSTEM_100_PLAN_2026-12-13.md`](gsv/ECOSYSTEM_100_PLAN_2026-12-13.md) — стан усіх
+15 зареєстрованих дерев, master-таблиця «вільно до 100 % / owner-gated», черговість
+фаз 1–4. Відкривати цей план перед product pick.
+
 **Оновлення 2026-12-13 (ES-1 закрито):** батчований dense-prefill у `qwen4-greedy`
 (rusty-engine, opt-in `RUSTY_BATCH_PREFILL`) — HC mix + stateless-проєкції уваги/indexer
 одним matmul по рядках промпту; GDN/conv/KV/QSA/MoE лишаються token-ordered. A/B на
