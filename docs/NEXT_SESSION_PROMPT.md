@@ -9,7 +9,10 @@ wall **320 → 218 s**, I/O **133.9 → 73.8 GB**. **ES-3 закрито**: read
 — adopt: prefetch-overlap (ES-3-b), CLI prompt-prefix KV reuse (ES-3-c), QSA >8k вимір (ES-3-d);
 reject: pin-all RAM, expert skipping. **ES-2 закрито**: аудит показав, що `logging/setLevel`
 не гейтить жодної опційної фічі (лише legacy `notifications/message` + discovery/UI), docs
-оновлено, sync ok, 62==62. Далі: ES-3-b/c/d кандидати або owner pick; ES-4/ES-5 owner-gated.
+оновлено, sync ok, 62==62. **ES-4 note зроблено** (poolAI
+`docs/development/ES4_OPENRAFT_MIGRATION_DECISION_2026-12-13.md`): рекомендація тримати
+async-raft до openraft 1.0 / реального multi-node; сама міграція чекає owner. Далі:
+ES-3-b/c/d кандидати або owner pick; ES-5 owner-gated.
 
 **Підготовка наступної сесії (веб-ресерч 2026-12-12, після дренажу):** ця сесія закрила poolAI UI-чергу UIX-8.2a/8.2b/8.3/8.4/8.5/8.7 (усі `done`, запушено) і додала GSV-нотатки MCP 2026-07-28 + MoE cross-precision. Повний дайджест з джерелами та оновленою чергою:
 [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md).
