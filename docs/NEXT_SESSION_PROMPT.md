@@ -14,7 +14,9 @@ reject: pin-all RAM, expert skipping. **ES-2 закрито**: аудит пок
 async-raft до openraft 1.0 / реального multi-node; сама міграція чекає owner. **ES-8
 закрито**: KV-compression note ([`gsv/research/KV_COMPRESSION_NOTE_2026-12-13.md`](gsv/research/KV_COMPRESSION_NOTE_2026-12-13.md))
 — FP8-style KV лишається дефолтом, TurboQuant лише коли >8k прогін покаже KV як боттлнек.
-Далі: ES-3-b/c/d або ES-7 експеримент або owner pick; ES-5 owner-gated.
+**ES-7 експеримент закрито негативно**: K=16 кеш дає 3.3% wall (151→146 s), seed після
+prefill — 0% (146→146 s), вихід ідентичний; без зміни дефолтів (rusty-engine `ef2a5b2`).
+Далі: ES-3-b/c/d або owner pick; ES-5 owner-gated.
 
 **Підготовка наступної сесії (веб-ресерч 2026-12-12, після дренажу):** ця сесія закрила poolAI UI-чергу UIX-8.2a/8.2b/8.3/8.4/8.5/8.7 (усі `done`, запушено) і додала GSV-нотатки MCP 2026-07-28 + MoE cross-precision. Повний дайджест з джерелами та оновленою чергою:
 [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md).
