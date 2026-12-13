@@ -67,3 +67,68 @@ Numeric claims below are only what the sources state; no local measurement is cl
 | 3 | WeightBench-informed Qwen4 battery extension | GSV + rusty-engine | owner go for P4 |
 | 4 | MCP 2026-07-28 alignment note for `gsv://` docs | GSV | docs only |
 | 5 | MoE cross-precision cache research note | GSV | owner go before code |
+
+## Post-drain update (2026-12-12, session 2)
+
+Done and **pushed** this session: poolAI **UIX-8.2a** (jobs write auth +
+`RequireWriteJobs`), **8.2b** (`/ui/admin/jobs` write forms), **8.3**
+(`/ui/memory` register form), **8.4** (`POST /rewards` `write:all` + admin
+award form), **8.5** (`/ui/admin/ai-ml` honest disabled/live), **8.7**
+(role-aware nav + EN/UK + a11y) — board rows `done`, poolAI `main`
+`9df783529`. GSV: MCP 2026-07-28 alignment note + MoE cross-precision note
+(`6ef81ac`). OpenCode scratch note: `poolai-ui-core` still has 2
+pre-existing red tests at HEAD
+(`dashboard_patch_has_matching_en_uk_key_counts_ph_s228`,
+`ml::tests::build_metric_history_query_ph_s441`) unrelated to the UIX work.
+
+### UIX-8.6 `raft_rpc` wiring (next poolAI UI ticket) — research
+
+- **axum 0.8 state rule:** `Router::merge` / `nest` need the same state type,
+  but `Router::with_state` returns `Router<S2>` with `S2` chosen by the
+  caller. A sub-router that already has its own state can therefore be
+  merged into an outer `Router<ApiContext>` by annotating the result
+  ([axum routing docs](https://docs.rs/crate/axum/latest/source/src/docs/routing/with_state.md)).
+  Concrete shape: `create_raft_rpc_routes(node)` supplies the node and lets
+  the outer state be inferred, merged only when `AppState::raft_node()` is
+  attached.
+- **Real blocker:** nothing constructs `RaidRaftNode` at startup today
+  (`AppState.raft_node` is only set by `attach_raft_node_for_test`), so
+  route wiring alone has no live node. Node construction (cluster config,
+  storage, transport) is the actual decision.
+- **`async-raft` is unmaintained:** upstream issue #140 (“is async-raft
+  still under active development?”) is open since 2022.
+  [`openraft`](https://github.com/databendlabs/openraft) **0.10.2**
+  (2026-11-30) is the maintained descendant of the same code (MSRV 1.88,
+  Rust 2024 edition, API still pre-1.0). Do not deepen the `async-raft`
+  integration without an owner call; a migration is its own band.
+
+### QSA >8k live run (rusty-engine)
+
+- llama.cpp [#33836](https://github.com/ggml-org/llama.cpp/issues/33836) is
+  still open (updated 2026-12-10): on Vulkan the sparse flash-attention path
+  is only chosen for batches of ≤8 tokens; prompt batches scan the whole KV
+  cache (CUDA/Metal have the sparse gather path). A community Vulkan patch
+  gist exists, not merged. → Expect slow **prefill**, not wrong numbers;
+  record prefill tok/s and peak memory as the evidence.
+
+### WeightBench-informed Qwen4 battery
+
+- [WeightBench](https://arxiv.org/abs/2611.18553): 42 WSP tasks in 5 tracks
+  (reading, fixing, writing weights, recognizing impossible edits, data-free
+  compression), networks from 2K-parameter control policies to 7B language
+  models. Frontier result: agents can read small networks and write working
+  control policies without running them, but **cannot** patch language
+  models, compress them without data, or tell an impossible edit from a hard
+  one. → Our battery should start with small control policies + reading
+  tasks, include “impossible edit” rows, and never claim LM patching.
+
+### Revised next-session queue
+
+| Priority | Item | Product | Gate |
+|---|---|---|---|
+| 1 | UIX-8.6 `raft_rpc` wiring — design node construction first | poolAI | `raft` feature + contracts; owner call on cluster config |
+| 2 | QSA >8k live run (prefill-speed evidence) | rusty-engine | long run |
+| 3 | WeightBench-informed Qwen4 battery (small networks first) | GSV + rusty-engine | owner go for P4 |
+| 4 | UIX-8.8 full gate | poolAI | CI (`test-ci`, UX-3) |
+| 5 | `poolai-ui-core` 2 pre-existing red tests | poolAI | local fix, no ticket yet |
+

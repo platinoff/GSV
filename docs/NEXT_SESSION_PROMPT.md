@@ -1,17 +1,8 @@
 # Промпт наступної сесії (GSV)
 
-**Підготовка наступної сесії (веб-ресерч 2026-12-12):** зовнішній стан звірено —
-Qwen4 upstream уже стабільний у llama.cpp (PR #33626, b12969+), QSA-семантика
-(4-токенні пули, неповний хвіст-блок завжди видимий) збігається з нашим
-`qsa_cell_mask`, MCP-ревізія **2026-07-28** депрекує Logging/Roots/Sampling і
-робить ядро stateless, WSP став окремим дослідницьким полем (MIT CSAIL
-WeightCode/WeightBench), poolAI UIX краще робити через permission-extractor
-патерн. Повний дайджест з джерелами:
+**Підготовка наступної сесії (веб-ресерч 2026-12-12, після дренажу):** ця сесія закрила poolAI UI-чергу UIX-8.2a/8.2b/8.3/8.4/8.5/8.7 (усі `done`, запушено) і додала GSV-нотатки MCP 2026-07-28 + MoE cross-precision. Повний дайджест з джерелами та оновленою чергою:
 [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md).
-Запропонована черга (owner pick): 1) poolAI UIX-8.2a jobs-write auth,
-2) QSA >8k live-прогін, 3) WeightBench-informed Qwen4 battery,
-4) MCP 2026-07-28 alignment note, 5) MoE cross-precision research note.
-Безпечна черга GSV на цю мить порожня (CLN-1, P5-2, P4-M3 canary закриті).
+Черга наступної сесії: 1) **UIX-8.6** `raft_rpc` wiring (спершу дизайн побудови `RaidRaftNode`; axum 0.8 дозволяє merge станів через `with_state`-інференс; `async-raft` не підтримується, `openraft` 0.10.2 — окремий бенд), 2) **QSA >8k live-прогін** (очікуй повільний prefill: llama.cpp #33836 ще open, Vulkan sparse FA лише ≤8 токенів), 3) **WeightBench-informed Qwen4 battery** (спершу малі control policies + reading, not LM patching), 4) **UIX-8.8** повний гейт (потрібен CI), 5) 2 давні червоні тести `poolai-ui-core` (безі тікета).
 
 **Сесія 2026-12-12 (free drain: FF-34..FF-42 + QWEN4 P3-6w/P2-1c):** gsv-fruttyfly -
 тюнінг-черга FF-34..FF-37 закрита (value-ordered blind fallback, чесна нагорода
