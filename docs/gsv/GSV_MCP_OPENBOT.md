@@ -235,6 +235,12 @@ Our surface against that:
 
 This note lives in `gsv://docs/mcp-openbot`; no new `gsv://` URI was added, so the tool/resource surface is unchanged (`62==62`).
 
+**ES-2 audit (2026-12-13, code check):** `mcp_log_level` is read only by the
+`notifications/message` emitter (`src/mcp.rs` `push_log` filter) and by the `GET /mcp`
+discovery field + Galaxy UI card. No optional feature, tool or subscription is gated on
+`logging/setLevel`, so nothing had to be un-routed; the legacy method stays until the
+deprecation window ends and the new path reads `_meta.logLevel` per request.
+
 ## Security
 
 - Default bind remains `127.0.0.1`. `/mcp` must not widen LAN without `--allow-lan`.
