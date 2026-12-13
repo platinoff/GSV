@@ -1,5 +1,12 @@
 # Промпт наступної сесії (GSV)
 
+**Оновлення 2026-12-13 (ES-1 закрито):** батчований dense-prefill у `qwen4-greedy`
+(rusty-engine, opt-in `RUSTY_BATCH_PREFILL`) — HC mix + stateless-проєкції уваги/indexer
+одним matmul по рядках промпту; GDN/conv/KV/QSA/MoE лишаються token-ordered. A/B на
+реальному 35B split GGUF, 64-токенний промпт: top5 ідентичний `[561 733 1061 271 357]`,
+wall **320 → 218 s**, I/O **133.9 → 73.8 GB**. Черга ES далі: **ES-3** (Strata read-only
+review) → **ES-2** (MCP 2026-07-28 docs slice); ES-4/ES-5 owner-gated.
+
 **Підготовка наступної сесії (веб-ресерч 2026-12-12, після дренажу):** ця сесія закрила poolAI UI-чергу UIX-8.2a/8.2b/8.3/8.4/8.5/8.7 (усі `done`, запушено) і додала GSV-нотатки MCP 2026-07-28 + MoE cross-precision. Повний дайджест з джерелами та оновленою чергою:
 [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md).
 Черга наступної сесії: 1) **UIX-8.6** `raft_rpc` wiring (спершу дизайн побудови `RaidRaftNode`; axum 0.8 дозволяє merge станів через `with_state`-інференс; `async-raft` не підтримується, `openraft` 0.10.2 — окремий бенд), 2) **QSA >8k live-прогін** (очікуй повільний prefill: llama.cpp #33836 ще open, Vulkan sparse FA лише ≤8 токенів), 3) **WeightBench-informed Qwen4 battery** (спершу малі control policies + reading, not LM patching), 4) **UIX-8.8** повний гейт (потрібен CI), 5) 2 давні червоні тести `poolai-ui-core` (безі тікета).
