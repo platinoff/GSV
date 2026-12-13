@@ -4,16 +4,52 @@
 **Audience:** моделі з **безкоштовними** Zen/Go токенами в OpenCode (і будь-який MCP-агент, що працює з `gsv_mcp_openbot`).  
 **Canon host:** `S:/rust/GSV` · MCP stdio `target/live/gsv-mcp.exe` (`opencode.json`).
 
-## Owner preferred free models (2026-11-08)
+## Owner preferred free models (каталог звірено 2026-12-13)
 
-| Пріоритет | Модель (UI / Zen) | Роль |
-|-----------|-------------------|------|
-| 1 | **Flint 40B** (`flint40b` / Flint-40B) | оркестрація drain, Rust/docs, тікети |
-| 2 | **GLM 5.3** | архітектура, feasibility, довгі плани |
-| 3 | **DeepSeek 1017** (Zen free, якщо доступний) | код-фікси, вузькі патчі |
-| fallback | Big Pickle · DeepSeek V4 Flash Free · Nemotron 3 Ultra Free | коли preferred на 429 |
+The 2026-11-08 rows (`flint40b`, `glm-5.3`, `deepseek-1017`) no longer exist in the live
+OpenCode catalog. Live free lane (`tools.opencode.models`, provider `opencode`,
+2026-12-13): `muse-ember-1.1-free` · `subq-savant-1.4-free` (beta) ·
+`flint-v1.1-free` · `tidepool-alpha-free` · `hy4-flash-free` · `iceman-free` ·
+`deepseek-v4.1-flash-free` · `nemotron-3.5-super-vl-free` · `mimo-v2.6-flash-free` ·
+`nemotron-3.5-lightning-free` · `big-pickle`.
+
+| Пріоритет | Модель (live id) | Роль |
+|-----------|------------------|------|
+| 1 | **Flint v1.1 Free** (`opencode/flint-v1.1-free`) | оркестрація drain, Rust/docs, тікети |
+| 2 | **SubQ Savant 1.4 Free** (`opencode/subq-savant-1.4-free`, beta; variants low/high/max) | довгі контексти, research, цілісний drain великого репо в одному запиті |
+| 3 | **DeepSeek V4.1 Flash Free** (`opencode/deepseek-v4.1-flash-free`) | код-фікси, вузькі патчі |
+| fallback | Muse Ember 1.1 · Big Pickle · Mimo v2.6 Flash · Nemotron 3.5 Lightning | коли preferred на 429 |
+
+GLM живе в платному/Go лейні (`opencode-go/glm-5.4`, `opencode-go/glm-5.3-flash`), не в
+free-списку. Локальний гібрид — provider `gsv`: `lama-2.8` · `lama-1.5` · `rusty-05` ·
+`rusty-omni-1b`.
 
 Якщо ID у Zen UI відрізняється — бери рядок з `GET http://127.0.0.1:9999/api/omni/v1/models` / Zen picker; не вигадуй Omni `model=` для Zen-only рядків. Каталог: [`GSV_OMNI_CATALOG.md`](GSV_OMNI_CATALOG.md).
+
+## SubQ Savant 1.4 (free lane) — що це і як використовувати
+
+Звірено 2026-12-13 з [docs.subq.ai](https://docs.subq.ai/using-the-api/models),
+[subq.ai launch](https://subq.ai/introducing-subq-savant),
+[Vercel AI Gateway](https://vercel.com/changelog/subq-savant-1-4-now-available-on-ai-gateway) і
+[Sulat review](https://news.sulat.com/2026/12/07/subq-savant).
+
+- **Що**: reasoning-модель від Subquadratic, провайдер-сторона id `subq-savant-1.4`
+  (alias `subq-savant-latest`); в OpenCode безкоштовно як `opencode/subq-savant-1.4-free`
+  (beta) і `opencode-go/subq-savant-1.4-free`.
+- **Контекст**: до **4M токенів** разом для входу й виходу; SSA (Subquadratic Sparse
+  Attention) обирає позиції за змістом, тож кількість обчислень зростає лінійно, а не
+  квадратично (вендор: 575× менше prefill-FLOPs на attention-шар при 4M проти dense GQA).
+- **Поведінка**: завжди reasoning перед відповіддю (effort `low`/`high`/`max`, дефолт
+  `high`; вимкнути не можна), temperature фіксована на `1`, приймає текст, зображення й PDF,
+  віддає текст; підтримує function calling і structured outputs; OpenAI-сумісний API.
+- **Вендор-бенчмарки**: RULER@4M **92.6**, AA-LCR **84.5**, LongBench V2 **68**, DeepSWE
+  **66.4**, Fin-RATE 52.2, GPQA Diamond **92.4**; TTFT 45 s при 4M (вендор).
+- **Незалежний огляд** (Sulat, 2026-12-07): усі сховані факти знайдено на 128K…3.5M; виміряна
+  швидкість **57–109 tok/s** проти заявлених 386 і TTFT **47 s** при 1M проти заявлених 10 s.
+- **Для drain-у**: кидати весь релевантний контекст (HANDOFF, план, диф, довгу історію)
+  одним запитом замість стиснення; довгі reasoning-обміни коштують як output.
+- **Одна умова**: безкоштовний промо-період вендора закінчується 2026-12-13 (сьогодні) —
+  після цього безкоштовність залежить від OpenCode Zen, а не від SubQ.
 
 **Cooldown:** на Zen free `429` / `FreeUsageLimitError` → одразу switch на наступну preferred/fallback. Не крути той самий host.
 

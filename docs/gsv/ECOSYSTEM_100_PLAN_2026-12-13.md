@@ -17,10 +17,10 @@
 
 | Проєкт | HEAD | Стан | Вільно до 100 % | Owner / hardware gate |
 |---|---|---|---|---|
-| **GSV** (host) | `41747d7` | чистий, запушений | ES-3-d QSA >8k; ES-3-b overlap; FMT-2 (owner-питання, файл `./1` відсутній — звірити й закрити) | ES-5 auth; G13/G19; QWEN4-OWNER-14; PH-406/1206 |
-| **poolAI** | `e1f6a797a` | чистий (`.gitignore` M — чужа незакомічена правка, не чіпати) | P6.2 tests rewrite, UIX-8.8, UX-3 — усі **CI-only** на цьому боксі | UIX-4; ES-5 |
+| **GSV** (host) | `41747d7` | чистий, запушений | ES-3-d QSA >8k; ES-3-b overlap; ~~FMT-2~~ **закрито 2026-12-13** (файл `./1` відсутній і не трекається) | ES-5 auth; G13/G19; QWEN4-OWNER-14; PH-406/1206 |
+| **poolAI** | `e1f6a797a` | чистий (`.gitignore` M — чужа незакомічена правка, не чіпати) | P6.2 tests rewrite, UIX-8.8, UX-3 — усі **CI-only** на цьому боксі. **CI main червоний з run 1744** (`4e7b5975e`, security advisory cluster dalek/sqlite/lru/url/zip, 2026-12-11); 1747 (ui-core fix) і 1748 (docs-only) теж `failure` на Test Suite ubuntu+windows. Уточнено 2026-12-13 через публічний GitHub API (без токена читаються runs/jobs/steps/annotations, лише логи 403): у 1748 падає **тільки крок `Run tests (default) - Required`** (ubuntu exit 101, windows exit 1) — усі інші job-и зелені (clippy ×3, build ×3, no-features тести, OpenAPI gap, Pa11y-контракт, vision drift, ratio hold). Імена тестів без логів не видно → діагноз локальним `test-ci`, коли RAM звільниться | UIX-4; ES-5 |
 | **telenetis** | `b68a43c` | чистий | — | `:9800` relay down; bot-token rotate; reply ownership |
-| **llama-rs** | `f75e0e4` | чистий | ECO-8.2 bump зроблено | swarm-рядки потребують Pi/телефонів (Pi мертва); QWEN4-LLAMA-09/10 — після Qwen4 |
+| **llama-rs** | `f75e0e4` | чистий | ECO-8.2 bump зроблено, але **CI red на HEAD**: run 76 `failure` (job `windows`, крок `Check (xtask)`, 2026-12-12) — публічний API без токена показує job/step, логи 403; діагноз локальним `cargo xtask check` | swarm-рядки потребують Pi/телефонів (Pi мертва); QWEN4-LLAMA-09/10 — після Qwen4 |
 | **rusty-engine** | `30d6a1e` | чистий | QSA >8k прогін (ES-3-d) | PH-406/PH-1206; mmproj-ваги відсутні |
 | **gsv-fruttyfly** | `3bb67e3` | чистий | наступний бенд | owner pick (черга закрита) |
 | **LinFS** | `d62e58c` | чистий | — | **100 %: bands 200–212 ✅** |
@@ -29,7 +29,7 @@
 | **sport-forcast** | `7f337de` | чистий | сезонні оновлення таблиць (Poland R12, Germany MD7) | — |
 | **rebook** | `41fc692` | чистий | RB-черга локально | книга = owner-пріоритет; з GSV-борду RB не claim |
 | **ORR_DESKTOP** | `02af22f` | чистий (`master`) | P6 HW-енкодери (головний важіль) | залізо/драйвери |
-| **omniroute** | `e0227e5` | чистий (`release/v3.8.50`) | CI-3 Release-Green HARD failures | — |
+| **omniroute** | `e0227e5` → `b6347a2` | чистий (`release/v3.8.50`) | ~~CI-3 Release-Green HARD failures~~ **закрито 2026-12-13**: docs-all падав через видалений `llm.txt` (ECO-6 `50808b7`), файл відновлено (`b6347a2`), 42 i18n-дзеркала знову збігаються; CI-4 (tracking-issue step) уже виправлено `e0227e5` | — |
 | **adoreble_wifi** | `ea9dedc` | чистий | онбординг пірів (потрібні телефони) | ADO-5 phase 2 AP |
 | **mesh-node** | `53bf494` | чистий, **без remote** | — | remote; Pi мертва; не push |
 | freebeat.ai / platinoff-profile | `87daf9e` / `5d81430` | чисті | незареєстровані, поза чергою | — |

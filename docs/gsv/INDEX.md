@@ -8,6 +8,7 @@
 |---|---|
 | [`../HANDOFF_NEW_SESSION.md`](../HANDOFF_NEW_SESSION.md) | Сесійний HANDOFF — актуальний стан усієї екосистеми |
 | [`../NEXT_SESSION_PROMPT.md`](../NEXT_SESSION_PROMPT.md) | Промпт для нової сесії |
+| [`ECOSYSTEM_100_PLAN_2026-12-13.md`](ECOSYSTEM_100_PLAN_2026-12-13.md) | Навігація екосистеми → 100 %: master-таблиця станів, owner-gated рядки, черговість фаз |
 | [`SESSION_PRESET.md`](SESSION_PRESET.md) | Стислий операторський пресет: стан, команди, endpoints, відновлення хаба |
 | [`MESH_ROADMAP_TASKS_2026-11-19.md`](MESH_ROADMAP_TASKS_2026-11-19.md) | Список можливих завдань у планах (scope: хаб + bifrost #38; A–H, owner-гейти) |
 | [`MESH_FAILOVER_2026-11-20.md`](MESH_FAILOVER_2026-11-20.md) | Failover / dead-days & rejoin: proof_gate, HTTP, UI, rejoin checklist (#39) |
@@ -22,7 +23,7 @@
 | [`GSV_AGI_PATH.md`](GSV_AGI_PATH.md) | AGI-path: GSV як хаб, плагіни як супутники |
 | [`GSV_MCP_OPENBOT.md`](GSV_MCP_OPENBOT.md) | MCP-поверх (tools/resources/prompts) |
 | [`GSV_TECH_ROADMAP.md`](GSV_TECH_ROADMAP.md) | Band-roadmap GSV |
-| [`GSV_OPENCODE_FREE_AGENTS.md`](GSV_OPENCODE_FREE_AGENTS.md) | Free-token агенти (Flint/GLM/DeepSeek) + правила |
+| [`GSV_OPENCODE_FREE_AGENTS.md`](GSV_OPENCODE_FREE_AGENTS.md) | Free-token агенти (live каталог 2026-12-13: SubQ Savant 1.4 / Flint v1.1 / DeepSeek V4.1 Flash) + правила |
 
 ## Порядок усередині `docs/`
 
