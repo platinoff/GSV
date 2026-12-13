@@ -132,3 +132,16 @@ pre-existing red tests at HEAD
 | 4 | UIX-8.8 full gate | poolAI | CI (`test-ci`, UX-3) |
 | 5 | `poolai-ui-core` 2 pre-existing red tests | poolAI | local fix, no ticket yet |
 
+**Status 2026-12-12 (session 3):** item 1 **done** — owner chose disabled-by-default + env config;
+poolAI `raft` startup wiring and `/raft/*` merge landed with `cargo test-raft-ci` green.
+Item 5 **done** too — both `poolai-ui-core` red tests fixed (336/336 lib green).
+Item 2 **partially done / real run blocked**: `qsa_cell_mask` now has a >8k-cell unit test
+(8192 blocks + tail, budget 512 blocks kept), but a real >8k prefill on the 35B model is
+I/O-bound: the measured full-40-layer one-token path is ~100 s
+(`P3-8b`: 97 s pack / 122 s GGUF), so 8k tokens ≈ days on this 7.5 GB box. Record
+prefill tok/s + peak memory when a run is actually possible; do not claim numbers we
+have not measured.
+Item 3 has a docs-only plan now: [`WEIGHTBENCH_BATTERY_PLAN_2026-12-12.md`](WEIGHTBENCH_BATTERY_PLAN_2026-12-12.md)
+(track mapping, battery-v2 rows, owner gate P4). Remaining: UIX-8.8 (CI) and the owner go
+for the battery.
+

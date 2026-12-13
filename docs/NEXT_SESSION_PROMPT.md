@@ -4,6 +4,8 @@
 [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md).
 Черга наступної сесії: 1) **UIX-8.6** `raft_rpc` wiring (спершу дизайн побудови `RaidRaftNode`; axum 0.8 дозволяє merge станів через `with_state`-інференс; `async-raft` не підтримується, `openraft` 0.10.2 — окремий бенд), 2) **QSA >8k live-прогін** (очікуй повільний prefill: llama.cpp #33836 ще open, Vulkan sparse FA лише ≤8 токенів), 3) **WeightBench-informed Qwen4 battery** (спершу малі control policies + reading, not LM patching), 4) **UIX-8.8** повний гейт (потрібен CI), 5) 2 давні червоні тести `poolai-ui-core` (безі тікета).
 
+**Оновлення 2026-12-12 (сесія 3):** **UIX-8.6 закрито** в poolAI — raft-вузол вимкнений за замовчуванням, конфіг `POOLAI_RAFT_*`, `/raft/*` мержаться лише з прикріпленим вузлом; `cargo test-raft-ci` + `raft_integration` green, live `/raft/vote` 404→422. Черга далі: **QSA >8k**, **WeightBench battery**, **UIX-8.8** (CI), 2 червоні тести `poolai-ui-core`.
+
 **Сесія 2026-12-12 (free drain: FF-34..FF-42 + QWEN4 P3-6w/P2-1c):** gsv-fruttyfly -
 тюнінг-черга FF-34..FF-37 закрита (value-ordered blind fallback, чесна нагорода
 compile-раунду, 3 епізоди + in-flight кнопка; повторний вимір: rounds `[4,5,4,4,4]`
