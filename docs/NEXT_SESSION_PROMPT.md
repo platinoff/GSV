@@ -16,7 +16,9 @@ async-raft до openraft 1.0 / реального multi-node; сама мігр�
 — FP8-style KV лишається дефолтом, TurboQuant лише коли >8k прогін покаже KV як боттлнек.
 **ES-7 експеримент закрито негативно**: K=16 кеш дає 3.3% wall (151→146 s), seed після
 prefill — 0% (146→146 s), вихід ідентичний; без зміни дефолтів (rusty-engine `ef2a5b2`).
-Далі: ES-3-b/c/d або owner pick; ES-5 owner-gated.
+**ES-3-c закрито**: opt-in prompt-state reuse у `qwen4-greedy` (`RUSTY_QWEN4_STATE_DIR`,
+rusty-engine `30d6a1e`) — повторний промпт пропускає prefill, продовження біт-ідентичне.
+Далі: ES-3-b (prefetch overlap) або ES-3-d (QSA >8k вимір) або owner pick; ES-5 owner-gated.
 
 **Підготовка наступної сесії (веб-ресерч 2026-12-12, після дренажу):** ця сесія закрила poolAI UI-чергу UIX-8.2a/8.2b/8.3/8.4/8.5/8.7 (усі `done`, запушено) і додала GSV-нотатки MCP 2026-07-28 + MoE cross-precision. Повний дайджест з джерелами та оновленою чергою:
 [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md).
