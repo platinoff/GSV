@@ -4,8 +4,11 @@
 (rusty-engine, opt-in `RUSTY_BATCH_PREFILL`) — HC mix + stateless-проєкції уваги/indexer
 одним matmul по рядках промпту; GDN/conv/KV/QSA/MoE лишаються token-ordered. A/B на
 реальному 35B split GGUF, 64-токенний промпт: top5 ідентичний `[561 733 1061 271 357]`,
-wall **320 → 218 s**, I/O **133.9 → 73.8 GB**. Черга ES далі: **ES-3** (Strata read-only
-review) → **ES-2** (MCP 2026-07-28 docs slice); ES-4/ES-5 owner-gated.
+wall **320 → 218 s**, I/O **133.9 → 73.8 GB**. **ES-3 закрито**: read-only огляд Strata
+([`gsv/research/STRATA_DESIGN_REVIEW_2026-12-13.md`](gsv/research/STRATA_DESIGN_REVIEW_2026-12-13.md))
+— adopt: prefetch-overlap (ES-3-b), CLI prompt-prefix KV reuse (ES-3-c), QSA >8k вимір (ES-3-d);
+reject: pin-all RAM, expert skipping. Черга ES далі: **ES-2** (MCP 2026-07-28 docs slice);
+ES-4/ES-5 owner-gated.
 
 **Підготовка наступної сесії (веб-ресерч 2026-12-12, після дренажу):** ця сесія закрила poolAI UI-чергу UIX-8.2a/8.2b/8.3/8.4/8.5/8.7 (усі `done`, запушено) і додала GSV-нотатки MCP 2026-07-28 + MoE cross-precision. Повний дайджест з джерелами та оновленою чергою:
 [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md).
