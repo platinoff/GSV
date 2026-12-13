@@ -6,6 +6,8 @@
 
 **Оновлення 2026-12-12 (сесія 3):** **UIX-8.6 закрито** в poolAI — raft-вузол вимкнений за замовчуванням, конфіг `POOLAI_RAFT_*`, `/raft/*` мержаться лише з прикріпленим вузлом; `cargo test-raft-ci` + `raft_integration` green, live `/raft/vote` 404→422. Черга далі: **QSA >8k**, **WeightBench battery**, **UIX-8.8** (CI), 2 червоні тести `poolai-ui-core`.
 
+**План оновлень екосистеми (веб-ресерч, 2026-12-12, сесія 3):** [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-12.md) розділ «Ecosystem steady-state review + upgrade plan» — стіни сталого стану по продуктах, виписки з YouTube-списку (лише назви), веб-джерела (Strata, NInfer, EAGLE-4, TurboQuant, KTransformers, openraft) і тікет-черга **ES-1…ES-8**. P0: **ES-1** батчований dense-prefill у `qwen4-greedy` (заміна per-token `matvec_*` на `matmul_*`; розблоковує вимір QSA >8k), **ES-3** read-only дизайн-огляд Strata, **ES-2** MCP 2026-07-28 зріз. Owner-gated: **ES-4** міграція на openraft, **ES-5** auth для `/raft/*`. Наступна сесія створює тікети на борді й виконує по одному з push+самарі.
+
 **Сесія 2026-12-12 (free drain: FF-34..FF-42 + QWEN4 P3-6w/P2-1c):** gsv-fruttyfly -
 тюнінг-черга FF-34..FF-37 закрита (value-ordered blind fallback, чесна нагорода
 compile-раунду, 3 епізоди + in-flight кнопка; повторний вимір: rounds `[4,5,4,4,4]`
