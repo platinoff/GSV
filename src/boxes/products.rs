@@ -232,9 +232,11 @@ fn push_row(
 /// Discover environment projects (workspace → siblings → kit). Dedup by path.
 /// Kit-wiring audit (Kit-Eco 3): a registered plugin window must load the GSV
 /// kit from its root `opencode.json` — `instructions[0]` = `S:/rust/GSV/AGENTS.md`,
-/// `skills.paths` contains the kit dir, and `mcp.gsv_mcp_openbot` is stdio on
+/// kit skills (native V2 `skills` array or V1 `skills.paths`), and
+/// `mcp.gsv_mcp_openbot` (native V2 `mcp.servers` or V1 flat `mcp`) stdio on
 /// `target/live/gsv-mcp.exe --repo-root S:/rust/GSV`. Kit-Eco 2 adds the other
-/// two clients: `.cursor/mcp.json` (hub HTTP :9999/mcp) and `.grok/config.toml`
+/// two clients: `.cursor/mcp.json` (hub HTTP :9999/mcp; Grok Build kept the
+/// `.cursor` paths after the 2026-11-30 rename) and `.grok/config.toml`
 /// (hub stdio + kit skills). Returns `ok`, `missing`,
 /// or `drift:<why>`; the host row and nested plugins are audited as `na` by the
 /// caller (the kit itself is the canon — the former nested Telenetis now lives
@@ -258,21 +260,30 @@ pub fn wiring_status(root: &Path) -> String {
     {
         why.push("instructions[0] != S:/rust/GSV/AGENTS.md".to_string());
     }
-    let skills_ok = v
-        .get("skills")
-        .and_then(|s| s.get("paths"))
-        .and_then(|p| p.as_array())
+    let skills = v.get("skills");
+    let skills_ok = skills
+        .and_then(|s| s.as_array())
         .map(|arr| {
             arr.iter()
                 .filter_map(|x| x.as_str())
                 .any(|s| norm(s) == "S:/rust/GSV/.agents/skills")
         })
-        .unwrap_or(false);
+        .unwrap_or(false)
+        || skills
+            .and_then(|s| s.get("paths"))
+            .and_then(|p| p.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|x| x.as_str())
+                    .any(|s| norm(s) == "S:/rust/GSV/.agents/skills")
+            })
+            .unwrap_or(false);
     if !skills_ok {
-        why.push("skills.paths lacks GSV kit".to_string());
+        why.push("skills lacks GSV kit (V2 array or V1 skills.paths)".to_string());
     }
-    let cmd: Vec<String> = v
-        .get("mcp")
+    let mcp = v.get("mcp");
+    let mcp_node = mcp.map(|m| m.get("servers").unwrap_or(m));
+    let cmd: Vec<String> = mcp_node
         .and_then(|m| m.get("gsv_mcp_openbot"))
         .and_then(|m| m.get("command"))
         .and_then(|c| c.as_array())

@@ -55,7 +55,7 @@ fn wiring_status_reports_missing_and_drift() {
     std::fs::write(dir.join("opencode.json"), "{}").unwrap();
     let drift = products::wiring_status(&dir);
     assert!(drift.contains("instructions"), "{drift}");
-    assert!(drift.contains("skills.paths"), "{drift}");
+    assert!(drift.contains("skills"), "{drift}");
     assert!(drift.contains("mcp.gsv_mcp_openbot"), "{drift}");
     assert!(drift.contains(".cursor/mcp.json"), "{drift}");
     assert!(drift.contains(".grok/config.toml"), "{drift}");
@@ -76,6 +76,14 @@ fn wiring_status_reports_missing_and_drift() {
     std::fs::write(
         dir.join(".grok/config.toml"),
         "[mcp_servers.gsv_mcp_openbot]\ncommand = \"S:/rust/GSV/target/live/gsv-mcp.exe\"\nargs = [\"--repo-root\", \"S:/rust/GSV\"]\n\n[skills]\npaths = [\"S:/rust/GSV/.agents/skills\"]\n",
+    )
+    .unwrap();
+    assert_eq!(products::wiring_status(&dir), "ok");
+
+    // Native OpenCode 2.x shape: skills array + mcp.servers.
+    std::fs::write(
+        dir.join("opencode.json"),
+        r#"{"instructions":["S:/rust/GSV/AGENTS.md","AGENTS.md"],"skills":["S:/rust/GSV/.agents/skills"],"mcp":{"servers":{"gsv_mcp_openbot":{"type":"local","command":["S:/rust/GSV/target/live/gsv-mcp.exe","--repo-root","S:/rust/GSV"],"cwd":"S:/rust/GSV"}}}}"#,
     )
     .unwrap();
     assert_eq!(products::wiring_status(&dir), "ok");

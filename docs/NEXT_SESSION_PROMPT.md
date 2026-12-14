@@ -5,8 +5,8 @@ URL+датами — [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md`](gsv/re
 Ключове: QSA sparse-prefill на upstream Vulkan дає +27–67 % на довгих промптах (issue
 #33836 ще open) → аудит нашого prefill gather; KV-дефолт FP8 підтверджено; openraft досі
 pre-1.0 (0.10.1); llama-rs MTP `eh_proj` — upstream-клас багів (#30696), bump не робити;
-WeightBench-план доповнено edit-cost/WRITE/META-02; kit-рішення OpenCode 2.x та
-Cursor→Grok Build — **owner-gated рядок на борді**.
+WeightBench-план доповнено edit-cost/WRITE/META-02; kit мігровано за owner go
+(`opencode.json` native V2, Cursor→Grok Build у каноні; див. `GSV_VDT_KIT.md`).
 
 **Навігація екосистеми → 100 % (актуальна, 2026-12-13):**
 [`gsv/ECOSYSTEM_100_PLAN_2026-12-13.md`](gsv/ECOSYSTEM_100_PLAN_2026-12-13.md) — стан усіх

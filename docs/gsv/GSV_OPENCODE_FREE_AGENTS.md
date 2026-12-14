@@ -1,6 +1,9 @@
 # OpenCode free agents — екосистема + плагіни
 
 **Status:** ECO-9 · **Date:** 2026-11-08  
+**OpenCode 2.x (2026-12-14):** проєктний конфіг у native V2 формі (`skills` array, `mcp.servers`);
+V1-форма ще приймається, але V1 plugins у V2 не запускаються. Деталі:
+[`GSV_VDT_KIT.md`](GSV_VDT_KIT.md) §«OpenCode 2.x + Grok Build migration».
 **Audience:** моделі з **безкоштовними** Zen/Go токенами в OpenCode (і будь-який MCP-агент, що працює з `gsv_mcp_openbot`).  
 **Canon host:** `S:/rust/GSV` · MCP stdio `target/live/gsv-mcp.exe` (`opencode.json`).
 

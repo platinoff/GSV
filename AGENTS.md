@@ -3,7 +3,7 @@
 Standalone Rust-first vision server **and VDT entry workspace** for registered
 Rust products. **Root:** `S:\rust\GSV` (sibling of PoolAI, not a subfolder).
 
-**Kit (rules / skills / `абракадабра` / `abrakadabra` / `agi`):** open **this** folder in Cursor / OpenCode / Grok Build. Canon —
+**Kit (rules / skills / `абракадабра` / `abrakadabra` / `agi`):** open **this** folder in Grok Build (the renamed Cursor app, 2026-11-30) / OpenCode / Grok CLI. Canon —
 [`docs/gsv/GSV_VDT_KIT.md`](docs/gsv/GSV_VDT_KIT.md). Product code may live in
 another tree (`S:\rust\poolAI`, …); the window being GSV does **not** mean the
 drain target is GSV — the skill asks first.
@@ -47,11 +47,11 @@ OpenCode defaults to PowerShell — **this repo forbids that**. All `cargo` / `g
 C:\msys64\usr\bin\bash.exe -lc 'команда'
 ```
 
-`абракадабра` / `abrakadabra` / `agi` in OpenCode uses the `question` tool (not Cursor AskQuestion). Skills: `.agents/skills/` (`opencode.json` → `skills.paths`). Plugin host: `.opencode/package.json` (`@opencode-ai/plugin`). **Do not auto-generate a product UI** — live Galaxy UI is `gsv-server` at `http://<local-addr>:9999/` (`127.0.0.1:9999` on this box; band 233 LAN-first, [`docs/gsv/GSV_ROUTES.md`](docs/gsv/GSV_ROUTES.md)).
+`абракадабра` / `abrakadabra` / `agi` in OpenCode uses the `question` tool (not AskQuestion). Skills: `.agents/skills` (`opencode.json` → `skills` array, native V2 shape). Plugin host: `.opencode/package.json` (`@opencode-ai/plugin`; V1 plugin SDK — V1 plugins do not run in OpenCode 2.x, port them first). **Do not auto-generate a product UI** — live Galaxy UI is `gsv-server` at `http://<local-addr>:9999/` (`127.0.0.1:9999` on this box; band 233 LAN-first, [`docs/gsv/GSV_ROUTES.md`](docs/gsv/GSV_ROUTES.md)).
 
 **Free-token ECO lane (owner 2026-11-08):** prefer OpenCode Zen **Flint 40B → GLM 5.3 → DeepSeek 1017** (then Zen free fallbacks). Start card: [`docs/gsv/GSV_OPENCODE_FREE_AGENTS.md`](docs/gsv/GSV_OPENCODE_FREE_AGENTS.md). `opencode.json` `instructions` load that file + HANDOFF. Never claim cancelled rebook RB-\* from the hub board. poolAI WSP/RL hybrid study = ticket **ECO-9.1**.
 
-Cursor ↔ OpenCode ↔ Grok: Cursor `AskQuestion` = OpenCode `question`; Grok asks in plain text (numbered list, no question tool). Shared kit git-canon is this repo; copy (not symlink) to `.cursor/skills/` and `.opencode/skills/` via `cargo xtask mirrors`; Grok reads the `.agents/skills/` canon directly (`[skills] paths` in `.grok/config.toml`, no copy).
+Grok Build (formerly Cursor) ↔ OpenCode ↔ Grok CLI: AskQuestion = OpenCode `question`; Grok asks in plain text (numbered list, no question tool). Grok Build still reads the `.cursor/*` paths (rules `.mdc`, skills, folder MCP) — the path names did not change with the rename. Shared kit git-canon is this repo; copy (not symlink) to `.cursor/skills/` and `.opencode/skills/` via `cargo xtask mirrors`; Grok reads the `.agents/skills/` canon directly (`[skills] paths` in `.grok/config.toml`, no copy).
 
 Grok Build: reads `AGENTS.md` + root `.mcp.json` natively; stdio MCP + skills paths live in `.grok/config.toml`; verify discovery with `grok inspect`. Same MSYS2 bash rule — never PowerShell.
 
@@ -59,7 +59,7 @@ Grok Build: reads `AGENTS.md` + root `.mcp.json` natively; stdio MCP + skills pa
 
 One MCP server serves Cursor / OpenCode / Grok — same tools, one surface. Canon: [`docs/gsv/GSV_MCP_OPENBOT.md`](docs/gsv/GSV_MCP_OPENBOT.md); live server state: `GET /mcp` (if `version_lag` > 0, recopy: `cargo xtask live`).
 
-- **Transport per client:** Cursor = Streamable HTTP `http://127.0.0.1:9999/mcp` (folder-scoped `.cursor/mcp.json`, never User MCP); OpenCode = stdio `opencode.json → mcp.gsv_mcp_openbot`; Grok = stdio `.grok/config.toml` (live copy `target/live/gsv-mcp.exe`). Do **not** `cargo run --bin gsv-mcp` (slow, cargo lock, second AppState).
+- **Transport per client:** Grok Build (formerly Cursor) = Streamable HTTP `http://127.0.0.1:9999/mcp` (folder-scoped `.cursor/mcp.json`, never User MCP); OpenCode = stdio `opencode.json → mcp.servers.gsv_mcp_openbot`; Grok CLI = stdio `.grok/config.toml` (live copy `target/live/gsv-mcp.exe`). Do **not** `cargo run --bin gsv-mcp` (slow, cargo lock, second AppState).
 - **Sandbox = this GSV repo:** preview/terminal/vision/xtask stay inside it; `gsv_products_*` is VDT-product allowlist only — no `products/open`, no tunnel, no User-scope Cursor MCP.
 - **Resources:** `gsv://vision/{manifest,feed,extensions}` + `gsv://docs/{mcp-openbot,handoff,next,fingerprints,post-always-on,rust-dev,omni-catalog,settings-telegram,solo-squad-jail,ranks,rules-check,vdc,agi-path}` (allowlist; `..` / `file://` → `-32602`). `gsv_vision_sync` notifies every subscribed `gsv://` URI.
 - **Prompts:** `gsv_status` · `gsv_vision_brief` · `gsv_drain`.

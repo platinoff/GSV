@@ -5,7 +5,7 @@
 
 ## Context
 
-Cursor / OpenCode підвантажують **правила і скіли з відкритого workspace**.
+Grok Build (formerly Cursor) / OpenCode підвантажують **правила і скіли з відкритого workspace**.
 Git-канон спільного кіта — **цей репо** (`.cursor/rules/`, `.agents/skills/`, marketplace skills).
 PoolAI тримає лише продуктовий шар + вказівник на kit.
 
@@ -44,6 +44,26 @@ Environment security first. Maximum Rust. Session law: `agi`. Canon: [`GSV_AGI_P
      тому per-plugin pick не ламається. Локальний provider `gsv` перелічує `lama-2.8`/`lama-1.5`/`rusty-05`.
    - **Крок після правки конфіга:** config читається один раз на старт — перезапустити opencode.
      Правило «folder MCP only» стосується Cursor User-scope; OpenCode user-config — легітимний шлях для kit-less вікон.
+
+## OpenCode 2.x + Grok Build migration (2026-12-14, owner go)
+
+Власник: «мігрувати зараз». Зроблено в цьому kit-вікні:
+
+- **`opencode.json` → native V2 shape:** `skills` = впорядкований масив (`.agents/skills`)
+  замість `skills.paths`; MCP під `mcp.servers.gsv_mcp_openbot` (stdio live copy).
+  V1-форма ще приймається OpenCode 2.x, тож плагінові вікна не ламаються.
+- **V1 plugins не запускаються у V2.** `.opencode/package.json` досі пінить
+  `@opencode-ai/plugin` 1.19.6, але локальних плагінів у `.opencode/plugins/` немає,
+  тому нічого не втрачено; портувати за [plugin migration guide](https://opencode.ai/build/plugins/migrate-v1),
+  коли плагін реально знадобиться. npm/Node на цьому боксі не встановлено.
+- **Cursor → Grok Build** (перейменування оголошено 2026-11-30). Шляхи `.cursor/*`
+  (rules `.mdc`, skills, folder `mcp.json`) лишаються чинними за документацією Grok Build;
+  перейменування тут — лише проза, не переїзд файлів.
+- **Плагінові вікна:** кожен `opencode.json` у sibling-репо лишається V1-форми до свого
+  наступного drain (V2 читає обидві). Не чіпати чужі дерева з цього вікна.
+- **Перевірка:** `opencode`/`grok` бінарників на PATH цього боксу немає (`Get-Command`
+  порожній), тому рантайм-верифікація (models, MCP, skills) — на боці власника після
+  перезапуску клієнта. Конфіг читається один раз на старт.
 
 ## Split (що куди)
 

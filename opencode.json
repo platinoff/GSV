@@ -5,14 +5,14 @@
     "docs/HANDOFF_NEW_SESSION.md",
     "AGENTS.md"
   ],
-  "skills": {
-    "paths": [".agents/skills"]
-  },
+  "skills": [".agents/skills"],
   "mcp": {
-    "gsv_mcp_openbot": {
-      "type": "local",
-      "command": ["S:/rust/GSV/target/live/gsv-mcp.exe", "--repo-root", "S:/rust/GSV"],
-      "cwd": "S:/rust/GSV"
+    "servers": {
+      "gsv_mcp_openbot": {
+        "type": "local",
+        "command": ["S:/rust/GSV/target/live/gsv-mcp.exe", "--repo-root", "S:/rust/GSV"],
+        "cwd": "S:/rust/GSV"
+      }
     }
   }
 }
