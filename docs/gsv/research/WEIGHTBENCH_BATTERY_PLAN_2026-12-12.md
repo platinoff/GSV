@@ -7,6 +7,12 @@ row is **owner-gated (P4)**.
 - WeightBench paper: [arXiv 2611.18553](https://arxiv.org/abs/2611.18553) (Marasini, Khadka, Rahimi)
 - Harness + task registry: [github.com/Aayush-Marasini/WeightBench](https://github.com/Aayush-Marasini/WeightBench) (MIT)
 
+**Sources added 2026-12-14 (re-verified):**
+- WeightCode: [arXiv 2611.25476](https://arxiv.org/abs/2611.25476) (v1 2026-11-19,
+  v2 2026-11-26) · [Gen-Verse/WeightCode](https://github.com/Gen-Verse/WeightCode)
+- Exploring Weight-Space Programming: [arXiv 2611.09382](https://arxiv.org/abs/2611.09382)
+  (2026-11-06) · [wsp-scope.github.io](https://wsp-scope.github.io/)
+
 ## What WeightBench measures
 
 42 seed-generated WSP tasks in 5 tracks, networks from 2K-parameter control
@@ -85,3 +91,26 @@ subset and use different subjects.
 
 Owner go on P4 → implement the 2K control-policy fixtures in Rust, wire them
 into a `wsp-battery` runner, then re-run `battery_v1` as the regression gate.
+
+## 2026-12-14 research update (WeightBench v2 played, three papers re-read)
+
+**Where we are now:** `src/wsp_bench.rs` + `rusty wsp-battery` in rusty-engine
+already play READ-01, FIX-01, META-01 and SYS-01 on the 1918-parameter MLP with a
+hash-chained ledger, and `battery_v1` has a live baseline, `--compare` and a
+patch canary (`docs/gsv/wsp-battery/battery_patch_canary_2026-12-14.md`).
+Confirmed by the papers: our negative canary result is the normal state, not a
+bug in our setup.
+
+**What the papers add that we do not have yet:**
+
+| Gap | Paper evidence | Proposed row / change |
+|---|---|---|
+| WRITE track | WeightBench TR-04: agents can synthesize working 2K policies; WeightCode installs new capabilities with weight programs (0→99.8% exact match, +8.84…17.62 ImageNet points) | `WB-WRITE-01`: synthesize a 2K bandit policy from the spec only, no training, reward floor on the frozen probe |
+| Paired META | WeightBench TR-03: telling an impossible edit from a hard one is a separate skill, mostly open | `WB-META-02`: paired fixable/impossible nets; both must be labelled correctly |
+| Structural edit cost | WeightBench score uses `u_edit` = min(L0 fraction, rank fraction), plus `D_col` collateral damage | ledger row records edited-param fraction and rank; a patch that exceeds its budget scores 0, not "hard" |
+| Rerun discipline | WeightCode: the same program rerun on 5 independent ViTs keeps 83–110% of the gain; copied fixed edits gain nothing | when a second independent model exists, the same edit program must rerun and keep ≥50% of the gain |
+| Held-out selection | Exploring WSP: 6/16 trajectories kept original weights; 9B Math +29.69 dev → −0.35 held-out | `battery_v1` stays mandatory before any edit is kept (already our rule) |
+
+**Do not add:** 7B subjects, GPU reasoning-loop rows, data-free compression as a
+release gate (WeightBench itself expects it to fail and we have no spare RAM).
+

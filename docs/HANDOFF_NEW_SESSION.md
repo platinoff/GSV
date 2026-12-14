@@ -1,5 +1,12 @@
 # Передача контексту новій сесії (GSV)
 
+**Оновлення 2026-12-14 (вебресерч-сесія):** 8 тем перевірено живими джерелами (URL+дата),
+дайджест: [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md) §7.
+Незмінні дефолти після звірки: KV = FP8-style; hot-set LRU+watermark (frequency-placement
+лише кандидат); openraft не мігруємо до 1.0. Нові owner-gated/вільні рядки: QSA prefill
+gather-аудит, WeightBench v2 extension, llama-rs MTP перевірка, kit OpenCode 2.x /
+Cursor→Grok Build. ES-3-d лишається єдиною виміряною дірою (41.48 % kept, 17 985 s).
+
 **Оновлення 2026-12-12 (QWEN4 drain, owner «продовжуй по планах»):** QWEN4 4-bit
 Versus/Rust band продовжено: P4-M2 LoRA sidecar (`e5da4e1` rusty-engine) + WASM
 `mesh_lora_delta` (`3329a53`), P0-3 mirror manifest (`0a41fa8`), P3-8a Qwen4

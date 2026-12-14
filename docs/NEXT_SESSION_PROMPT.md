@@ -1,5 +1,13 @@
 # Промпт наступної сесії (GSV)
 
+**Оновлення 2026-12-14 (вебресерч-сесія):** 8 тем перевірено живими джерелами, дайджест з
+URL+датами — [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md) §7.
+Ключове: QSA sparse-prefill на upstream Vulkan дає +27–67 % на довгих промптах (issue
+#33836 ще open) → аудит нашого prefill gather; KV-дефолт FP8 підтверджено; openraft досі
+pre-1.0 (0.10.1); llama-rs MTP `eh_proj` — upstream-клас багів (#30696), bump не робити;
+WeightBench-план доповнено edit-cost/WRITE/META-02; kit-рішення OpenCode 2.x та
+Cursor→Grok Build — **owner-gated рядок на борді**.
+
 **Навігація екосистеми → 100 % (актуальна, 2026-12-13):**
 [`gsv/ECOSYSTEM_100_PLAN_2026-12-13.md`](gsv/ECOSYSTEM_100_PLAN_2026-12-13.md) — стан усіх
 15 зареєстрованих дерев, master-таблиця «вільно до 100 % / owner-gated», черговість

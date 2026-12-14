@@ -17,11 +17,11 @@
 
 | Проєкт | HEAD | Стан | Вільно до 100 % | Owner / hardware gate |
 |---|---|---|---|---|
-| **GSV** (host) | `41747d7` | чистий, запушений | ES-3-d QSA >8k; ES-3-b overlap; ~~FMT-2~~ **закрито 2026-12-13** (файл `./1` відсутній і не трекається) | ES-5 auth; G13/G19; QWEN4-OWNER-14; PH-406/1206 |
+| **GSV** (host) | `90524d2` | чистий, запушений | ES-3-d QSA >8k; ES-3-b overlap; ~~FMT-2~~ **закрито 2026-12-13** (файл `./1` відсутній і не трекається) | ES-5 auth; G13/G19; QWEN4-OWNER-14; PH-406/1206 |
 | **poolAI** | `e1f6a797a` | чистий (`.gitignore` M — чужа незакомічена правка, не чіпати) | P6.2 tests rewrite, UIX-8.8, UX-3 — усі **CI-only** на цьому боксі. **CI main червоний з run 1744** (`4e7b5975e`, security advisory cluster dalek/sqlite/lru/url/zip, 2026-12-11); 1747 (ui-core fix) і 1748 (docs-only) теж `failure` на Test Suite ubuntu+windows. Уточнено 2026-12-13 через публічний GitHub API (без токена читаються runs/jobs/steps/annotations, лише логи 403): у 1748 падає **тільки крок `Run tests (default) - Required`** (ubuntu exit 101, windows exit 1) — усі інші job-и зелені (clippy ×3, build ×3, no-features тести, OpenAPI gap, Pa11y-контракт, vision drift, ratio hold). Імена тестів без логів не видно → діагноз локальним `test-ci`, коли RAM звільниться | UIX-4; ES-5 |
 | **telenetis** | `b68a43c` | чистий | — | `:9800` relay down; bot-token rotate; reply ownership |
 | **llama-rs** | `f75e0e4` | чистий | ECO-8.2 bump зроблено, але **CI red на HEAD**: run 76 `failure` (job `windows`, крок `Check (xtask)`, 2026-12-12) — публічний API без токена показує job/step, логи 403; діагноз локальним `cargo xtask check` | swarm-рядки потребують Pi/телефонів (Pi мертва); QWEN4-LLAMA-09/10 — після Qwen4 |
-| **rusty-engine** | `30d6a1e` | чистий | QSA >8k прогін (ES-3-d) | PH-406/PH-1206; mmproj-ваги відсутні |
+| **rusty-engine** | `dab3f97` | **ahead 1** (локальний commit, QWEN4-OWNER-14 забороняє push) | QSA >8k прогін (ES-3-d) | PH-406/PH-1206; mmproj-ваги відсутні |
 | **gsv-fruttyfly** | `3bb67e3` | чистий | наступний бенд | owner pick (черга закрита) |
 | **LinFS** | `d62e58c` | чистий | — | **100 %: bands 200–212 ✅** |
 | **GSV-WGPU** | `6400b01` | чистий, **без remote** | — | remote створює owner (не пушимо) |
@@ -33,6 +33,17 @@
 | **adoreble_wifi** | `ea9dedc` | чистий | онбординг пірів (потрібні телефони) | ADO-5 phase 2 AP |
 | **mesh-node** | `53bf494` | чистий, **без remote** | — | remote; Pi мертва; не push |
 | freebeat.ai / platinoff-profile | `87daf9e` / `5d81430` | чисті | незареєстровані, поза чергою | — |
+
+**Стан-звірка 2026-12-14 (`cargo xtask products --state`, S0):** GSV `90524d2` ·
+rusty-engine `dab3f97` **ahead 1** (owner gate) · poolAI `e1f6a797a` (dirty 1 = чужий
+`.gitignore`, не чіпати) · llama-rs `f75e0e4` (dirty 1, давнє) · rebook `41fc692` (dirty 5,
+локальна книжкова робота) · mesh-node `53bf494` (dirty 1, без remote) · решта чисті.
+S: 24 GiB вільно (поріг 12). Нових вільних рядків ця звірка не дала.
+
+**Ресерч-дайджест 2026-12-14:** [`research/NEXT_SESSION_RESEARCH_2026-12-14.md`](research/NEXT_SESSION_RESEARCH_2026-12-14.md) §7
+(8 тем з джерелами: WSP-папери, Qwen4/qwen4exp, QSA Vulkan sparse-prefill issue #33836,
+SubQ/Zen lane, openraft 0.10.1 / axum 0.8.8, MTP `eh_proj`, hostapd 4addr, MCP 2026-07-28 /
+OpenCode 2.5.1 / Grok Build 2.0.13).
 
 ## Ресерч-база
 
