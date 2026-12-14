@@ -204,6 +204,12 @@ release [b13156](https://github.com/ggml-org/llama.cpp/releases/tag/b13156) ·
 QSA prefill**: чи ми gather-имо обрані рядки, чи скануємо всі cell-и. KV-дефолт — без
 змін (FP8-style підтверджено).
 
+**Аудит виконано (2026-12-14):** [`QSA_PREFILL_AUDIT_2026-12-14.md`](QSA_PREFILL_AUDIT_2026-12-14.md) —
+наш prefill робить **mask-scan**, не gather (`src/bin/rusty.rs:1905-1934`): dot-product
+для прихованих cell-ів пропускається, але всі клітинки обходяться двічі на head, а value-цикл
+перевіряє маску 256×n разів. Патч-скетч (compact `selected` + swapped loops, очікувано
+біт-ідентично) готовий, але не застосований: rusty-engine `ahead 1` під QWEN4-OWNER-14.
+
 ### 7.4 OpenCode Zen free lane / SubQ Savant
 
 **Джерела:** [docs.subq.ai models](https://docs.subq.ai/using-the-api/models) ·
