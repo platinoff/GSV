@@ -1,0 +1,7 @@
+{"id":"uk-fact-1","category":"uk_fact","verdict":"fail","answer":"Киен.","secs":73.0949119}
+{"id":"uk-fact-2","category":"uk_fact","verdict":"fail","answer":"Іван Іванович Охотин.","secs":122.4892393}
+{"id":"math-1","category":"math","verdict":"fail","answer":"<think>\nDle am I asked: \"How many is 17*23? Only a number.\"\n\nI need to compute 17 *","secs":185.294672}
+{"id":"math-2","category":"math","verdict":"pass","answer":"<think>\nDleme: 123 + 456.\n\n123 + 456 = 579.\n","secs":190.0859595}
+{"id":"codegen-1","category":"code","verdict":"info","answer":"<think>\nWe need to find a Rust line that prints 391.\n In Rust, we can use println! to print numbers.\n Let's","secs":171.0369201}
+{"id":"ifeval-1","category":"instruction","verdict":"info","answer":"<think>\nHmm, the user is asking for a single sentence defining async in Rust. \n\nOkay, async in Rust is a concurrency model that allows functions to run","secs":182.0647644}
+{"id":"loop-1","category":"loop_probe","verdict":"info","answer":"множимо числа 17 і 23.\n1. Перший крок: визначимо, що потрібно обчислити — множимо","secs":199.1617988}
