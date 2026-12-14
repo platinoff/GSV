@@ -261,6 +261,14 @@ hc_head_norm}`, тобто на класі тензорів, який нам д�
 **Для нас:** ECO-8.2 лишається заблокованим; перед наступним bump перевірити
 резолюцію #30696. Сліпий bump заборонений.
 
+**Локальна звірка 2026-12-14:** ECO-8.2 bump уже зроблено 2026-12-12 (`llama-rs/Cargo.toml`
+`llama-cpp-sys-2 = "=0.1.161"`, патчі в `patches/llama-cpp-sys-2-0.1.161/`), а MTP draft
+E2E явно **поза скоупом** за Qwen4 no-MTP law. Отже наш `eh_proj` assert належить до того
+самого upstream-класу (#30696: null trunk tensors у draft-only MTP graph), upstream фіксу
+немає, але локально це вже не блокер: MTP не використовується. Якщо owner колись
+поверне MTP: обхід з issue — `--spec-type ngram-mod,draft-mtp` (тримає `load_mtp=true`),
+а guard перетворює segfault на типізовану помилку. Жодних змін у llama-rs не робив.
+
 ### 7.7 adoreble_wifi: WinRT TetheringManager / nl80211 4addr
 
 **Джерела:**
