@@ -315,3 +315,19 @@ OpenCode 1.x plugin-ланцюг і «Cursor» як Cursor. Міграція н�
 | adoreble | 4addr можливий на Linux AP | owner-gated як був |
 | Kit | OpenCode 2.x / Cursor→Grok Build | owner-gated борд-рядок |
 | Zen/SubQ | 4M shared in/out, денний ліміт | факти вільні, таблиця вже правильна |
+
+### 7.10 Результати сесії 2026-12-14/15 (після дайджесту)
+
+- **Kit мігровано** (owner go): `opencode.json` native V2 (`skills` array, `mcp.servers`),
+  wiring-контракт приймає V1+V2, Cursor→Grok Build у каноні, `products --wiring` 14/14 ok.
+  Рантайм-перевірка на боці власника (бінарників opencode/grok на цьому боксі немає).
+- **WeightBench v2**: `WB-WRITE-01` (`WriteFixture`) + `RowScore.edit_fraction` у rusty-engine
+  `b7d9c46`; `WB-META-02` уже був `MetaFixture`; `battery_v1` лишається held-out гейтом.
+- **QSA prefill аудит**: наш шлях робить mask-scan, не gather. Row-list патч + bitwise
+  еквівалентний тест запушено в rusty-engine `675b748`, `3ceebe4` (owner go 2026-12-15,
+  `origin/main` чистий). Повний модельний A/B ще чекає вікна.
+- **llama-rs CI**: локальний `cargo xtask check` = 0, run 76 не відтворюється; борд
+  `t-1797277929011214300` (логи недосяжні без auth).
+- **sport-forcast**: живе джерело ~R18 проти записаного R12; тур неповний, оновлення чекає
+  повного зрізу.
+- **openraft/axum/llama.cpp/KV** після звірки: без зміни дефолтів.

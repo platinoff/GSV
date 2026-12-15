@@ -1,12 +1,12 @@
 # Промпт наступної сесії (GSV)
 
-**Оновлення 2026-12-14 (вебресерч-сесія):** 8 тем перевірено живими джерелами, дайджест з
-URL+датами — [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md) §7.
-Ключове: QSA sparse-prefill на upstream Vulkan дає +27–67 % на довгих промптах (issue
-#33836 ще open) → аудит нашого prefill gather; KV-дефолт FP8 підтверджено; openraft досі
-pre-1.0 (0.10.1); llama-rs MTP `eh_proj` — upstream-клас багів (#30696), bump не робити;
-WeightBench-план доповнено edit-cost/WRITE/META-02; kit мігровано за owner go
-(`opencode.json` native V2, Cursor→Grok Build у каноні; див. `GSV_VDT_KIT.md`).
+**Оновлення 2026-12-15 (закриття вебресерч-сесії):** дайджест 8 тем з URL+датами і
+результатами сесії — [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md) §7–7.10.
+Запушено: kit native V2 (`opencode.json`, wiring V1+V2, Cursor→Grok Build), WeightBench v2
+`WB-WRITE-01` + `edit_fraction` (rusty-engine `b7d9c46`), QSA row-list патч + bitwise тест
+(`675b748`, `3ceebe4`; rusty-engine `origin/main` чистий за owner go). QSA повний A/B,
+sport-forcast оновлення таблиць і llama-rs CI-логи лишились owner/вікно-gated.
+Промпт нової сесії: [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-15.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-15.md).
 
 **Навігація екосистеми → 100 % (актуальна, 2026-12-13):**
 [`gsv/ECOSYSTEM_100_PLAN_2026-12-13.md`](gsv/ECOSYSTEM_100_PLAN_2026-12-13.md) — стан усіх

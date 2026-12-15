@@ -1,11 +1,13 @@
 # Передача контексту новій сесії (GSV)
 
-**Оновлення 2026-12-14 (вебресерч-сесія):** 8 тем перевірено живими джерелами (URL+дата),
-дайджест: [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md) §7.
-Незмінні дефолти після звірки: KV = FP8-style; hot-set LRU+watermark (frequency-placement
-лише кандидат); openraft не мігруємо до 1.0. Нові owner-gated/вільні рядки: QSA prefill
-gather-аудит, WeightBench v2 extension, llama-rs MTP перевірка, kit OpenCode 2.x /
-Cursor→Grok Build. ES-3-d лишається єдиною виміряною дірою (41.48 % kept, 17 985 s).
+**Оновлення 2026-12-15 (закриття вебресерч-сесії):** 8 тем перевірено живими джерелами
+(URL+дата), дайджест: [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md) §7–7.10.
+Запушено цією сесією: kit native V2, WeightBench v2 WRITE-01 + edit-cost, QSA row-list патч
++ bitwise тест (rusty-engine `3ceebe4`). Незмінні дефолти після звірки: KV = FP8-style;
+hot-set LRU+watermark (frequency-placement лише кандидат); openraft не мігруємо до 1.0.
+Відкрито: QSA повний A/B (вікно), sport-forcast таблиці (повний тур), llama-rs CI-логи
+(auth), poolAI CI. Промпт нової сесії:
+[`gsv/research/NEXT_SESSION_RESEARCH_2026-12-15.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-15.md).
 
 **Оновлення 2026-12-12 (QWEN4 drain, owner «продовжуй по планах»):** QWEN4 4-bit
 Versus/Rust band продовжено: P4-M2 LoRA sidecar (`e5da4e1` rusty-engine) + WASM

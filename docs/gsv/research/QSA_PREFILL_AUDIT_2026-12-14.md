@@ -33,7 +33,8 @@ measurements there report +27–67 % prompt reading at 32k–128k, break-even �
 
 `qwen4exp::visible_cells` compacts the mask once; both loops iterate the row list and the
 value loop is swapped (each selected K/V row read once). Committed in rusty-engine
-**`675b748`** plus **`3ceebe4`** (local, `ahead 4`, no push under `QWEN4-OWNER-14`). Unit tests
+**`675b748`** plus **`3ceebe4`** and **pushed 2026-12-15** with explicit owner go
+(`origin/main` = `3ceebe4`, clean). Unit tests
 `visible_cells_is_the_ascending_row_list` and `row_list_matches_the_mask_scan_bitwise` (on a
 real 22-cell selection the row-list softmax + value sum is bit-identical to the mask scan);
 fmt, clippy `-D warnings`, all lib tests and the full `cargo test` are green. Bit-identity is
@@ -67,6 +68,5 @@ is measured.
 
 A real A/B needs a prompt long enough for the 2048-cell budget to hide cells (>2048 tokens);
 ES-3-d cost about 2 s/token, so one 8.7k arm is ~5 h and the two-arm A/B is a full day. A
-64-token smoke does not exercise the mask at all (kept 100 %). The patch stays local until
-the owner gives a long-run window; the claim in the commit is "expected bit-identical", not
-measured.
+64-token smoke does not exercise the mask at all (kept 100 %). The synthetic equivalence test
+is the current evidence; the full-model A/B waits for an owner long-run window.
