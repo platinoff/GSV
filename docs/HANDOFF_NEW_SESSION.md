@@ -12,7 +12,8 @@ GSV-процесом** (борд, claim/done, evidence), перш ніж щос�
 ids, QSA kept (96.77 %) і expert cache біт-ідентичні; один прогін на плече: I/O wait
 1135.3 → 1074.5 s (−5.4 %), wall 3754 → 3279 s (−12.7 %). Запис:
 [`gsv/research/QSA_PREFILL_AUDIT_2026-12-14.md`](gsv/research/QSA_PREFILL_AUDIT_2026-12-14.md).
-Повний 8.7k A/B (58.5 % hidden) лишається за вікном. sport-forcast: картка Польщі оновлена
+Повний 8.7k A/B теж зроблено: wall 15 948 → 13 142 s (−17.6 %), I/O wait майже рівний,
+greedy-вихід біт-ідентичний, kept 41.48 %. sport-forcast: картка Польщі оновлена
 до 19-ї черги з таблицею після 18-ї (ekstraklasa.org, читано 2026-12-15); гейти fmt/clippy/
 39 тестів зелені; commit `3798780` clean/pushed.
 

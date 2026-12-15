@@ -64,7 +64,9 @@ locality in the value pass.
 dominated by weight streaming, so an incremental top-k is only worth it after the gather fix
 is measured.
 
-## A/B result (2026-12-15) — 2.5k tokens
+## A/B results (2026-12-15)
+
+### 2.5k tokens
 
 Prompt: first 14 300 bytes of the ES-3-d prompt = **2498 tokens** (over the 2048-cell budget,
 so 3.23 % of cells are hidden). Arms: baseline **`b7d9c46`** (mask scan) vs HEAD
@@ -82,8 +84,23 @@ run per arm, sequential, hub up before and after (200/200).
   misses=799 360); stderr differs only in the I/O wait line.
 - I/O wait −60.8 s (−5.4 %), wall −475 s (−12.7 %), single run per arm.
 
-Caveat: at 2.5k only 3.23 % of cells are hidden, so the attention saving itself is small;
-the wall delta is one run per arm and includes machine-load noise, so it cannot be
-attributed to the patch from this run. The speed question needs the 8.7k A/B (58.5 %
-hidden), which is still a full-day window:
-ES-3-d cost about 2 s/token, so one 8.7k arm is ~5 h and the two-arm A/B is a full day.
+### 8.7k tokens (the full ES-3-d prompt)
+
+Same arms, env and binaries; the 8720-token prompt (58.5 % of cells hidden).
+
+| arm | wall s | I/O read | I/O wait s | QSA kept |
+|---|---|---|---|---|
+| baseline `b7d9c46` | 15 948 | 9 767 528 555 008 B | 3741.7 | 157 724 400 / 380 235 600 (41.48 %) |
+| head `3ceebe4` | 13 142 | 9 767 528 555 008 B | 3788.9 | 157 724 400 / 380 235 600 (41.48 %) |
+
+- Greedy continuation (`.out`, 50 120 B), prompt token ids (8720) and expert cache
+  (hits=0, misses=2 790 400) are **bit-identical**; stderr differs only in the I/O wait line.
+- wall **−2806 s (−17.6 %)** while I/O wait was **+47 s**: the delta sits in the non-I/O
+  part (the per-cell mask branches, the full-length softmax and the value loop), which is
+  what the patch removes. Single run per arm.
+
+Caveat: the direction is consistent at both lengths (−12.7 % at 2.5k, −17.6 % at 8.7k) and
+the outputs are bit-identical, but with one run per arm the wall figures carry
+machine-load noise and are not a repeated benchmark. The historical ES-3-d run (17 985 s,
+2026-12-13) was slower than today's baseline (15 948 s) because other work ran in
+parallel, so only the same-day pair above is comparable.
