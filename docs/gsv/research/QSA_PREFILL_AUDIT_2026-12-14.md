@@ -33,10 +33,11 @@ measurements there report +27–67 % prompt reading at 32k–128k, break-even �
 
 `qwen4exp::visible_cells` compacts the mask once; both loops iterate the row list and the
 value loop is swapped (each selected K/V row read once). Committed in rusty-engine
-**`675b748`** (local, `ahead 3`, no push under `QWEN4-OWNER-14`). Unit test
-`visible_cells_is_the_ascending_row_list`; fmt, clippy `-D warnings`, 346 lib tests and the
-full `cargo test` are green. Numerics are expected bit-identical (same ascending
-accumulation order, masked terms were exact zeros), but see below before claiming it.
+**`675b748`** plus **`3ceebe4`** (local, `ahead 4`, no push under `QWEN4-OWNER-14`). Unit tests
+`visible_cells_is_the_ascending_row_list` and `row_list_matches_the_mask_scan_bitwise` (on a
+real 22-cell selection the row-list softmax + value sum is bit-identical to the mask scan);
+fmt, clippy `-D warnings`, all lib tests and the full `cargo test` are green. Bit-identity is
+proved on the synthetic selection, not yet on the full model (see below).
 
 The original sketch:
 
