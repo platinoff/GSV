@@ -46,3 +46,42 @@ printed, only paths and classifications.
   fix ticket (rotate / untrack / ignore / rewrite-with-owner-go).
 - Evidence in tickets: command + path list + classification, never the value.
 - Gates: no owner-gated action silently; `cargo` gates per repo before a fix commit.
+
+## Results 2026-12-15 (blob-level scan, second session)
+
+**Scanner:** ephemeral Rust std-only tool (`target/sec-audit/sec_scan.rs`, gitignored, not a
+product file). It walks every blob in each repo's object database (reachable and
+unreachable), matches token shapes / PEM / bot-token / cred-assignment classes, and prints
+only blob sha + path + class + count + hint. Values are never printed; single-line
+inspection prints the left-hand key and the right-side kind (ENV-EXPR / TYPE /
+STRING-LITERAL len=N placeholder=… masked shape).
+
+**Repos scanned (15 registered):** gsv, poolAI, LinFS, telenetis, llama-rs, rebook,
+ORR_DESKTOP, omniroute, rusty-engine, GSV-WGPU, sport-forcast, gsv-fruttyfly,
+CoreBoard_Labs_shop, adoreble_wifi, mesh-node.
+
+**Classification (no new leaks found):**
+
+| Repo | Non-generic classes | Verdict |
+|------|--------------------|---------|
+| poolAI | private-key-pem=10, aws-key-id=1 | Only `certs/key.pem` (`6905b883f`) is a real key: cert expired 2026-07-19, key unencrypted and pubkey matches (openssl `Key is valid`). All other PEM blobs: openssl INVALID (header constants / dummy fixtures). AKIA match sits inside a 3832-char pure-base64 search-index segment -> coincidence. |
+| omniroute | sk-token=71, machine-id-salt=179, quota-store-driver=15, private-key-pem=4, aws-key-id=2, github-token=1, telegram-bot-token=1 | Docs examples (`export OPENAI_API_KEY=...` placeholder shapes), test fixtures, env-var mentions. `.env.example` MACHINE_ID_SALT / QUOTA_STORE_DRIVER are human-readable config defaults with inline comments, unchanged since `f11d883` -> not secrets. |
+| rusty-engine, CoreBoard_Labs_shop, adoreble_wifi | generic-cred-assign only | Field names / env expressions / human-readable default literals (masked shapes). No token shapes. |
+| GSV | generic-cred-assign=1 | `token: String` / `config.bot_token.clone()` field code. |
+
+The remaining 9 repos are class-clean. All `generic-cred-assign` review rows sampled
+across repos resolve to field names, env reads or default literals.
+
+**GitHub Actions:** secret names only (poolAI `GITHUB_TOKEN`; omniroute integration
+tokens). No literal values at HEAD.
+
+**Locally gitignored material:** poolAI `certs/` rotated 2026-12-15 (valid to
+2027-12-15, `certs/README.md` is the only tracked file). GSV `data/` runtime files are
+ignored. `sponsors.txt` is not present in GSV.
+
+**Hardening note (no ticket):** rebook, ORR_DESKTOP and GSV-WGPU ignore neither `*.pem`
+nor `*.key`; llama-rs ignores no `*.pem`. Add them on their next drain.
+
+**Tickets:** umbrella `t-1797370038887309000` done; poolAI finding
+`t-1797371549483426500` done (classification) and the open owner decision
+`t-1797371571400192900` (accept vs history rewrite, PH-SVC36).
