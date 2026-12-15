@@ -532,6 +532,93 @@ pub unsafe extern "C" fn mesh_mlpblock(
     }
 }
 
+// ---------------------------------------------------------------------------
+// FP4 (E2M1) + ue8m0 block scales
+//
+// The DeepSeek-V4.1-Flash config declares FP8 weights with 32x32 block scales
+// in `ue8m0` form and FP4 experts (read 2026-12-15). These kernels are our own
+// contract for that pair: 32 FP4 values (16 packed bytes, low nibble first)
+// and one ue8m0 scale byte per block. The exact tensor layout of the released
+// model is not public; this is the format we test and reuse locally.
+// ---------------------------------------------------------------------------
+
+/// Magnitudes of the eight non-sign E2M1 codes, indexed by `e*2 + m`:
+/// `[0, 0.5, 1, 1.5, 2, 3, 4, 6]`.
+const E2M1: [f32; 8] = [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0];
+
+/// Decode one E2M1 nibble (sign in bit 3; code 8 is negative zero).
+#[inline(always)]
+fn e2m1(n: u8) -> f32 {
+    let v = E2M1[(n & 7) as usize];
+    if n & 8 != 0 {
+        -v
+    } else {
+        v
+    }
+}
+
+/// Decode one ue8m0 scale byte: exponent only, `2^(e-127)`; `255` is NaN
+/// (OCP MX). `2^-127` is subnormal, so compute it as a power, not by bits.
+#[inline(always)]
+fn ue8m0(e: u8) -> f32 {
+    if e == 255 {
+        f32::NAN
+    } else {
+        2f32.powi(e as i32 - 127)
+    }
+}
+
+/// Dequantize `blocks` FP4 blocks: 16 packed bytes (32 nibbles, low first) and
+/// one ue8m0 scale byte each -> 32 f32 per block.
+///
+/// # Safety
+/// `src` must point to `blocks * 16` readable bytes, `scales` to `blocks`
+/// readable bytes and `dst` to `blocks * 32` writable f32 slots, all from
+/// `mesh_alloc`.
+#[no_mangle]
+pub unsafe extern "C" fn mesh_dequant_fp4(
+    src: *const u8,
+    scales: *const u8,
+    dst: *mut f32,
+    blocks: usize,
+) {
+    for b in 0..blocks {
+        let s = ue8m0(*scales.add(b));
+        let packed = std::slice::from_raw_parts(src.add(b * 16), 16);
+        let out = dst.add(b * 32);
+        for (i, &byte) in packed.iter().enumerate() {
+            *out.add(i * 2) = e2m1(byte & 0x0F) * s;
+            *out.add(i * 2 + 1) = e2m1(byte >> 4) * s;
+        }
+    }
+}
+
+/// Dot product of `blocks` FP4 blocks with `blocks * 32` f32 values.
+/// Canonical order: block ascending, then element ascending, `acc += v * s * x`
+/// (same expression in the tests), so the result is bitwise reproducible.
+///
+/// # Safety
+/// `src` must point to `blocks * 16` readable bytes, `scales` to `blocks`
+/// readable bytes and `x` to `blocks * 32` readable f32.
+#[no_mangle]
+pub unsafe extern "C" fn mesh_dot_fp4_f32(
+    src: *const u8,
+    scales: *const u8,
+    x: *const f32,
+    blocks: usize,
+) -> f32 {
+    let mut acc = 0.0f32;
+    for b in 0..blocks {
+        let s = ue8m0(*scales.add(b));
+        let packed = std::slice::from_raw_parts(src.add(b * 16), 16);
+        for (i, &byte) in packed.iter().enumerate() {
+            acc += e2m1(byte & 0x0F) * s * *x.add(b * 32 + i * 2);
+            acc += e2m1(byte >> 4) * s * *x.add(b * 32 + i * 2 + 1);
+        }
+    }
+    acc
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -819,5 +906,87 @@ mod tests {
         };
         assert_eq!(rc, -1);
         assert_eq!(y, [7f32, 7.0]);
+    }
+
+    // -- FP4 (E2M1) + ue8m0 ---------------------------------------------------
+
+    /// Independent oracle: decode from the bit fields, not from the table.
+    fn e2m1_oracle(n: u8) -> f32 {
+        let sign = if n & 8 != 0 { -1.0 } else { 1.0 };
+        let e = ((n >> 1) & 3) as i32;
+        let m = (n & 1) as f32;
+        let mag = if e == 0 {
+            m * 0.5
+        } else {
+            (1.0 + m * 0.5) * 2f32.powi(e - 1)
+        };
+        sign * mag
+    }
+
+    #[test]
+    fn fp4_nibble_table_is_the_e2m1_sequence() {
+        let want = [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0];
+        for (n, w) in want.iter().enumerate() {
+            assert_eq!(e2m1(n as u8), *w);
+            assert_eq!(e2m1(n as u8), e2m1_oracle(n as u8));
+            assert_eq!(e2m1((n as u8) | 8), -*w);
+            assert_eq!(e2m1((n as u8) | 8), e2m1_oracle((n as u8) | 8));
+        }
+        assert!(e2m1(8).is_sign_negative(), "code 8 is negative zero");
+    }
+
+    #[test]
+    fn ue8m0_scales_are_powers_of_two() {
+        assert_eq!(ue8m0(127), 1.0);
+        assert_eq!(ue8m0(126), 0.5);
+        assert_eq!(ue8m0(128), 2.0);
+        assert_eq!(ue8m0(0), 2f32.powi(-127));
+        assert!(ue8m0(0) > 0.0);
+        assert!(ue8m0(255).is_nan());
+    }
+
+    #[test]
+    fn fp4_dequant_matches_the_oracle() {
+        // Two blocks of 16 packed bytes; every nibble value appears.
+        let packed: Vec<u8> = (0..32u8).map(|i| i.wrapping_mul(37) ^ 0x5A).collect();
+        let scales = [127u8, 122u8];
+        let mut out = [0f32; 64];
+        unsafe { mesh_dequant_fp4(packed.as_ptr(), scales.as_ptr(), out.as_mut_ptr(), 2) };
+        for b in 0..2 {
+            let s = 2f32.powi(scales[b] as i32 - 127);
+            for i in 0..16 {
+                let byte = packed[b * 16 + i];
+                let lo = e2m1_oracle(byte & 0x0F) * s;
+                let hi = e2m1_oracle(byte >> 4) * s;
+                assert_eq!(out[b * 32 + i * 2].to_bits(), lo.to_bits());
+                assert_eq!(out[b * 32 + i * 2 + 1].to_bits(), hi.to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn fp4_dot_matches_the_oracle_bitwise() {
+        let packed: Vec<u8> = (0..16u8).map(|i| i.wrapping_mul(29) ^ 0x3C).collect();
+        let scales = [127u8];
+        let x: Vec<f32> = (0..32).map(|i| (i as f32) * 0.25 - 3.0).collect();
+        let got = unsafe { mesh_dot_fp4_f32(packed.as_ptr(), scales.as_ptr(), x.as_ptr(), 1) };
+        let mut want = 0.0f32;
+        let s = 1.0f32;
+        for i in 0..16 {
+            let byte = packed[i];
+            want += e2m1_oracle(byte & 0x0F) * s * x[i * 2];
+            want += e2m1_oracle(byte >> 4) * s * x[i * 2 + 1];
+        }
+        assert_eq!(got.to_bits(), want.to_bits());
+    }
+
+    #[test]
+    fn fp4_kernels_handle_zero_blocks() {
+        let mut out = [7f32; 1];
+        unsafe { mesh_dequant_fp4(std::ptr::null(), std::ptr::null(), out.as_mut_ptr(), 0) };
+        assert_eq!(out, [7.0]);
+        let got =
+            unsafe { mesh_dot_fp4_f32(std::ptr::null(), std::ptr::null(), std::ptr::null(), 0) };
+        assert_eq!(got, 0.0);
     }
 }

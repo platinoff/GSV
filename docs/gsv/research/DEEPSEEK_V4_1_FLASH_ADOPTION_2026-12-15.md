@@ -64,7 +64,17 @@
 
 ## Перший слайс для імплементації (Rust 1.100 + wasm)
 
-Пропозиція: **FP4 (E2M1) + `ue8m0` block-scale decode та dot** як окремий
+**Стан 2026-12-15:** реалізовано в GSV `crates/mesh-wasm` —
+`mesh_dequant_fp4` і `mesh_dot_fp4_f32` (E2M1 + ue8m0, 32 значення на блок,
+16 packed bytes + 1 scale byte), з незалежним оракулом у тестах:
+`fp4_nibble_table_is_the_e2m1_sequence`, `ue8m0_scales_are_powers_of_two`,
+`fp4_dequant_matches_the_oracle`, `fp4_dot_matches_the_oracle_bitwise`,
+`fp4_kernels_handle_zero_blocks`; `cargo test -p mesh-wasm` 14/14 green,
+fmt + clippy `-D warnings` чисті. Артефакт перебудовано: `ui/assets/mesh-wasm.wasm`
+**21 716 B**, sha256 `65732b3247419f35db1f1fda4fd7c5b700be9aefd23cf7710ad762827c0a5188`
+(steady-state контракт оновлено, обидва FP4-експорти перевіряються в артефакті).
+
+Пропозиція була така: **FP4 (E2M1) + `ue8m0` block-scale decode та dot** як окремий
 чистий модуль (rusty-engine `src/quant` поруч з існуючими деquant-кернелами):
 
 ```rust

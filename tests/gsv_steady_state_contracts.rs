@@ -16,13 +16,13 @@ fn mcp_tool_count_is_62() {
 fn mesh_wasm_matches_the_adopted_artifact() {
     let p = repo().join("ui").join("assets").join("mesh-wasm.wasm");
     let bytes = std::fs::read(&p).expect("read mesh-wasm.wasm");
-    assert_eq!(bytes.len(), 21_154, "mesh-wasm.wasm size");
+    assert_eq!(bytes.len(), 21_716, "mesh-wasm.wasm size");
     let mut h = Sha256::new();
     h.update(&bytes);
     let hex = format!("{:x}", h.finalize());
     assert_eq!(
         hex,
-        "92fdf1432fd16672b38ac0b1efe3182c07e3217c09133b4949994b0fbf57592b"
+        "65732b3247419f35db1f1fda4fd7c5b700be9aefd23cf7710ad762827c0a5188"
     );
     // The LoRA delta kernel must be in the shipped artifact, not only the source.
     assert!(
@@ -31,6 +31,14 @@ fn mesh_wasm_matches_the_adopted_artifact() {
             .any(|w| w == b"mesh_lora_delta"),
         "artifact exports mesh_lora_delta"
     );
+    // The FP4 (E2M1) + ue8m0 kernels must be in the shipped artifact too.
+    for name in [&b"mesh_dequant_fp4"[..], &b"mesh_dot_fp4_f32"[..]] {
+        assert!(
+            bytes.windows(name.len()).any(|w| w == name),
+            "artifact exports {}",
+            String::from_utf8_lossy(name)
+        );
+    }
 }
 
 #[test]
