@@ -64,9 +64,26 @@ locality in the value pass.
 dominated by weight streaming, so an incremental top-k is only worth it after the gather fix
 is measured.
 
-## Why the long A/B is still pending
+## A/B result (2026-12-15) — 2.5k tokens
 
-A real A/B needs a prompt long enough for the 2048-cell budget to hide cells (>2048 tokens);
-ES-3-d cost about 2 s/token, so one 8.7k arm is ~5 h and the two-arm A/B is a full day. A
-64-token smoke does not exercise the mask at all (kept 100 %). The synthetic equivalence test
-is the current evidence; the full-model A/B waits for an owner long-run window.
+Prompt: first 14 300 bytes of the ES-3-d prompt = **2498 tokens** (over the 2048-cell budget,
+so 3.23 % of cells are hidden). Arms: baseline **`b7d9c46`** (mask scan) vs HEAD
+**`3ceebe4`** (row list), both release builds from the same tree, same env
+(`RUSTY_BATCH_PREFILL=1`, `RUSTY_IO_STATS=1`, `RUSTY_QSA_STATS=1`, state cache off), one
+run per arm, sequential, hub up before and after (200/200).
+
+| arm | wall s | I/O read | I/O wait s | QSA kept |
+|---|---|---|---|---|
+| baseline `b7d9c46` | 3754 | 2 799 619 664 896 B | 1135.3 | 30 204 510 / 31 212 510 (96.77 %) |
+| head `3ceebe4` | 3279 | 2 799 619 664 896 B | 1074.5 | 30 204 510 / 31 212 510 (96.77 %) |
+
+- Greedy continuation (`.out`, 14 439 B) and prompt token ids are **bit-identical** on the
+  full model, not only on the synthetic selection. Expert cache identical (hits=0,
+  misses=799 360); stderr differs only in the I/O wait line.
+- I/O wait −60.8 s (−5.4 %), wall −475 s (−12.7 %), single run per arm.
+
+Caveat: at 2.5k only 3.23 % of cells are hidden, so the attention saving itself is small;
+the wall delta is one run per arm and includes machine-load noise, so it cannot be
+attributed to the patch from this run. The speed question needs the 8.7k A/B (58.5 %
+hidden), which is still a full-day window:
+ES-3-d cost about 2 s/token, so one 8.7k arm is ~5 h and the two-arm A/B is a full day.
