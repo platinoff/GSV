@@ -114,3 +114,10 @@ bug in our setup.
 **Do not add:** 7B subjects, GPU reasoning-loop rows, data-free compression as a
 release gate (WeightBench itself expects it to fail and we have no spare RAM).
 
+**Реалізація 2026-12-15 (rusty-engine `b7d9c46`, локально, без push):**
+`WB-WRITE-01` (`WriteFixture` — spec-only синтез політики, reference-конструкція доводить
+розвʼязність, random fail) і `RowScore.edit_fraction` (L0-частка на кожному FIX-рядку,
+включно з over-budget). `WB-META-02` уже був реалізований як `MetaFixture` (пара
+fixable/impossible + sampled-search guard). `battery_v1` лишається обовʼязковим
+held-out гейтом; rerun-рядок чекає другої незалежної моделі.
+
