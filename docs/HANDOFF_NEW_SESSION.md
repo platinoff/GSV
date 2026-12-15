@@ -1,5 +1,14 @@
 # Передача контексту новій сесії (GSV)
 
+**Оновлення 2026-12-15 (продовження, QSA A/B на 2.5k + sport-forcast):** QSA row-list A/B
+на 2498-токенному промпті (baseline `b7d9c46` vs HEAD `3ceebe4`): greedy-вихід, prompt token
+ids, QSA kept (96.77 %) і expert cache біт-ідентичні; один прогін на плече: I/O wait
+1135.3 → 1074.5 s (−5.4 %), wall 3754 → 3279 s (−12.7 %). Запис:
+[`gsv/research/QSA_PREFILL_AUDIT_2026-12-14.md`](gsv/research/QSA_PREFILL_AUDIT_2026-12-14.md).
+Повний 8.7k A/B (58.5 % hidden) лишається за вікном. sport-forcast: картка Польщі оновлена
+до 19-ї черги з таблицею після 18-ї (ekstraklasa.org, читано 2026-12-15); гейти fmt/clippy/
+39 тестів зелені; commit `3798780` clean/pushed.
+
 **Оновлення 2026-12-15 (закриття вебресерч-сесії):** 8 тем перевірено живими джерелами
 (URL+дата), дайджест: [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md) §7–7.10.
 Запушено цією сесією: kit native V2, WeightBench v2 WRITE-01 + edit-cost, QSA row-list патч

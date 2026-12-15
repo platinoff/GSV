@@ -1,5 +1,11 @@
 # Промпт наступної сесії (GSV)
 
+**Оновлення 2026-12-15 (продовження):** QSA row-list A/B на 2.5k виконано (біт-ідентичний
+вихід, wall 3754 → 3279 s одним прогоном на плече; деталі в
+[`gsv/research/QSA_PREFILL_AUDIT_2026-12-14.md`](gsv/research/QSA_PREFILL_AUDIT_2026-12-14.md))
+і sport-forcast картка Польщі оновлена до 19-ї черги (`3798780`). Повний 8.7k A/B
+лишається owner-вікном.
+
 **Оновлення 2026-12-15 (закриття вебресерч-сесії):** дайджест 8 тем з URL+датами і
 результатами сесії — [`gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md`](gsv/research/NEXT_SESSION_RESEARCH_2026-12-14.md) §7–7.10.
 Запушено: kit native V2 (`opencode.json`, wiring V1+V2, Cursor→Grok Build), WeightBench v2
