@@ -29,9 +29,16 @@ token". Upstream's row-list direction ([#33007](https://github.com/ggml-org/llam
 converts the mask to a compact index list once and attends only to those rows; community
 measurements there report +27–67 % prompt reading at 32k–128k, break-even ≈12.5k KV.
 
-## Proposed patch (owner-gated, not applied)
+## Patch (applied 2026-12-15, local only)
 
-Inside the same layer/token scope, after `cell_mask`:
+`qwen4exp::visible_cells` compacts the mask once; both loops iterate the row list and the
+value loop is swapped (each selected K/V row read once). Committed in rusty-engine
+**`675b748`** (local, `ahead 3`, no push under `QWEN4-OWNER-14`). Unit test
+`visible_cells_is_the_ascending_row_list`; fmt, clippy `-D warnings`, 346 lib tests and the
+full `cargo test` are green. Numerics are expected bit-identical (same ascending
+accumulation order, masked terms were exact zeros), but see below before claiming it.
+
+The original sketch:
 
 ```rust
 let selected: Vec<usize> = (0..n_cells).filter(|&t| cell_mask[t]).collect();
@@ -43,9 +50,9 @@ let selected: Vec<usize> = (0..n_cells).filter(|&t| cell_mask[t]).collect();
   loops so each selected K/V row is read once).
 
 Numerics: mathematically identical (masked exp = 0); iterating `selected` in ascending order
-preserves the accumulation order, so the output should be bit-identical. Expected win is not
-the dot product (already skipped) but the removed per-cell mask branches, the full-length
-softmax vector, and better cache locality in the value pass.
+preserves the accumulation order. Expected win is not the dot product (already skipped) but
+the removed per-cell mask branches, the full-length softmax vector, and better cache
+locality in the value pass.
 
 ## Secondary finding (not a bottleneck by itself)
 
@@ -55,9 +62,10 @@ softmax vector, and better cache locality in the value pass.
 dominated by weight streaming, so an incremental top-k is only worth it after the gather fix
 is measured.
 
-## Why no patch today
+## Why the long A/B is still pending
 
-rusty-engine is `ahead 1` (`dab3f97`) with `QWEN4-OWNER-14` forbidding push; adding another
-local commit would grow the owner's unpushed stack. The audit is the deliverable; the patch
-needs an explicit owner go and a fresh measurement (same 8720-token prompt, A/B wall + I/O +
-`max_err` on the greedy output).
+A real A/B needs a prompt long enough for the 2048-cell budget to hide cells (>2048 tokens);
+ES-3-d cost about 2 s/token, so one 8.7k arm is ~5 h and the two-arm A/B is a full day. A
+64-token smoke does not exercise the mask at all (kept 100 %). The patch stays local until
+the owner gives a long-run window; the claim in the commit is "expected bit-identical", not
+measured.
