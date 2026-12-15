@@ -79,9 +79,12 @@ tokens). No literal values at HEAD.
 2027-12-15, `certs/README.md` is the only tracked file). GSV `data/` runtime files are
 ignored. `sponsors.txt` is not present in GSV.
 
-**Hardening note (no ticket):** rebook, ORR_DESKTOP and GSV-WGPU ignore neither `*.pem`
-nor `*.key`; llama-rs ignores no `*.pem`. Add them on their next drain.
+**Hardening note (no ticket):** DONE 2026-12-15 — ORR_DESKTOP `c0de9ee`, llama-rs
+`8fc0969` (both pushed), GSV-WGPU `4ca98f9` (local, no remote yet); rebook `.gitignore`
+edited but left uncommitted (repo has unrelated WIP) for its next drain. `*.pem`/`*.key`
+now ignored everywhere.
 
 **Tickets:** umbrella `t-1797370038887309000` done; poolAI finding
-`t-1797371549483426500` done (classification) and the open owner decision
-`t-1797371571400192900` (accept vs history rewrite, PH-SVC36).
+`t-1797371549483426500` done (classification) and the owner decision
+`t-1797371571400192900` closed 2026-12-15: ACCEPT the risk, keep history (no
+rewrite, PH-SVC36 not needed).
