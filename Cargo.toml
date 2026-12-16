@@ -19,10 +19,17 @@ publish = false
 # A1 (owner 2026-11-17): "manual" gate — contract tests under `gsv_stand_smoke_contracts.rs`
 # only run with `cargo test --features stand_smoke`. Default `cargo test` excludes them.
 stand_smoke = []
+# E0 Topcoat UI pilot (2026-12-15): optional server-rendered UI shell, default off.
+topcoat-ui = ["dep:topcoat"]
 
 [[bin]]
 name = "gsv-server"
 path = "src/bin/gsv_server.rs"
+
+[[bin]]
+name = "gsv-topcoat-pilot"
+path = "src/bin/gsv_topcoat_pilot.rs"
+required-features = ["topcoat-ui"]
 
 [[bin]]
 name = "gsv-loc-audit"
@@ -126,6 +133,10 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "str
 
 # Allocator (band 231 perf shortlist: mimalloc global allocator in the server bins)
 mimalloc = "0.1"
+
+# E0 Topcoat UI pilot (feature topcoat-ui): server-rendered Rust UI, no wasm bundle.
+# Pinned exactly: Topcoat is 0.x experimental.
+topcoat = { version = "=0.12.1", optional = true, features = ["tower"] }
 
 # Parallel file scans (band 232: rayon map-reduce in the ratio/LOC audit)
 rayon = "1.10"
