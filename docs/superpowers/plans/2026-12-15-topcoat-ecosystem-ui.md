@@ -22,11 +22,11 @@ cover the UI of every project. Research + measured pilot: [`../../gsv/research/T
 | poolAI | axum `/ui` strings + wasm helpers; Topcoat shell already behind `topcoat-ui` (11 pages) | E1 (finish TC-9c/TC-9d) | existing TC-9 |
 | adoreble_wifi | `crates/adoreble-api/ui/static/index.html` (336 lines, embedded, axum `:9770`) | E2 - wrap done (`319c134`), componentization next | `TCX-ADOREBLE` done |
 | LinFS | `ui/index.html` + `app.js` + `style.css`; **no Rust UI server at all** | E2 - server decision first (Topcoat could BE the server) | `TCX-LINFS` (blocked) |
-| rusty-engine | `ui/index.html`; server in `src/http.rs` (`rusty` bin) | E2 - wrap + componentize | `TCX-RUSTY` |
-| gsv-fruttyfly | `web/index.html` | E2 - wrap + componentize | `TCX-FRUIT` |
-| CoreBoard_Labs_shop | `ui/index.html`; axum app (`src/app.rs`) | E2 - wrap + componentize | `TCX-COREBOARD` |
-| rebook | `ui/{cover,kdp,products}.html`; server `src/web.rs` | E2 - multi-page, wrap + componentize | `TCX-REBOOK` |
-| telenetis | Askama templates `src/ui/templates/*.html` on the `:9800` supervisor | E3 - templates -> `view!` components | `TCX-TELENETIS` |
+| rusty-engine | `ui/index.html`; server in `src/http.rs` (`rusty` bin) | E2 - design band: hand-rolled accept loop, no tower service | `TCX-RUSTY` (blocked) |
+| gsv-fruttyfly | `web/index.html` | E2 - wrap + componentize (axum declared; server entry to confirm) | `TCX-FRUIT` |
+| CoreBoard_Labs_shop | `ui/index.html`; axum app (`src/app.rs`, `src/ui.rs`) | E2 - wrap + componentize (axum confirmed) | `TCX-COREBOARD` |
+| rebook | `ui/{cover,kdp,products}.html`; axum server `src/web.rs` | E2 - multi-page wrap + componentize (axum confirmed) | `TCX-REBOOK` |
+| telenetis | Askama templates `src/ui/templates/*.html` on the `:9800` axum supervisor | E3 - templates -> `view!` components (axum confirmed) | `TCX-TELENETIS` |
 
 Products without a web UI (llama-rs, mesh-node, ORR_DESKTOP desktop GUI, omniroute, sport-forcast,
 gsv-wgpu, platinoff-profile) are out of scope until they grow one.
