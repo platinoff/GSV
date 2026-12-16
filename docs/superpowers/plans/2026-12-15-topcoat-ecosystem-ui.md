@@ -26,7 +26,7 @@ cover the UI of every project. Research + measured pilot: [`../../gsv/research/T
 | gsv-fruttyfly | `web/index.html` | E2 - wrap done (`316725f`), componentization next | `TCX-FRUIT` done |
 | CoreBoard_Labs_shop | `ui/index.html`; axum app (`src/app.rs`, `src/ui.rs`) | E2 - wrap done (`e3efb7f`), Rust pages componentization next | `TCX-COREBOARD` done |
 | rebook | `ui/{cover,kdp,products}.html`; axum server `src/web.rs` | E2 - blocked on owner WIP in the tree (Cargo.toml), then wrap + componentize | `TCX-REBOOK` (blocked) |
-| telenetis | Askama templates `src/ui/templates/*.html` on the `:9800` axum supervisor | E3 - templates -> `view!` components (axum confirmed) | `TCX-TELENETIS` |
+| telenetis | Askama templates `src/ui/templates/*.html` on the `:9800` axum supervisor | E3 - blocked: ConnectInfo dependency (design band); templates are static include_str! pages | `TCX-TELENETIS` (blocked) |
 
 Products without a web UI (llama-rs, mesh-node, ORR_DESKTOP desktop GUI, omniroute, sport-forcast,
 gsv-wgpu, platinoff-profile) are out of scope until they grow one.
