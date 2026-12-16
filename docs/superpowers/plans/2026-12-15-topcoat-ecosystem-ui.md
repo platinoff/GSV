@@ -18,15 +18,15 @@ cover the UI of every project. Research + measured pilot: [`../../gsv/research/T
 
 | Product | UI today | Phase | Ticket |
 |---|---|---|---|
-| **GSV (host)** | static `ui/index.html` + assets served by the hub (`:9999`) | **E0 - start here** | `TCX-GSV` |
+| **GSV (host)** | static `ui/index.html` (51 832 B, one inline-JS Galaxy app) + `assets/mesh-wasm.wasm` (20 KB) + `newyear/`; served by the hub (`:9999`) | **E0 done (pilot) - full UI next** | `TCX-GSV` done; GSV-UI-1..4 |
 | poolAI | axum `/ui` strings + wasm helpers; Topcoat shell already behind `topcoat-ui` (11 pages) | E1 (finish TC-9c/TC-9d) | existing TC-9 |
-| adoreble_wifi | `crates/adoreble-api/ui` (`:9770`) | E2 | `TCX-ADOREBLE` |
-| LinFS | `ui/index.html` | E2 | `TCX-LINFS` |
-| rusty-engine | `ui/index.html` | E2 | `TCX-RUSTY` |
-| gsv-fruttyfly | `web/index.html` | E2 | `TCX-FRUIT` |
-| CoreBoard_Labs_shop | `ui/index.html` | E2 | `TCX-COREBOARD` |
-| rebook | `ui/` | E2 | `TCX-REBOOK` |
-| telenetis | Mini App dashboard (`:9800`) | E3 | `TCX-TELENETIS` |
+| adoreble_wifi | `crates/adoreble-api/ui/static/index.html` (336 lines, embedded, axum `:9770`) | E2 - componentization band needed | `TCX-ADOREBLE` (blocked) |
+| LinFS | `ui/index.html` + `app.js` + `style.css`; **no Rust UI server at all** | E2 - server decision first (Topcoat could BE the server) | `TCX-LINFS` (blocked) |
+| rusty-engine | `ui/index.html`; server in `src/http.rs` (`rusty` bin) | E2 - wrap + componentize | `TCX-RUSTY` |
+| gsv-fruttyfly | `web/index.html` | E2 - wrap + componentize | `TCX-FRUIT` |
+| CoreBoard_Labs_shop | `ui/index.html`; axum app (`src/app.rs`) | E2 - wrap + componentize | `TCX-COREBOARD` |
+| rebook | `ui/{cover,kdp,products}.html`; server `src/web.rs` | E2 - multi-page, wrap + componentize | `TCX-REBOOK` |
+| telenetis | Askama templates `src/ui/templates/*.html` on the `:9800` supervisor | E3 - templates -> `view!` components | `TCX-TELENETIS` |
 
 Products without a web UI (llama-rs, mesh-node, ORR_DESKTOP desktop GUI, omniroute, sport-forcast,
 gsv-wgpu, platinoff-profile) are out of scope until they grow one.
@@ -52,9 +52,19 @@ Topcoat band there first needs a server decision (new axum/Topcoat entry) before
   procedure/shard (design: poolAI `docs/development/TOPCOAT_WRITE_PAGES_AUTH_DESIGN_2026-12-15.md`).
 - A product's UI migration is done only when the old UI is deleted and its tests moved or retired.
 
-## E0 (GSV host, this band)
+## GSV full UI (host) - bands
 
-- Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
+The GSV UI is one 51 832 B `ui/index.html` with inline JS, plus `assets/mesh-wasm.wasm`
+(compute - stays) and `newyear/`. Owner directive 2026-12-15: the whole GSV UI goes to Topcoat.
+
+| Band | What | Parity |
+|---|---|---|
+| GSV-UI-1 | Topcoat shell for the hub `/` page behind `topcoat-ui`: header/nav/layout as `view!` components, the existing inline JS still runs (same DOM ids/classes) | hub `/` answers 200 from both; no listener change |
+| GSV-UI-2 | Galaxy cards in batches: each batch becomes `view!` components with identical ids/classes so the untouched JS keeps working | per-batch DOM-id contract test |
+| GSV-UI-3 | Move inline JS logic to Topcoat procedures/signals in batches (with the auth-guard design) | per-batch behavior test |
+| GSV-UI-4 | Flip default, delete the inline JS, retire the wasm UI surface (mesh wasm stays for compute) | full `cargo test`, stand smoke, ratio |
+
+## E0 (GSV host, this band)- Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
   Galaxy page server-side (hub metrics + vision summary) for measurement against the current
   client-rendered page. The hub listener is untouched.
 
