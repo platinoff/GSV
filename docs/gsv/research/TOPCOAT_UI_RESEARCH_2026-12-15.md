@@ -154,6 +154,16 @@ it as raw text), so the polling JS stays intact. The old axum handlers stay as t
 fallback until Topcoat becomes the default UI; deleting them is the follow-up when the feature
 flips to default.
 
+### TC-9a result 2026-12-15
+
+- Route precedence proven in the pilot first: a specific Topcoat page wins over the
+  `TowerRoute` catch-all (`/legacy/probe` 200 while `/legacy/help` still reaches axum).
+- poolAI: feature `topcoat-ui` (default off) wraps the plain-HTTP serve path with Topcoat.
+  `/ui/status`, `/ui/health`, `/ui/metrics` are Topcoat pages; everything else falls through to
+  the unchanged axum app. TLS serve (`axum_server`) is untouched.
+- Gates: `cargo check -p poolai --lib -j1` green for the default (36 s) and with the feature
+  (2 m 40 s). poolAI `7e05a8722`; FM row `MODULE-TOPCOAT-UI`; poolAI vision rev 512.
+
 ## 7. Bands (tickets on the GSV board)
 
 | Band | What | Product |
