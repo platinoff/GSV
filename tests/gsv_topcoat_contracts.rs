@@ -361,6 +361,71 @@ fn board_status(repo: &Path, id: &str) -> String {
         .unwrap_or_default()
 }
 
+/// POSTs a procedure call with the same headers a same-origin browser sends.
+async fn post_procedure(app: &axum::Router, path: &str, args: &str) -> StatusCode {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(path)
+                .header("content-type", "application/json")
+                .header("host", "127.0.0.1:9999")
+                .header("sec-fetch-site", "same-origin")
+                .body(Body::from(args.to_string()))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    res.status()
+}
+
+/// Batch 4: the rest of the ticket actions reuse the same guard.
+#[tokio::test]
+async fn guarded_ticket_lifecycle_procedures() {
+    let (app, repo) = isolated_app();
+    let t = tickets::create(&repo, "Lifecycle", "body", "gsv").expect("create");
+    let args = format!("[\"{}\"]", t.id);
+    assert_eq!(
+        post_procedure(&app, "/api/topcoat/tickets/claim", &args).await,
+        StatusCode::OK
+    );
+    assert_eq!(board_status(&repo, &t.id), "in_progress");
+    let with_note = format!("[\"{}\",\"note\"]", t.id);
+    assert_eq!(
+        post_procedure(&app, "/api/topcoat/tickets/done", &with_note).await,
+        StatusCode::OK
+    );
+    assert_eq!(board_status(&repo, &t.id), "done");
+
+    let t2 = tickets::create(&repo, "Blocked", "body", "gsv").expect("create");
+    let args2 = format!("[\"{}\"]", t2.id);
+    assert_eq!(
+        post_procedure(&app, "/api/topcoat/tickets/claim", &args2).await,
+        StatusCode::OK
+    );
+    let with_note2 = format!("[\"{}\",\"blocked\"]", t2.id);
+    assert_eq!(
+        post_procedure(&app, "/api/topcoat/tickets/error", &with_note2).await,
+        StatusCode::OK
+    );
+    assert_eq!(board_status(&repo, &t2.id), "blocked");
+
+    let t3 = tickets::create(&repo, "Released", "body", "gsv").expect("create");
+    let args3 = format!("[\"{}\"]", t3.id);
+    assert_eq!(
+        post_procedure(&app, "/api/topcoat/tickets/claim", &args3).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        post_procedure(&app, "/api/topcoat/tickets/reclaim", &args3).await,
+        StatusCode::OK
+    );
+    assert_eq!(board_status(&repo, &t3.id), "open");
+
+    let _ = std::fs::remove_dir_all(repo.parent().expect("base"));
+}
+
 /// Batch 3: the first write procedure is guarded inside itself - no Host
 /// header fails closed, a same-origin loopback call claims the ticket.
 #[tokio::test]

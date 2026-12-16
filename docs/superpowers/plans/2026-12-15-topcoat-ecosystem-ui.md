@@ -128,6 +128,13 @@ row whose async handler calls the procedure and bumps the tick signal. A real id
 feature, on an isolated board - no Host header is refused with no mutation, a same-origin
 loopback call flips the row to `in_progress`.
 
+**GSV-UI-3 batch 4 result 2026-12-16:** the rest of the ticket actions - `done`, `error`,
+`reclaim` - are procedures with the same `require_mutation` guard, reusing `wire_done`,
+`wire_error`, `wire_reclaim`. The tickets shard lists open rows with `claim` and in-progress
+rows with `done` / `error` / `reclaim`; every handler calls its procedure and bumps the tick.
+Contracts: 11/11 with the feature - on the isolated board claim flips to `in_progress`, done
+closes to `done`, error blocks to `blocked`, reclaim returns the row to `open`.
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
@@ -147,7 +154,7 @@ loopback call flips the row to `in_progress`.
 
 | Product | Ticket | Wrap | Verification | Next |
 |---|---|---|---|---|
-| GSV (host) | GSV-UI-1/2 done | Topcoat serves the whole Galaxy shell; cards table-driven | byte-identical head/body parity | hub mount + runtime assets + group shard + guarded claim done 2026-12-16; next shard batches, then GSV-UI-4 flip |
+| GSV (host) | GSV-UI-1/2 done | Topcoat serves the whole Galaxy shell; cards table-driven | byte-identical head/body parity | hub mount + runtime assets + group shard + guarded ticket actions done 2026-12-16; next shard batches, then GSV-UI-4 flip |
 | poolAI | TC-3/7/8 done | Topcoat shell in the real server (`topcoat-ui`), 11 pages | parity test on an ephemeral port; full lib 1002/0/1 | TC-9c flip (CI verdict), TC-9d delete old UI + wasm helpers |
 | adoreble_wifi | TCX-ADOREBLE done | `/ui` via RawHtml, axum inside | HEAD/BODY parity on `:9770` | componentize the page |
 | CoreBoard_Labs_shop | TCX-COREBOARD done | `/ui` via RawHtml, axum inside | HEAD/BODY parity; `/` 200 | componentize the Rust pages |

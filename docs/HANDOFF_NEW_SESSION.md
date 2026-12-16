@@ -40,6 +40,12 @@ tick). Справжній identity-guard (header JWT) — owner-рішення, 
 Контракти: 10/10 з фічею на ізольованому борді — без Host відмова без мутації, same-origin
 loopback переводить рядок у `in_progress`.
 
+**Оновлення 2026-12-16 (GSV-UI-3 batch 4):** решта дій по тікетах — `done`, `error`, `reclaim` —
+тепер процедури з тим самим `require_mutation` guard-ом, переюз `wire_done`/`wire_error`/
+`wire_reclaim`. Shard показує open-рядки з `claim`, а in_progress-рядки з `done`/`error`/
+`reclaim`; кожен хендлер викликає procedure і інкрементить tick. Контракти: 11/11 з фічею на
+ізольованому борді — claim → `in_progress`, done → `done`, error → `blocked`, reclaim → `open`.
+
 **План наступної сесії (owner, 2026-12-15):** зробити security-ресерч по станах проєктів
 екосистеми і підтягнути, як правильно провести перевірку безпеки **тікетами за
 GSV-процесом** (борд, claim/done, evidence), перш ніж щось міняти в коді. Контекст:

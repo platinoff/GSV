@@ -50,6 +50,9 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(grid_live)
                 .route(tickets_live)
                 .route(ticket_claim)
+                .route(ticket_done)
+                .route(ticket_error)
+                .route(ticket_reclaim)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -582,6 +585,70 @@ async fn ticket_claim(cx: &Cx, id: String) -> topcoat::Result<String> {
         .to_string())
 }
 
+/// Close an in-progress ticket (guarded like [`ticket_claim`]).
+#[procedure("/api/topcoat/tickets/done")]
+async fn ticket_done(cx: &Cx, id: String, note: String) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let body = serde_json::json!({ "id": id, "note": note });
+    let wire = crate::boxes::tickets::wire_done(
+        &state.repo_root,
+        &state.data_dir,
+        &body,
+        Some(&state.ticket_presence),
+    )
+    .map_err(|e| topcoat::Error::msg(e.to_string()))?;
+    Ok(wire
+        .get("ticket")
+        .and_then(|t| t.get("id"))
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string())
+}
+
+/// Block an in-progress ticket (guarded like [`ticket_claim`]).
+#[procedure("/api/topcoat/tickets/error")]
+async fn ticket_error(cx: &Cx, id: String, note: String) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let body = serde_json::json!({ "id": id, "note": note });
+    let wire = crate::boxes::tickets::wire_error(
+        &state.repo_root,
+        &state.data_dir,
+        &body,
+        Some(&state.ticket_presence),
+    )
+    .map_err(|e| topcoat::Error::msg(e.to_string()))?;
+    Ok(wire
+        .get("ticket")
+        .and_then(|t| t.get("id"))
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string())
+}
+
+/// Release an in-progress ticket (empty id: every expired lease).
+#[procedure("/api/topcoat/tickets/reclaim")]
+async fn ticket_reclaim(cx: &Cx, id: String) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let body = serde_json::json!({ "id": id });
+    let wire = crate::boxes::tickets::wire_reclaim(&state.repo_root, &state.data_dir, &body)
+        .map_err(|e| topcoat::Error::msg(e.to_string()))?;
+    Ok(wire
+        .get("ticket")
+        .and_then(|t| t.get("id"))
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string())
+}
+
 #[page("/galaxy-tickets")]
 async fn galaxy_tickets(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let _ = cx;
@@ -610,37 +677,63 @@ async fn tickets_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         Some(state) => crate::server::ui_card_wire(state, "tickets").await,
         None => None,
     };
-    let open: Vec<(String, String)> = wire
+    let rows_raw: Vec<(String, String, String)> = wire
         .as_ref()
         .and_then(|w| w.get("tickets"))
         .and_then(|t| t.as_array())
         .map(|rows| {
             rows.iter()
-                .filter(|r| r["status"] == "open")
+                .filter(|r| r["status"] == "open" || r["status"] == "in_progress")
                 .map(|r| {
                     (
                         r["id"].as_str().unwrap_or("").to_string(),
                         r["title"].as_str().unwrap_or("").to_string(),
+                        r["status"].as_str().unwrap_or("").to_string(),
                     )
                 })
                 .collect()
         })
         .unwrap_or_default();
-    let mut rows = Vec::new();
-    for (id, title) in open {
-        let claim = expr!(async |_e: Event| {
-            ticket_claim(id.to_owned()).await;
-            tick.increment();
-        });
-        rows.push((title, claim));
+    let mut open_rows = Vec::new();
+    let mut wip_rows = Vec::new();
+    for (id, title, status) in rows_raw {
+        if status == "open" {
+            let claim = expr!(async |_e: Event| {
+                ticket_claim(id.to_owned()).await;
+                tick.increment();
+            });
+            open_rows.push((title, claim));
+        } else {
+            let done = expr!(async |_e: Event| {
+                ticket_done(id.to_owned(), "".to_owned()).await;
+                tick.increment();
+            });
+            let error = expr!(async |_e: Event| {
+                ticket_error(id.to_owned(), "".to_owned()).await;
+                tick.increment();
+            });
+            let reclaim = expr!(async |_e: Event| {
+                ticket_reclaim(id.to_owned()).await;
+                tick.increment();
+            });
+            wip_rows.push((title, done, error, reclaim));
+        }
     }
     Ok(view! {
         <section class="card" data-card="tickets" data-group="ops">
             <h2>"Tickets " <span class="hint">"claim from a Topcoat shard"</span></h2>
             <div class="body">
                 <ul>
-                    for r in rows {
+                    for r in open_rows {
                         <li>(r.0) " " <button type="button" @click=(r.1)>"claim"</button></li>
+                    }
+                    for r in wip_rows {
+                        <li>
+                            (r.0) " "
+                            <button type="button" @click=(r.1)>"done"</button> " "
+                            <button type="button" @click=(r.2)>"error"</button> " "
+                            <button type="button" @click=(r.3)>"reclaim"</button>
+                        </li>
                     }
                 </ul>
                 <span class="dim">"renders " $(tick.get())</span>
