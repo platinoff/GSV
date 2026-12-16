@@ -1,0 +1,52 @@
+# Topcoat default-UI switch plan (TC-9, 2026-12-15)
+
+**Context:** owner chose full adoption of Topcoat for the poolAI UI (TC-5) after the measured
+pilot (TC-2/TC-3, TTFB 4.75 vs 7.91 ms, 698 B vs 200 701 B). TC-7 proved the coexistence shape:
+Topcoat outer, the existing axum app mounted inside via `TowerRoute` (+ `StripPrefixLayer`), one
+listener. TC-8 migrated 4 read-only pages in the feature-gated pilot bin
+(`cargo run -j1 --features topcoat-pilot --bin topcoat-pilot`).
+
+**Goal:** `/ui` served by Topcoat by default in poolAI, axum keeps `/api`, with the old UI as a
+feature-gated fallback until the switch is verified.
+
+## Bands
+
+### TC-9a - UI shell in the real server binary (feature `topcoat-ui`, default off)
+- Lift the pilot's router shape into the real server entry: Topcoat outer; axum API at `/api`;
+  the existing axum UI at `/ui-legacy` (fallback).
+- Keep the supervisor/watchdog and every listener rule unchanged (no second public listener).
+- Gate: `cargo check -p poolai --lib -j1`; the health endpoint still answers; no `:8091`.
+
+### TC-9b - page batches 2..N
+- Batch 2: the remaining read-only pages (`jobs`, `memory`, `discovery`, `rewards`, `ops`,
+  `instances`, `topology`, `grid`) as `view!` pages polling the real API.
+- Parity contract: every path that exists on `/ui/*` must answer 200 on both the Topcoat page
+  and the `/ui-legacy` fallback; payload/TTFB recorded per page in
+  `docs/gsv/research/TOPCOAT_UI_RESEARCH_2026-12-15.md`.
+- Write pages (workers/libs/raid/vm/memory form/admin) need a design pass first: Topcoat
+  `#[procedure]`s must keep poolAI's auth/role semantics (see risks) - do not port them ad hoc.
+
+### TC-9c - flip the default
+- `topcoat-ui` on by default; `ui-legacy` becomes the opt-in fallback.
+- Update `AGENTS.md` + ratio canon (Rust surface grows, wasm UI surface shrinks) and the FM row.
+- Gate: full poolAI `cargo test-ci` verdict on CI (not this box), vision sync, one commit.
+
+### TC-9d - delete the old UI (links TC-6)
+- Remove the axum UI handlers and the browser wasm UI helpers from `poolai-ui-core`; record the
+  wasm-surface delta (wasm stays for compute).
+- The existing UI tests move to the Topcoat pages or are deleted with their page.
+
+## Risks the switch must keep honest
+
+1. **Auth/roles.** The current UI writes are role-aware (localStorage role + API tokens).
+   Topcoat has its own sessions/cookies; procedures/shard endpoints bypass layout guards
+   (documented by Topcoat), so authorization must live inside every procedure.
+2. **0.x churn.** `topcoat = "=0.12.1"` stays pinned; upgrades are separate bands with the
+   changelog reviewed.
+3. **CSRF.** Topcoat form/procedure endpoints need the same CSRF discipline the axum app has.
+4. **i18n.** Keep the existing JS `poolaiT` strings; no Fluent migration in this band.
+5. **No Tailwind, no npm, no tunnel, no second public listener.**
+
+## Rollback
+
+`topcoat-ui` off (one feature flag) restores the axum UI; `/api` is untouched throughout.

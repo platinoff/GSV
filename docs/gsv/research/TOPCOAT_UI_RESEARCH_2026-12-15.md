@@ -168,6 +168,7 @@ Deferred 2026-12-15: GSV's UI is a single static `ui/index.html` (51 832 B) plus
 | **TC-6** | If adopted: remove the corresponding browser wasm UI helpers from `poolai-ui-core` and record the wasm-surface delta | poolai |
 | **TC-7** | Coexistence spike: Topcoat outer + the existing axum UI mounted via `TowerRoute` on one loopback listener | poolai |
 | **TC-8** | Read-only page batch 1 (help/status/health/metrics) migrated to Topcoat behind the feature, old handlers deleted after both suites are green | poolai |
+| **TC-9** | Default-UI switch band: plan [`../../superpowers/plans/2026-12-15-topcoat-default-ui-switch.md`](../../superpowers/plans/2026-12-15-topcoat-default-ui-switch.md) - 9a shell in the real server · 9b page batches · 9c flip default · 9d delete old UI + wasm helpers | poolai |
 
 **Not in scope:** replacing axum, touching mesh-wasm compute, Telegram Mini App rewrite,
 APK changes, any npm/Node toolchain, any tunnel or off-box listener.
