@@ -1,0 +1,101 @@
+# Topcoat UI adoption research (2026-12-15)
+
+**Status:** research + plan only. No Topcoat code is wired into any product yet.
+**Trigger:** owner saw Topcoat described as faster than wasm and asked for a sourced
+analysis against our steady states, a plan, and GSV tickets.
+**Product window:** GSV (`S:/rust/GSV`). Pilots target poolAI/GSV UI surfaces only.
+
+## 1. What Topcoat is (sourced facts)
+
+- `tokio-rs/topcoat` (GitHub, MIT): "a batteries-included framework for building web apps",
+  by the Tokio team. Server-rendered HTML written in Rust via the `view!` macro; async
+  components; module-based routing; asset pipeline; Tailwind support without Node; htmx and
+  Datastar integrations; sessions/cookies; Fluent l10n; mail; OpenAPI.
+  <https://github.com/tokio-rs/topcoat> (read 2026-12-15)
+- Reactivity without a wasm bundle: a `$(...)` expression is type-checked Rust that Topcoat
+  evaluates on the server for the first render and also translates to JavaScript for browser
+  updates. `#[shard]` components re-render on the server when their arguments change and the
+  new HTML is swapped in. `#[procedure]` exposes async server functions to the browser.
+  `live!`/`emit!` stream HTML over one WebSocket per tab. (README, same source)
+- Version line: docs.rs shows `topcoat 0.7.0`; the LogRocket walkthrough uses `v0.10.0`
+  (MSRV Rust 1.98) and measures the shared browser runtime at **15,160 bytes gzipped**.
+  <https://blog.logrocket.com/building-with-topcoat-the-rust-framework-that-skips-webassembly-entirely/>
+  (published 2026-11-03, read 2026-12-15)
+- Stability: the README says "Early-stage and experimental. Expect breaking changes."
+  v0.10.0 documents six known Rust↔JS expression mismatches (e.g. early `return` inside a
+  runtime `if`, non-finite captured floats).
+- Comparison table (LogRocket, v0.10 vs Leptos 0.8 / Dioxus 0.7 / Loco 1.2 / Cot 0.7):
+  Topcoat = server-rendered with `$(...)`-to-JS; Leptos/Dioxus = Rust compiled to wasm
+  (Dioxus also LiveView); Loco = Tera templates; Cot = Askama templates.
+
+## 2. Why "faster than wasm" is only partly true
+
+- Topcoat's win is **startup and payload**: no wasm download/instantiate, HTML first paint,
+  one tiny shared JS runtime that interprets embedded expressions. That is the comparison the
+  articles make when they say it beats wasm UI frameworks.
+- Counterpoint kept honest: wasm's value proposition is **write once**, not raw speed
+  (<https://nickb.dev/blog/the-webassembly-value-proposition-is-write-once-not-performance/>,
+  read 2026-12-15). For compute-heavy browser work wasm remains the right tool.
+- Therefore: Topcoat can win on **UI rendering/interactivity**; it does not replace wasm for
+  **compute** (our mesh kernels, dequant, tensor ops).
+
+## 3. Our steady states (what Topcoat has to fit into)
+
+| Product | UI today | Steady-state rule |
+|---|---|---|
+| GSV (hub) | thin HTML/CSS/JS glue in `ui/`; axum server on `:9999` | Rust 95–100% / wasm 0–5%; thin js glue allowed; no npm/Node; max Rust architecture |
+| poolAI | Rust-rendered HTML strings in `src/ui/mod.rs` + JS glue + `poolai-ui-core` wasm helpers | same ecosystem rule; no npm; axum |
+| mesh-wasm | wasm dequant/matmul kernels on phones | wasm is **compute**, stays |
+| telenetis | Telegram Mini App dashboard (`:9800`) | Telegram WebView constraints; HTMX-style plan |
+| APK (planned) | native Rust-ratio phone client | server-rendered Topcoat is not the APK |
+
+## 4. Where Topcoat wins / loses (per surface)
+
+| Surface | Verdict | Why |
+|---|---|---|
+| poolAI admin/read-only UI | **WIN candidate (pilot)** | Largest hand-written HTML-string surface; typed `view!` components replace string concat; `poolai-ui-core` browser wasm helpers could collapse into server-rendered Rust + JS expressions (wasm UI surface → 0) |
+| GSV Galaxy UI | **PILOT candidate** | Thin glue today; Topcoat would make pages typed Rust. But the hub is axum and the ratio is already Rust-first, so the win is smaller |
+| mesh-wasm compute | **NO** | Topcoat is a UI framework; browser compute stays wasm |
+| telenetis Mini App | **LATER** | Topcoat has an htmx integration and SSR fits, but Telegram WebView chrome + `:9800` supervisor stay; not a first pilot |
+| APK client | **NO** | Native Rust app; Topcoat is server-rendered web |
+
+## 5. Risks
+
+1. **0.x churn** — breaking changes expected; pin exact versions and review release notes.
+2. **Framework ownership** — `topcoat::start(router)` owns the server entry; coexistence with
+   our axum hub in one process is unproven. Pilots must run as separate loopback-only bins,
+   never a second public listener and never a tunnel.
+3. **Expression mismatches** — avoid early return/break/continue inside runtime `if`, and
+   capture only finite floats (documented v0.10 issues).
+4. **i18n model differs** — Topcoat l10n is Fluent; our UI i18n is JS `poolaiT`. A pilot should
+   keep the existing strings and not migrate i18n.
+5. **Tailwind pipeline** — Topcoat's Tailwind support needs no Node, but it adds asset-build
+   steps; our CSS is plain, so a pilot should use plain CSS first.
+6. **MSRV** — v0.10 needs Rust 1.98; we pin `stable-x86_64-pc-windows-gnu` (1.100.x), OK.
+
+## 6. What would count as "Topcoat wins" (measurable gates)
+
+For an identical read-only page rendered both ways:
+
+1. **Client payload**: wasm helper bundle + glue vs Topcoat runtime + inline expressions
+   (expected Topcoat smaller; must be measured, not assumed).
+2. **TTFB and first interaction** on LAN loopback (median of N runs, same machine).
+3. **LOC and test count** for the same page (Rust ratio from `gsv-loc-audit`).
+4. **No regressions**: existing page tests stay green; no npm; no tunnel; no `:8091`.
+
+Adoption only if payload is smaller **and** LOC/tests are not worse **and** all gates are green.
+Otherwise the plan records a documented "defer".
+
+## 7. Bands (tickets on the GSV board)
+
+| Band | What | Product |
+|---|---|---|
+| **TC-1** | This research doc + roadmap band + tickets (done with this file) | gsv |
+| **TC-2** | Measured micro-benchmark: same help page in Topcoat vs current axum string render; payload/TTFB/LOC table filled with real numbers | poolai |
+| **TC-3** | poolAI pilot behind a feature flag: `/ui/help` clone in a loopback-only Topcoat bin; existing app untouched | poolai |
+| **TC-4** | GSV pilot: one Galaxy read-only page in a loopback-only Topcoat bin for measurement only (hub stays axum) | gsv |
+| **TC-5** | Decision gate: adopt / partial / defer, with the §6 numbers; if adopt, update ratio canon + AGENTS, and open the migration band | gsv |
+| **TC-6** | If adopted: remove the corresponding browser wasm UI helpers from `poolai-ui-core` and record the wasm-surface delta | poolai |
+
+**Not in scope:** replacing axum, touching mesh-wasm compute, Telegram Mini App rewrite,
+APK changes, any npm/Node toolchain, any tunnel or off-box listener.

@@ -2457,3 +2457,18 @@ golden (`cargo test -p mesh-wasm` 2/2 + `diag_wasm_q4k_golden` ok) без змі
 ## QWEN4-35B-A3B band (2026-12-04)
 
 `QWEN4-*` on GSV board; plan `docs/superpowers/plans/2026-12-04-qwen4-35b-a3b-rusty-engine-llama-rs-versus-q4k.md`. `QWEN4-RESEARCH-01` done. Replace **MiniCPM-V-4.7-35B-A3B** 35B target with **Qwen4-35B-A3B** Apache-2.0 `qwen4_moe`/`Qwen4MoeForConditionalGeneration`/`qwen4exp`; keep **MiniCPM-V-4.7-1B `qwen35`**. No local Qwen4 GGUF; no invented numbers; numerics-only; no `G13`/`PH-1206`/`PH-406`/`PH-1202`/`PH-A5`/`G19`; `PH-S3139`, sync rev 516, `62==62`; owner-gated `QWEN4-OWNER-14` not claimed; no push.
+
+## TOPCOAT UI band (2026-12-15)
+
+Owner ask: analyze Topcoat (server-rendered Rust UI, no wasm bundle) with web research against our steady states, then plan where it wins. Research: [`research/TOPCOAT_UI_RESEARCH_2026-12-15.md`](research/TOPCOAT_UI_RESEARCH_2026-12-15.md) (sources: tokio-rs/topcoat README, LogRocket v0.10.0 walkthrough, wasm value-proposition counterpoint). Key finding: Topcoat wins on UI startup/payload (no wasm download, ~15 KB gzip shared JS runtime at v0.10.0), not on compute — wasm stays for mesh/tensor kernels. Topcoat is 0.x experimental (breaking changes), so every pilot is feature-gated and measured before any adoption.
+
+| Band | Ticket | Product | Що |
+|---|---|---|---|
+| TC-1 | `t-1797382806407242900` | gsv | Research doc + this band ✅ |
+| TC-2 | `t-1797382806502997700` | poolai | Measured micro-benchmark: same help page, Topcoat vs axum string render (§6 gates) |
+| TC-3 | `t-1797382806596633300` | poolai | Feature-gated loopback Topcoat bin rendering /ui/help clone; existing app untouched |
+| TC-4 | `t-1797382806687944900` | gsv | Loopback-only Topcoat bin for one Galaxy read-only page; hub stays axum |
+| TC-5 | `t-1797382806779547700` | gsv | Decision gate adopt/partial/defer from real numbers (owner) |
+| TC-6 | `t-1797382806876516700` | poolai | Only if adopted: migrate wasm UI helpers to Topcoat, record wasm-surface delta |
+
+**Не робимо:** заміну axum, mesh-wasm compute, Telegram Mini App rewrite, APK, npm/Node, тунелі/другий публічний listener.
