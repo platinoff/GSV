@@ -1,0 +1,41 @@
+# Rust 2027 standards adaptation plan
+
+**Owner directive 2026-12-16:** standardize the ecosystem on the six tools from
+«6 Rust Libraries & Tools Worth Using in 2027» (Byte Without Bite,
+<https://youtu.be/J9UGBvELkwk>) in the most correct adaptation to GSV and the
+environment projects, with researched plans and ticket-driven execution.
+
+Canon: [`../../gsv/GSV_RUST_STANDARDS_2027.md`](../../gsv/GSV_RUST_STANDARDS_2027.md).
+
+## Research log (read 2026-12-16)
+
+| Tool | Source (URL) | Facts taken |
+|---|---|---|
+| Rig | <https://rig.rs/> · <https://github.com/0xplaygrounds/rig> · <https://encore.dev/articles/best-rust-framework-for-building-ai-agents> | MIT; agents + tools + RAG + vector stores over 20+ providers; `cargo add rig` facade over `rig-core`/`rig-agent`; still 0.x with API churn (third-party guide cites 0.45.0, 2026-10-19) -> exact pin, sandbox only |
+| Blaze | <https://github.com/indexable-inc/blaze> · <https://news.ycombinator.com/item?id=50835017> | Drop-in cargo/rustc replacement, self-claimed up to 92x faster incremental builds; Apache-2.0 per the repo listing; replaces the toolchain -> high blast radius |
+| Topcoat | <https://tokio.rs/blog/2026-07-22-announcing-topcoat> · <https://github.com/tokio-rs/topcoat> | Entirely server-rendered; reactivity through signals and a shipped JS runtime, no wasm; already adopted here (GSV-UI-1..4, TC-9) |
+| Serde | <https://serde.rs/> · <https://github.com/serde-rs/serde> | Serialization framework; already the wire standard in every product |
+| Moka | <https://github.com/moka-rs/moka> · <https://docs.rs/moka/latest/moka/> | Concurrent cache; TinyLFU admission (LFU admission + LRU eviction) is the default policy; `mini-moka` for single-threaded |
+| Hyper | <https://hyper.rs/> · <https://github.com/hyperium/hyper> | HTTP/1 and HTTP/2 library; already the substrate under axum; GSV's hand-rolled hub loop bypasses hyper deliberately for the WS push channel |
+
+## Phases and tickets
+
+| Ticket | Product | Band | Goal | Gate |
+|---|---|---|---|---|
+| RS27-1 | gsv | baseline + matrix | Fill the per-product matrix of the canon doc (which of the six each registered product already uses), verified from each `Cargo.toml`/lock, not memory | Every registered product has a row or an explicit "no web/UI surface" note |
+| RS27-2 | gsv | Moka | Measured comparison on one GSV cache (weight-store chunk cache or the ExpertCache hot set): current LRU vs Moka W-TinyLFU on a real workload | Numbers recorded (hit ratio, wall); adopt only if better and the tests stay green |
+| RS27-3 | poolai | Rig | Feature-gated sandbox bin that builds one agent with `rig-core` against a local provider and compares its provider/tool traits with OmniRouter | Sandbox compiles and runs; a written verdict (adopt idea / ignore); no production wiring |
+| RS27-4 | gsv | Blaze | Install Blaze aside the pinned toolchain, build + full test in GSV, measure wall time and verify the test results match the cargo baseline | Same test outcomes as cargo, wall delta recorded, no CI change |
+| RS27-5 | gsv | owner gate | 2027 review: per tool, the numbers from RS27-2..4 and an owner adopt/partial/defer decision; update the canon doc and the ratio/AGENTS text if adopted | Owner decision recorded on the board |
+
+Order: RS27-1 first (declares reality), then RS27-2/3/4 in parallel (separate
+products/targets), RS27-5 last (needs all numbers).
+
+## Constraints
+
+- One product per band, one commit, evidence numbers in the ticket.
+- No toolchain flip, no CI change, no default change before RS27-5.
+- Blaze and Rig are 0.x/high-blast-radius: exact pins, sandbox or measurement
+  only, rollback documented in the ticket before starting.
+- Topcoat work continues in its own bands (GSV-UI-3/4, TC-9); this plan only
+  declares it the UI standard.

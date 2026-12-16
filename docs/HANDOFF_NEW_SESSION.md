@@ -1,5 +1,16 @@
 # Передача контексту новій сесії (GSV)
 
+**Оновлення 2026-12-16 (Rust 2027 standards, owner directive):** шість інструментів з відео
+«6 Rust Libraries & Tools Worth Using in 2027» (Byte Without Bite) стають набором стандартів
+екосистеми на 2027: **Rig, Blaze, Topcoat, Serde, Moka, Hyper**. Канон:
+[`gsv/GSV_RUST_STANDARDS_2027.md`](gsv/GSV_RUST_STANDARDS_2027.md); план з джерелами й
+фазами: [`superpowers/plans/2026-12-16-rust-2027-standards-adaptation.md`](superpowers/plans/2026-12-16-rust-2027-standards-adaptation.md).
+Борд-бенд **RS27-1..RS27-5** (`t-1797457445698891100` matrix · `t-1797457445853449500` Moka ·
+`t-1797457445968799300` Rig sandbox · `t-1797457446086749700` Blaze · `t-1797457446179379000`
+owner gate). Baseline Serde/Hyper/Topcoat уже стоїть; Moka/Rig/Blaze = measured candidates,
+жоден не стає дефолтом до owner gate. Черговість: RS27-1 першим, RS27-2/3/4 паралельно,
+RS27-5 останнім.
+
 **Оновлення 2026-12-16 (Topcoat hub mount, GSV-UI-3 batch 0):** Topcoat-роутер переїхав з
 пілотного біна у бібліотечний `src/topcoat_ui.rs` і змонтований **усередині реального хаба**
 як axum root fallback через `TowerService` (секція CORRECTION у
