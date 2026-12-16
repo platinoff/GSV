@@ -64,6 +64,14 @@ The GSV UI is one 51 832 B `ui/index.html` with inline JS, plus `assets/mesh-was
 | GSV-UI-3 | Move inline JS logic to Topcoat procedures/signals in batches (with the auth-guard design) | per-batch behavior test |
 | GSV-UI-4 | Flip default, delete the inline JS, retire the wasm UI surface (mesh wasm stays for compute) | full `cargo test`, stand smoke, ratio |
 
+**GSV-UI-1 result 2026-12-15:** the whole Galaxy shell is served by Topcoat with
+**byte-identical parity** - head 12 822 B and body 38 919 B match `ui/index.html` exactly. The
+mechanism is a `RawHtml` node built on the public `NodeViewParts` trait +
+`PartsWriter::push_str_unescaped`. This supersedes the earlier "no raw-HTML escape hatch"
+finding: every static single-page UI (adoreble_wifi, LinFS, rusty-engine, gsv-fruttyfly,
+CoreBoard, rebook) can now be wrapped the same way, and componentization can proceed page by
+page. Ticket GSV-UI-1 done.
+
 ## E0 (GSV host, this band)- Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
   Galaxy page server-side (hub metrics + vision summary) for measurement against the current
   client-rendered page. The hub listener is untouched.

@@ -12,18 +12,42 @@ use std::future::Future;
 use topcoat::{
     context::Cx,
     router::{page, Router},
-    view::{view, View},
+    view::{view, NodeViewParts, PartsWriter, View},
 };
 
 const PILOT_ADDR: &str = "127.0.0.1:38182";
 const HUB_METRICS: &str = "http://127.0.0.1:9999/api/sys/metrics";
+/// The real Galaxy UI, served verbatim for GSV-UI-1 parity.
+const INDEX_HTML: &str = include_str!("../../ui/index.html");
+
+/// Trusted raw HTML node: renders repo-owned markup verbatim.
+/// Never pass user input through this (XSS).
+struct RawHtml(String);
+
+impl NodeViewParts for RawHtml {
+    fn into_view_parts(self, _cx: &Cx, parts: &mut PartsWriter<'_>) {
+        parts.push_str_unescaped(&self.0);
+    }
+}
+
+/// Splits the Galaxy UI into `<head>` inner and `<body>` inner content.
+fn split_doc(html: &str) -> (&str, &str) {
+    let head_open = html.find("<head>").map(|i| i + "<head>".len()).unwrap_or(0);
+    let head_close = html.find("</head>").unwrap_or(html.len());
+    let body_open = html
+        .find("<body")
+        .and_then(|i| html[i..].find('>').map(|j| i + j + 1))
+        .unwrap_or(html.len());
+    let body_close = html.find("</body>").unwrap_or(html.len());
+    (&html[head_open..head_close], &html[body_open..body_close])
+}
 
 #[tokio::main]
 async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     std::env::set_var("HOST", "127.0.0.1");
     std::env::set_var("PORT", "38182");
     println!("gsv topcoat pilot: http://{PILOT_ADDR}/");
-    topcoat::start(Router::builder().page(home).build()).await?;
+    topcoat::start(Router::builder().page(home).page(galaxy).build()).await?;
     Ok(())
 }
 
@@ -32,6 +56,19 @@ async fn hub_metrics() -> serde_json::Value {
         Ok(resp) => resp.json().await.unwrap_or(serde_json::Value::Null),
         Err(_) => serde_json::Value::Null,
     }
+}
+
+#[page("/galaxy")]
+async fn galaxy(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, body) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="sprint">(RawHtml(body.to_string()))</body>
+        </html>
+    })
 }
 
 #[page("/")]
