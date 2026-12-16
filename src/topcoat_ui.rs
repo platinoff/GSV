@@ -53,6 +53,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(ticket_done)
                 .route(ticket_error)
                 .route(ticket_reclaim)
+                .route(ticket_reopen)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -649,6 +650,24 @@ async fn ticket_reclaim(cx: &Cx, id: String) -> topcoat::Result<String> {
         .to_string())
 }
 
+/// Reopen a blocked ticket (guarded like [`ticket_claim`]).
+#[procedure("/api/topcoat/tickets/reopen")]
+async fn ticket_reopen(cx: &Cx, id: String) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let body = serde_json::json!({ "id": id });
+    let wire = crate::boxes::tickets::wire_reopen(&state.repo_root, &state.data_dir, &body)
+        .map_err(|e| topcoat::Error::msg(e.to_string()))?;
+    Ok(wire
+        .get("ticket")
+        .and_then(|t| t.get("id"))
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string())
+}
+
 #[page("/galaxy-tickets")]
 async fn galaxy_tickets(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let _ = cx;
@@ -683,7 +702,11 @@ async fn tickets_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         .and_then(|t| t.as_array())
         .map(|rows| {
             rows.iter()
-                .filter(|r| r["status"] == "open" || r["status"] == "in_progress")
+                .filter(|r| {
+                    r["status"] == "open"
+                        || r["status"] == "in_progress"
+                        || r["status"] == "blocked"
+                })
                 .map(|r| {
                     (
                         r["id"].as_str().unwrap_or("").to_string(),
@@ -696,6 +719,7 @@ async fn tickets_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         .unwrap_or_default();
     let mut open_rows = Vec::new();
     let mut wip_rows = Vec::new();
+    let mut blocked_rows = Vec::new();
     for (id, title, status) in rows_raw {
         if status == "open" {
             let claim = expr!(async |_e: Event| {
@@ -703,7 +727,7 @@ async fn tickets_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 tick.increment();
             });
             open_rows.push((title, claim));
-        } else {
+        } else if status == "in_progress" {
             let done = expr!(async |_e: Event| {
                 ticket_done(id.to_owned(), "".to_owned()).await;
                 tick.increment();
@@ -717,11 +741,17 @@ async fn tickets_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 tick.increment();
             });
             wip_rows.push((title, done, error, reclaim));
+        } else {
+            let reopen = expr!(async |_e: Event| {
+                ticket_reopen(id.to_owned()).await;
+                tick.increment();
+            });
+            blocked_rows.push((title, reopen));
         }
     }
     Ok(view! {
         <section class="card" data-card="tickets" data-group="ops">
-            <h2>"Tickets " <span class="hint">"claim from a Topcoat shard"</span></h2>
+            <h2>"Tickets " <span class="hint">"claim/reopen from a Topcoat shard"</span></h2>
             <div class="body">
                 <ul>
                     for r in open_rows {
@@ -734,6 +764,9 @@ async fn tickets_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                             <button type="button" @click=(r.2)>"error"</button> " "
                             <button type="button" @click=(r.3)>"reclaim"</button>
                         </li>
+                    }
+                    for r in blocked_rows {
+                        <li>(r.0) " " <button type="button" @click=(r.1)>"reopen"</button></li>
                     }
                 </ul>
                 <span class="dim">"renders " $(tick.get())</span>

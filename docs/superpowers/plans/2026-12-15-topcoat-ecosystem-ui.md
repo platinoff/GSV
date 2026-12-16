@@ -135,6 +135,14 @@ rows with `done` / `error` / `reclaim`; every handler calls its procedure and bu
 Contracts: 11/11 with the feature - on the isolated board claim flips to `in_progress`, done
 closes to `done`, error blocks to `blocked`, reclaim returns the row to `open`.
 
+**GSV-UI-3 batch 5 result 2026-12-16:** `reopen` moved behind a guarded Topcoat
+procedure (`/api/topcoat/tickets/reopen`, same `require_mutation` + `wire_reopen`
+path) and the tickets shard now lists `blocked` rows with a `reopen` button
+(handler calls the procedure then bumps tick). No default/CI change. Evidence:
+`cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK;
+`cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0
+failed.
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
