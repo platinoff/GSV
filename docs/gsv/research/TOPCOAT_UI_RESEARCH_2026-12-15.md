@@ -164,6 +164,17 @@ flips to default.
 - Gates: `cargo check -p poolai --lib -j1` green for the default (36 s) and with the feature
   (2 m 40 s). poolAI `7e05a8722`; FM row `MODULE-TOPCOAT-UI`; poolAI vision rev 512.
 
+### TC-9b batch 2 result 2026-12-15
+
+- The Topcoat shell now serves **11** read-only pages: status, health, metrics, jobs, memory,
+  discovery, rewards, ops, instances, topology, grid.
+- Parity test `migrated_pages_answer_200_and_fallbacks_reach_axum` serves the shell on an
+  ephemeral loopback port and asserts 200 for every migrated page plus a marker path reaching
+  the unchanged axum fallback: 1/1 green under `cargo test --lib --features topcoat-ui`.
+  poolAI `442666920`; vision rev stays 512.
+- Still open in TC-9: the flip to default (TC-9c, needs the full CI verdict) and deletion of the
+  old handlers + wasm UI helpers (TC-9d/TC-6). Write pages need the procedure-auth design pass.
+
 ## 7. Bands (tickets on the GSV board)
 
 | Band | What | Product |
