@@ -72,7 +72,14 @@ finding: every static single-page UI (adoreble_wifi, LinFS, rusty-engine, gsv-fr
 CoreBoard, rebook) can now be wrapped the same way, and componentization can proceed page by
 page. Ticket GSV-UI-1 done.
 
-## E0 (GSV host, this band)- Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
+**GSV-UI-2 result 2026-12-15:** the 35 Galaxy cards are now a parsed `Card` table rendered by
+the `card(class, card, group, title, hint, body)` component - typed attributes and heading, the
+body kept verbatim. `/galaxy2` normalized body is byte-identical to the original
+(`BODY2_PARITY_OK`) with the same `data-card` sequence. Ticket GSV-UI-2 done.
+
+## E0 (GSV host, this band)
+
+- Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
   Galaxy page server-side (hub metrics + vision summary) for measurement against the current
   client-rendered page. The hub listener is untouched.
 

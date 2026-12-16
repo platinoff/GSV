@@ -12,7 +12,7 @@ use std::future::Future;
 use topcoat::{
     context::Cx,
     router::{page, Router},
-    view::{view, NodeViewParts, PartsWriter, View},
+    view::{component, view, NodeViewParts, PartsWriter, View},
 };
 
 const PILOT_ADDR: &str = "127.0.0.1:38182";
@@ -47,7 +47,14 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     std::env::set_var("HOST", "127.0.0.1");
     std::env::set_var("PORT", "38182");
     println!("gsv topcoat pilot: http://{PILOT_ADDR}/");
-    topcoat::start(Router::builder().page(home).page(galaxy).build()).await?;
+    topcoat::start(
+        Router::builder()
+            .page(home)
+            .page(galaxy)
+            .page(galaxy2)
+            .build(),
+    )
+    .await?;
     Ok(())
 }
 
@@ -56,6 +63,119 @@ async fn hub_metrics() -> serde_json::Value {
         Ok(resp) => resp.json().await.unwrap_or(serde_json::Value::Null),
         Err(_) => serde_json::Value::Null,
     }
+}
+
+/// One Galaxy card parsed from the original `main#grid` markup.
+struct Card<'a> {
+    class: &'a str,
+    card: &'a str,
+    group: &'a str,
+    title: &'a str,
+    hint: &'a str,
+    body: &'a str,
+}
+
+fn attr<'a>(line: &'a str, name: &str) -> &'a str {
+    let pat = format!("{name}=\"");
+    match line.find(&pat) {
+        Some(i) => {
+            let rest = &line[i + pat.len()..];
+            rest.split('"').next().unwrap_or("")
+        }
+        None => "",
+    }
+}
+
+/// Parses every `<section class="card ...">` line of the original main.
+fn parse_cards(main_inner: &str) -> Vec<Card<'_>> {
+    let mut out = Vec::new();
+    for line in main_inner.lines() {
+        let t = line.trim();
+        if !t.starts_with("<section class=\"card") {
+            continue;
+        }
+        let class = attr(t, "class");
+        let card = attr(t, "data-card");
+        let group = attr(t, "data-group");
+        let h2 = t.find("<h2>").map(|i| i + 4).unwrap_or(0);
+        let h2_end = t.find("</h2>").unwrap_or(0);
+        let heading = &t[h2..h2_end];
+        let (title, hint) = match heading.find("<span class=\"hint\">") {
+            Some(i) => {
+                let rest = &heading[i + "<span class=\"hint\">".len()..];
+                let hint = rest.split("</span>").next().unwrap_or("");
+                (&heading[..i], hint)
+            }
+            None => (heading, ""),
+        };
+        let body_start = h2_end + "</h2>".len();
+        let body = t[body_start..]
+            .strip_suffix("</section>")
+            .unwrap_or(&t[body_start..]);
+        out.push(Card {
+            class,
+            card,
+            group,
+            title,
+            hint,
+            body,
+        });
+    }
+    out
+}
+
+#[component]
+async fn card(
+    cx: &Cx,
+    class: &str,
+    card: &str,
+    group: &str,
+    title: &str,
+    hint: &str,
+    body: &str,
+) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    Ok(view! {
+        <section class=(class) data-card=(card) data-group=(group)>
+            <h2>(title) if !hint.is_empty() { <span class="hint">(hint)</span> }</h2>
+            (RawHtml(body.to_string()))
+        </section>
+    })
+}
+
+#[page("/galaxy2")]
+async fn galaxy2(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, body) = split_doc(INDEX_HTML);
+    let main_open = body
+        .find("<main id=\"grid\">")
+        .map(|i| i + "<main id=\"grid\">".len());
+    let main_close = body.find("</main>");
+    let (pre, main_inner, post) = match (main_open, main_close) {
+        (Some(a), Some(b)) if a <= b => (
+            &body[..a - "<main id=\"grid\">".len()],
+            &body[a..b],
+            &body[b + "</main>".len()..],
+        ),
+        _ => (body, "", ""),
+    };
+    let cards = parse_cards(main_inner);
+    println!("galaxy2: {} cards", cards.len());
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="sprint">
+                (RawHtml(pre.to_string()))
+                <main id="grid">
+                    for c in cards {
+                        card(class: c.class, card: c.card, group: c.group, title: c.title, hint: c.hint, body: c.body)
+                    }
+                </main>
+                (RawHtml(post.to_string()))
+            </body>
+        </html>
+    })
 }
 
 #[page("/galaxy")]
