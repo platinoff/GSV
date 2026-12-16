@@ -116,6 +116,18 @@ group from the same `card_wire` + `render_card` path the axum routes use (the in
 carrying the group signal set to `vision` returns the vision cards and drops the sprint ones
 (8/8 total with the feature).
 
+**GSV-UI-3 batch 3 result 2026-12-16:** the first **write** procedure, with its guard inside the
+procedure (design: poolAI `TOPCOAT_WRITE_PAGES_AUTH_DESIGN_2026-12-15`). GSV has no user
+identity, so the authority is the hub lane + origin policy: `require_mutation` reads the Host
+header (`security::transport_mode`, tunnel refused) and re-runs `security::gate_post` on
+`sec-fetch-site`/`Origin` - the same policy `security_gate` enforces on axum, re-checked
+because procedure endpoints are reachable directly. `#[procedure("/api/topcoat/tickets/claim")]`
+reuses `tickets::wire_claim`; `/galaxy-tickets` renders open tickets with a claim button per
+row whose async handler calls the procedure and bumps the tick signal. A real identity guard
+(header JWT) would be an owner decision, like poolAI's Bearer JWT. Contracts: 10/10 with the
+feature, on an isolated board - no Host header is refused with no mutation, a same-origin
+loopback call flips the row to `in_progress`.
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
@@ -135,7 +147,7 @@ carrying the group signal set to `vision` returns the vision cards and drops the
 
 | Product | Ticket | Wrap | Verification | Next |
 |---|---|---|---|---|
-| GSV (host) | GSV-UI-1/2 done | Topcoat serves the whole Galaxy shell; cards table-driven | byte-identical head/body parity | hub mount + runtime assets + group shard done 2026-12-16; next shard batches, then GSV-UI-4 flip |
+| GSV (host) | GSV-UI-1/2 done | Topcoat serves the whole Galaxy shell; cards table-driven | byte-identical head/body parity | hub mount + runtime assets + group shard + guarded claim done 2026-12-16; next shard batches, then GSV-UI-4 flip |
 | poolAI | TC-3/7/8 done | Topcoat shell in the real server (`topcoat-ui`), 11 pages | parity test on an ephemeral port; full lib 1002/0/1 | TC-9c flip (CI verdict), TC-9d delete old UI + wasm helpers |
 | adoreble_wifi | TCX-ADOREBLE done | `/ui` via RawHtml, axum inside | HEAD/BODY parity on `:9770` | componentize the page |
 | CoreBoard_Labs_shop | TCX-COREBOARD done | `/ui` via RawHtml, axum inside | HEAD/BODY parity; `/` 200 | componentize the Rust pages |

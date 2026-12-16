@@ -29,6 +29,17 @@ auth-guard ще не потрібен; write-shard-и беруть header-JWT д
 замінено для цієї сторінки). Контракт: rerun із group-сигналом `vision` віддає vision-картки й
 прибирає sprint; разом 8/8 з фічею.
 
+**Оновлення 2026-12-16 (GSV-UI-3 batch 3):** перша **write** procedure з guard-ом усередині
+(дизайн: poolAI `TOPCOAT_WRITE_PAGES_AUTH_DESIGN_2026-12-15`). У GSV немає user-identity, тож
+авторитет = lane + origin політика хаба: `require_mutation` читає Host (`transport_mode`,
+tunnel заборонено) і повторює `gate_post` на `sec-fetch-site`/`Origin`; це та сама політика, що
+й axum `security_gate`, перевірена ще раз, бо procedure-ендпоінти доступні напряму.
+`#[procedure("/api/topcoat/tickets/claim")]` переюзує `tickets::wire_claim`; `/galaxy-tickets`
+рендерить open-тікети з claim-кнопкою на рядок (async-хендлер викликає procedure і інкрементить
+tick). Справжній identity-guard (header JWT) — owner-рішення, як Bearer JWT у poolAI.
+Контракти: 10/10 з фічею на ізольованому борді — без Host відмова без мутації, same-origin
+loopback переводить рядок у `in_progress`.
+
 **План наступної сесії (owner, 2026-12-15):** зробити security-ресерч по станах проєктів
 екосистеми і підтягнути, як правильно провести перевірку безпеки **тікетами за
 GSV-процесом** (борд, claim/done, evidence), перш ніж щось міняти в коді. Контекст:

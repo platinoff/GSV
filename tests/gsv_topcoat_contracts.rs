@@ -9,9 +9,15 @@
 
 mod common;
 
+use std::path::{Path, PathBuf};
+
 use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use common::app;
+use gsv::boxes::{settings, tickets};
+use gsv::server::router;
+use gsv::AppState;
+use tokio::sync::broadcast;
 use tower::ServiceExt;
 
 const INDEX_HTML: &str = include_str!("../ui/index.html");
@@ -314,4 +320,104 @@ async fn topcoat_grid_shard_serves_one_group() {
         !html.contains("data-card=\"sprint-board\""),
         "sprint group is replaced"
     );
+}
+
+/// Isolated board + data dir so a mutation never touches the real board.
+fn isolated_app() -> (axum::Router, PathBuf) {
+    let base = std::env::temp_dir().join(format!(
+        "gsv-topcoat-tickets-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let repo = base.join("repo");
+    let data = base.join("data");
+    std::fs::create_dir_all(repo.join("docs/gsv")).expect("mkdir");
+    std::fs::create_dir_all(&data).expect("mkdir data");
+    settings::save(
+        &data,
+        &settings::SettingsFile {
+            workflows: settings::Workflows {
+                enabled: vec!["ticket-claim".into()],
+            },
+            ..Default::default()
+        },
+    )
+    .expect("save workflows");
+    let (tx, _rx) = broadcast::channel(64);
+    let state = AppState::new(Some(repo.clone()), Some(data), tx);
+    (router(state), repo)
+}
+
+fn board_status(repo: &Path, id: &str) -> String {
+    let board = std::fs::read_to_string(tickets::tickets_path(repo)).expect("board");
+    board
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .find(|row| row["id"] == id)
+        .map(|row| row["status"].as_str().unwrap_or("").to_string())
+        .unwrap_or_default()
+}
+
+/// Batch 3: the first write procedure is guarded inside itself - no Host
+/// header fails closed, a same-origin loopback call claims the ticket.
+#[tokio::test]
+async fn guarded_claim_procedure_mutates_only_when_allowed() {
+    let (app, repo) = isolated_app();
+    let t = tickets::create(&repo, "Seed ticket", "body", "gsv").expect("create");
+    let body = format!("[\"{}\"]", t.id);
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/topcoat/tickets/claim")
+                .header("content-type", "application/json")
+                .header("sec-fetch-site", "same-origin")
+                .body(Body::from(body.clone()))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert!(
+        !res.status().is_success(),
+        "missing Host must fail closed, got {}",
+        res.status()
+    );
+    assert_eq!(board_status(&repo, &t.id), "open", "no mutation denied");
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/topcoat/tickets/claim")
+                .header("content-type", "application/json")
+                .header("host", "127.0.0.1:9999")
+                .header("sec-fetch-site", "same-origin")
+                .body(Body::from(body))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(board_status(&repo, &t.id), "in_progress", "claimed");
+    let _ = std::fs::remove_dir_all(repo.parent().expect("base"));
+}
+
+/// The write page lists open tickets with a claim button wired to the
+/// procedure (inline shard render, no browser needed).
+#[tokio::test]
+async fn topcoat_tickets_page_lists_open_tickets() {
+    let (app, repo) = isolated_app();
+    let t = tickets::create(&repo, "Visible ticket", "body", "gsv").expect("create");
+    let (status, page) = get_text(&app, "/galaxy-tickets").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("Visible ticket"), "{page}");
+    assert!(page.contains("data-topcoat-on:click="), "claim handler");
+    let _ = t;
+    let _ = std::fs::remove_dir_all(repo.parent().expect("base"));
 }

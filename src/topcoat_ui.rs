@@ -21,7 +21,7 @@ use topcoat::{
     },
     context::{try_context, Cx},
     router::{page, Router},
-    runtime::{expr, shard, signal, Event, RuntimeLayer, SCRIPT},
+    runtime::{expr, procedure, shard, signal, Event, RuntimeLayer, SCRIPT},
     view::{component, view, NodeViewParts, PartsWriter, View},
 };
 
@@ -45,8 +45,11 @@ pub fn router(state: Option<crate::AppState>) -> Router {
             builder = builder
                 .page(galaxy_live)
                 .page(galaxy_grid)
+                .page(galaxy_tickets)
                 .route(card_live)
                 .route(grid_live)
+                .route(tickets_live)
+                .route(ticket_claim)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -531,5 +534,117 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
                 </section>
             }
         </div>
+    })
+}
+
+/// Batch 3: the ticket card actions move behind a guarded write procedure.
+///
+/// Guard first, in the procedure itself: shard/procedure endpoints are
+/// reachable directly and bypass page wrappers (design:
+/// `TOPCOAT_WRITE_PAGES_AUTH_DESIGN_2026-12-15` in poolAI). GSV has no user
+/// identity, so the authority is the hub lane + origin policy that
+/// `security_gate` enforces on axum - re-checked here, fail closed.
+fn require_mutation(cx: &Cx) -> topcoat::Result<()> {
+    let headers = topcoat::router::request::headers(cx);
+    let host = headers
+        .get(axum::http::header::HOST)
+        .and_then(|v| v.to_str().ok());
+    if crate::security::transport_mode(host) == "tunnel" {
+        return Err(topcoat::Error::msg("view-only over tunnel"));
+    }
+    let site = headers.get("sec-fetch-site").and_then(|v| v.to_str().ok());
+    let origin = headers
+        .get(axum::http::header::ORIGIN)
+        .and_then(|v| v.to_str().ok());
+    crate::security::gate_post(site, origin).map_err(topcoat::Error::msg)
+}
+
+/// Claim an open ticket - the first mutating procedure (guard above).
+#[procedure("/api/topcoat/tickets/claim")]
+async fn ticket_claim(cx: &Cx, id: String) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let body = serde_json::json!({ "id": id });
+    let wire = crate::boxes::tickets::wire_claim(
+        &state.repo_root,
+        &state.data_dir,
+        &body,
+        Some(&state.ticket_presence),
+    )
+    .map_err(|e| topcoat::Error::msg(e.to_string()))?;
+    Ok(wire
+        .get("ticket")
+        .and_then(|t| t.get("id"))
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string())
+}
+
+#[page("/galaxy-tickets")]
+async fn galaxy_tickets(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="ops">
+                topcoat::runtime::script()
+                tickets_live()
+            </body>
+        </html>
+    })
+}
+
+/// Open tickets with a claim button per row. The handler calls the guarded
+/// procedure, then bumps the tick so the shard re-runs and the board is
+/// re-read on the server.
+#[shard("/galaxy/tickets")]
+async fn tickets_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let tick = signal(cx, || 0u64);
+    let state = try_context::<crate::AppState>(cx).cloned();
+    let _ = tick.get();
+    let wire = match &state {
+        Some(state) => crate::server::ui_card_wire(state, "tickets").await,
+        None => None,
+    };
+    let open: Vec<(String, String)> = wire
+        .as_ref()
+        .and_then(|w| w.get("tickets"))
+        .and_then(|t| t.as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter(|r| r["status"] == "open")
+                .map(|r| {
+                    (
+                        r["id"].as_str().unwrap_or("").to_string(),
+                        r["title"].as_str().unwrap_or("").to_string(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut rows = Vec::new();
+    for (id, title) in open {
+        let claim = expr!(async |_e: Event| {
+            ticket_claim(id.to_owned()).await;
+            tick.increment();
+        });
+        rows.push((title, claim));
+    }
+    Ok(view! {
+        <section class="card" data-card="tickets" data-group="ops">
+            <h2>"Tickets " <span class="hint">"claim from a Topcoat shard"</span></h2>
+            <div class="body">
+                <ul>
+                    for r in rows {
+                        <li>(r.0) " " <button type="button" @click=(r.1)>"claim"</button></li>
+                    }
+                </ul>
+                <span class="dim">"renders " $(tick.get())</span>
+            </div>
+        </section>
     })
 }
