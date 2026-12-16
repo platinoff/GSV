@@ -14,6 +14,6 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     std::env::set_var("HOST", "127.0.0.1");
     std::env::set_var("PORT", "38182");
     println!("gsv topcoat pilot: http://{PILOT_ADDR}/");
-    topcoat::start(gsv::topcoat_ui::router()).await?;
+    topcoat::start(gsv::topcoat_ui::router(None)).await?;
     Ok(())
 }

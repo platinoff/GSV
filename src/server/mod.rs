@@ -345,7 +345,7 @@ pub fn router(state: AppState) -> Router {
     // the layers so the security gate and body cap still wrap it.
     #[cfg(feature = "topcoat-ui")]
     let app = app.fallback_service(topcoat::router::tower::TowerService::new(
-        crate::topcoat_ui::router(),
+        crate::topcoat_ui::router(Some(state.clone())),
     ));
     app.layer(DefaultBodyLimit::max(crate::security::MAX_BODY_BYTES))
         .layer(middleware::from_fn(security_gate))
@@ -1954,6 +1954,13 @@ async fn api_ui_card(
     };
     let html = crate::boxes::ui::render_card(&name, &wire).unwrap_or_default();
     Json(json!({ "ok": true, "card": name, "html": html })).into_response()
+}
+
+/// Card wire for the Topcoat shard (default query) - the same path the axum
+/// `/api/ui/card/{name}` route uses.
+#[cfg(feature = "topcoat-ui")]
+pub(crate) async fn ui_card_wire(state: &AppState, name: &str) -> Option<Value> {
+    card_wire(state, name, &CardQuery::default()).await.ok()
 }
 
 fn sprint_counts(state: &AppState) -> Value {

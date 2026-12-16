@@ -11,6 +11,17 @@ head/body байт-ідентичний, `/galaxy2` нормалізований
 API не зачеплений, unknown 404). Повний `cargo test` зелений, loc-audit **99.57 %**. Далі:
 runtime asset pipeline (`RuntimeLayer` + `.assets(...)`) і перший батч JS → procedure.
 
+**Оновлення 2026-12-16 (продовження, GSV-UI-3 batch 1):** runtime asset pipeline працює в хабі:
+`materialize_runtime_assets` дістає `asset!`-декларації з бінарника (`RawAsset::find_in_binary`),
+копіює файли й пише `Manifest` у gitignored `data/topcoat_assets`; роутер реєструє бандл через
+`.assets(...)` + `RuntimeLayer`, тож `/_topcoat/assets/*` віддає сам Topcoat. `AppState`
+зареєстровано в Topcoat-контексті (`.with(state)`), тому shard-и на сервері користуються тими
+самими боксами, що й axum-хендлери. Перший перенесений шматок логіки: `/galaxy-live` рендерить
+картку `health` через `#[shard("/galaxy/card")]`; кнопка refresh інкрементить сигнал і повторно
+запускає shard на сервері, тіло звіряється з axum `/api/ui/card/health`. Read-only, тож
+auth-guard ще не потрібен; write-shard-и беруть header-JWT дизайн перед першим батчем.
+Контракти: 7/7 з фічею (asset route 200 + `text/javascript`, shard endpoint 200).
+
 **План наступної сесії (owner, 2026-12-15):** зробити security-ресерч по станах проєктів
 екосистеми і підтягнути, як правильно провести перевірку безпеки **тікетами за
 GSV-процесом** (борд, claim/done, evidence), перш ніж щось міняти в коді. Контекст:

@@ -96,6 +96,18 @@ byte-identical to `ui/index.html`, `/galaxy2` normalized parity + same `data-car
 security header on the fallback, axum API untouched, unknown path 404. Next batch: the
 runtime asset pipeline (`RuntimeLayer` + `.assets(...)`) and the first JS -> procedure move.
 
+**GSV-UI-3 batch 1 result 2026-12-16:** the runtime asset pipeline now works in the hub.
+`topcoat_ui::materialize_runtime_assets` recovers the `asset!` declarations from the running
+binary (`RawAsset::find_in_binary`), copies the files and writes a `Manifest` into the
+gitignored `data/topcoat_assets`; the router registers the bundle with `.assets(...)` plus
+`RuntimeLayer`, so `/_topcoat/assets/*` is served by Topcoat itself. `AppState` is registered
+in the Topcoat context (`.with(state)`), which lets server-rendered shards use the same boxes
+as the axum handlers. First migrated logic: `/galaxy-live` renders the `health` card through a
+`#[shard("/galaxy/card")]` whose refresh button bumps a signal and re-runs the shard on the
+server; the shard body is asserted to match the axum `/api/ui/card/health` wire. Read-only, so
+no auth guard yet - write shards take the header-JWT guard design before their first batch.
+Contracts: 7/7 with the feature (asset route 200 + `text/javascript`, shard endpoint 200).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
@@ -115,7 +127,7 @@ runtime asset pipeline (`RuntimeLayer` + `.assets(...)`) and the first JS -> pro
 
 | Product | Ticket | Wrap | Verification | Next |
 |---|---|---|---|---|
-| GSV (host) | GSV-UI-1/2 done | Topcoat serves the whole Galaxy shell; cards table-driven | byte-identical head/body parity | hub mount done 2026-12-16 (`TowerService` axum fallback); GSV-UI-3 JS -> procedures next (runtime asset pipeline); GSV-UI-4 flip |
+| GSV (host) | GSV-UI-1/2 done | Topcoat serves the whole Galaxy shell; cards table-driven | byte-identical head/body parity | hub mount + runtime assets + first shard done 2026-12-16; next shard batches, then GSV-UI-4 flip |
 | poolAI | TC-3/7/8 done | Topcoat shell in the real server (`topcoat-ui`), 11 pages | parity test on an ephemeral port; full lib 1002/0/1 | TC-9c flip (CI verdict), TC-9d delete old UI + wasm helpers |
 | adoreble_wifi | TCX-ADOREBLE done | `/ui` via RawHtml, axum inside | HEAD/BODY parity on `:9770` | componentize the page |
 | CoreBoard_Labs_shop | TCX-COREBOARD done | `/ui` via RawHtml, axum inside | HEAD/BODY parity; `/` 200 | componentize the Rust pages |

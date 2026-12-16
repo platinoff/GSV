@@ -178,3 +178,79 @@ async fn unknown_path_is_404() {
     let (status, _body) = get_text(&app, "/definitely-not-a-route").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+/// The runtime script tag resolves and the asset route serves the JS that
+/// `materialize_runtime_assets` wrote from the binary's own declarations.
+#[tokio::test]
+async fn topcoat_runtime_script_is_served() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/galaxy-live").await;
+    assert_eq!(status, StatusCode::OK);
+    let src = {
+        let start = page
+            .find("src=\"/_topcoat/assets/")
+            .expect("runtime script tag");
+        let rest = &page[start + "src=\"".len()..];
+        rest[..rest.find('"').expect("src end")].to_string()
+    };
+    let (status, headers, js) = get_full(&app, &src).await;
+    assert_eq!(status, StatusCode::OK, "asset {src}");
+    let content_type = headers
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(
+        content_type.starts_with("text/javascript"),
+        "{content_type}"
+    );
+    assert!(!js.is_empty(), "runtime JS body");
+}
+
+/// The first migrated shard re-renders the health card through the hub
+/// fallback, reusing the axum card wire.
+#[tokio::test]
+async fn topcoat_shard_rerenders_a_galaxy_card() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/galaxy-live").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("data-card=\"health\""), "inline shard");
+    let (path, identity) = {
+        let start = page.find("::topcoat::shard::start(").expect("shard marker");
+        let mut args = page[start..].split('"');
+        args.next();
+        let path = args.next().expect("shard path").to_string();
+        args.next();
+        let identity = args.next().expect("identity").to_string();
+        (path, identity)
+    };
+    assert_eq!(path, "/galaxy/card");
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(&path)
+                .header("content-type", "application/json")
+                .header("accept", "text/html")
+                .header(topcoat::router::request::IDENTITY_HEADER, &identity)
+                .body(Body::from(r#"{"args":["health"],"signals":{}}"#))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let html = String::from_utf8(bytes.to_vec()).expect("utf8");
+
+    let (status, json) = common::get(&app, "/api/ui/card/health").await;
+    assert_eq!(status, StatusCode::OK);
+    let want = json["html"].as_str().expect("card html");
+    assert!(
+        html.contains(want),
+        "shard body must match the axum card wire"
+    );
+    assert!(html.contains("data-card=\"health\""), "{html}");
+}

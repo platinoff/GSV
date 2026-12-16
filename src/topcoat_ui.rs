@@ -11,27 +11,149 @@
 //! used by the loopback-only `gsv-topcoat-pilot` bin.
 
 use std::future::Future;
+use std::path::Path;
+use std::sync::OnceLock;
 
 use topcoat::{
-    context::Cx,
+    asset::{
+        AssetBundle, Manifest, ManifestEntry, RawAsset, RouterBuilderAssetExt, MANIFEST_NAME,
+        MANIFEST_VERSION,
+    },
+    context::{try_context, Cx},
     router::{page, Router},
+    runtime::{expr, shard, signal, Event, RuntimeLayer, SCRIPT},
     view::{component, view, NodeViewParts, PartsWriter, View},
 };
 
 const HUB_METRICS: &str = "http://127.0.0.1:9999/api/sys/metrics";
+/// Generated runtime bundle (gitignored `data/`), next to the durable boxes.
+const ASSET_DIR: &str = "data/topcoat_assets";
 /// The real Galaxy UI, served verbatim for the parity pages.
 const INDEX_HTML: &str = include_str!("../ui/index.html");
 
 /// Shared Topcoat router: the hub fallback and the pilot bin both use it.
 ///
-/// `/` is registered for the pilot; in the hub the axum `/` route wins and
-/// the fallback never sees it (the precedence is covered by a contract test).
-pub fn router() -> Router {
-    Router::builder()
-        .page(home)
-        .page(galaxy)
-        .page(galaxy2)
-        .build()
+/// `state` registers [`AppState`](crate::AppState) in the request context for
+/// the shard pages; the pilot passes `None`. `/` is registered for the pilot;
+/// in the hub the axum `/` route wins and the fallback never sees it (covered
+/// by a contract test).
+pub fn router(state: Option<crate::AppState>) -> Router {
+    let mut builder = Router::builder().page(home).page(galaxy).page(galaxy2);
+    if let Some(assets) = runtime_assets() {
+        builder = builder.assets(assets);
+        if let Some(state) = state {
+            builder = builder.page(galaxy_live).route(card_live).with(state);
+        }
+        builder = builder.layer(RuntimeLayer::new());
+    }
+    builder.build()
+}
+
+/// The runtime assets, materialized once per process.
+fn runtime_assets() -> Option<AssetBundle> {
+    static CACHE: OnceLock<Option<AssetBundle>> = OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let dir = Path::new(ASSET_DIR);
+            if let Ok(bundle) = AssetBundle::load_dir(dir) {
+                // Reuse a manifest that already carries the runtime script.
+                if bundle.get(SCRIPT.id()).is_some() {
+                    return Some(bundle);
+                }
+            }
+            let exe = std::env::current_exe().ok()?;
+            let binary = std::fs::read(exe).ok()?;
+            match materialize_runtime_assets(&binary, dir) {
+                Ok(bundle) => Some(bundle),
+                Err(e) => {
+                    eprintln!(
+                        "topcoat: runtime assets unavailable ({e}); serving static pages only"
+                    );
+                    None
+                }
+            }
+        })
+        .clone()
+}
+
+/// Materializes the `asset!` declarations embedded in `binary` into `dir` and
+/// loads them as a bundle.
+///
+/// This is the bundler step reduced to what the hub needs, on public Topcoat
+/// APIs only: [`RawAsset::find_in_binary`] recovers each declaration (id,
+/// source path, options), the source files are copied next to a
+/// [`Manifest`]. An existing manifest is reused as-is.
+pub fn materialize_runtime_assets(binary: &[u8], dir: &Path) -> std::io::Result<AssetBundle> {
+    if dir.join(MANIFEST_NAME).is_file() {
+        return AssetBundle::load_dir(dir);
+    }
+    let declarations = RawAsset::find_in_binary(binary);
+    if declarations.is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "no embedded topcoat assets in this binary",
+        ));
+    }
+    std::fs::create_dir_all(dir)?;
+    let mut entries: Vec<ManifestEntry> = Vec::new();
+    for raw in declarations {
+        if entries.iter().any(|e| e.id == raw.id()) {
+            continue;
+        }
+        let Ok(contents) = std::fs::read(raw.path()) else {
+            continue;
+        };
+        let hash = sha256_hex(&contents);
+        let source = Path::new(raw.path());
+        let stem = source
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("asset");
+        let ext = source.extension().and_then(|s| s.to_str()).unwrap_or("bin");
+        let file = format!("{stem}-{}.{ext}", &hash[..16]);
+        std::fs::write(dir.join(&file), &contents)?;
+        entries.push(ManifestEntry {
+            id: raw.id(),
+            file,
+            hash,
+            content_type: content_type(ext).to_string(),
+        });
+    }
+    if !entries.iter().any(|e| e.id == SCRIPT.id()) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "runtime script not among the embedded assets",
+        ));
+    }
+    Manifest {
+        version: MANIFEST_VERSION,
+        assets: entries,
+    }
+    .save(dir.join(MANIFEST_NAME))?;
+    AssetBundle::load_dir(dir)
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn content_type(ext: &str) -> &'static str {
+    match ext {
+        "js" | "mjs" => "text/javascript",
+        "css" => "text/css",
+        "wasm" => "application/wasm",
+        "svg" => "image/svg+xml",
+        "woff2" => "font/woff2",
+        "json" => "application/json",
+        _ => "application/octet-stream",
+    }
 }
 
 /// Trusted raw HTML node: renders repo-owned markup verbatim.
@@ -248,5 +370,55 @@ async fn home(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 <p class="muted">"Rendered on the server; no client JavaScript."</p>
             </body>
         </html>
+    })
+}
+
+/// First migrated page: a live Galaxy card behind the Topcoat runtime.
+///
+/// The inline JS used to fetch `/api/ui/card/{name}` and inject it; here the
+/// card is rendered by a shard on the server and the refresh button bumps a
+/// signal, which re-runs the shard through its own endpoint.
+#[page("/galaxy-live")]
+async fn galaxy_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>
+                <meta charset="utf-8">
+                <title>"GSV Galaxy live"</title>
+            </head>
+            <body data-group="sprint">
+                topcoat::runtime::script()
+                card_live(name: String::from("health"))
+            </body>
+        </html>
+    })
+}
+
+/// One live Galaxy card. The body comes from the same `card_wire` +
+/// `render_card` path as the axum `/api/ui/card/{name}` route.
+///
+/// Read-only: no auth guard is needed here. Write shards/procedures take the
+/// header-JWT guard design before the first mutating batch.
+#[shard("/galaxy/card")]
+async fn card_live(cx: &Cx, name: String) -> topcoat::Result<impl View + '_> {
+    let tick = signal(cx, || 0u64);
+    let state = try_context::<crate::AppState>(cx).cloned();
+    let wire = match &state {
+        Some(state) => crate::server::ui_card_wire(state, &name).await,
+        None => None,
+    };
+    let html = match &wire {
+        Some(wire) => crate::boxes::ui::render_card(&name, wire).unwrap_or_default(),
+        None => format!("<span class='err'>unknown card: {name}</span>"),
+    };
+    let refresh = expr!(|_e: Event| tick.increment());
+    Ok(view! {
+        <section class="card" data-card=(name.clone()) data-group="topcoat">
+            <h2>(name) " " <button type="button" @click=(refresh)>"refresh"</button></h2>
+            <div class="body">(RawHtml(html))</div>
+            <span class="dim">"renders " $(tick.get())</span>
+        </section>
     })
 }
