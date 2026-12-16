@@ -120,6 +120,22 @@ be mounted inside axum directly. Topcoat stays pinned at 0.12.1 (0.x); wasm comp
 kernels) is unaffected. Migration band: TC-7 (coexistence spike) and TC-8 (read-only batch 1);
 AGENTS/ratio-canon updates land with TC-7/TC-8.
 
+### TC-7 spike result 2026-12-15 (coexistence proven)
+
+The existing axum UI router is mounted inside Topcoat with
+`TowerRoute::any("/legacy/{*rest}", legacy)` + `StripPrefixLayer::new("/legacy")` on ONE
+loopback listener (`topcoat-pilot`, feature `topcoat-pilot`). `axum::Router` satisfies the
+`TowerRoute` service bounds (compiled and served). Measured single runs:
+
+| Route | Status | Payload | TTFB |
+|---|---|---|---|
+| Topcoat `/` | 200 | 698 B | 6.0 ms |
+| axum `/legacy/help` via Topcoat | 200 | 200 701 B | 8.8 ms |
+| axum `/legacy/workers` via Topcoat | 200 | 216 134 B | 8.7 ms |
+
+Payloads are byte-identical to the standalone axum server; the extra Topcoat hop costs ~1–3 ms
+of TTFB on loopback. This is the migration vehicle for the full-adopt decision.
+
 ## 7. Bands (tickets on the GSV board)
 
 | Band | What | Product |
