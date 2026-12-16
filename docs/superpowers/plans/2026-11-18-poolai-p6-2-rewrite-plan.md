@@ -71,3 +71,11 @@ Gate: див. §2.
 3. після останнього модуля — P6.5-повтор воріт.
 
 **Статус плану:** готовий до виконання на CI/вузлі; увесь аналіз зроблено read-only. Жодної зміни коду poolAI тут не зроблено.
+
+## 7. Прогрес 2026-12-15 (локальний collapse)
+
+- **RAM-проба:** `cargo check -p poolai --lib -j1` пройшов за 39.8 s при ~929 МБ вільної RAM → локальна компіляція poolAI можлива попри задокументований ліміт (без повного `test-ci`).
+- **Виконано:** 103 safe suites згорнуто у `tests/galaxy_horizon_bands_01.rs` (10 `mod`) + `tests/galaxy_horizon_bands_02.rs` (93 `mod`) — дослівні `mod`-обгортки, тому всі FM-S assert-и збережені by construction. 24 env-mutating suites лишились окремими таргетами (process-global env).
+- **Облік:** `[[test]]`-блоки злитих файлів прибрано з `Cargo.toml`; `file_list.csv` і `docs/vision/` перегенеровано (rev 510); FM-рядок `MODULE-P62-COLLAPSE` додано, історичні посилання ремапнуто на `galaxy_horizon_bands_0X::<old stem>`.
+- **Локальні гейти:** `cargo metadata` OK; `cargo test --test galaxy_horizon_bands_01 --test galaxy_horizon_bands_02 --features ml,enterprise,cloud,test-utils,job-store-sqlite,prometheus -- --test-threads=1` → **10/10 + 93/93 passed**.
+- **Лишилось:** повний `cargo test-ci` вердикт на CI; 24 env-suite зливати лише з серійним guard; таблицевий FM-S-ID рефактор модулів.
