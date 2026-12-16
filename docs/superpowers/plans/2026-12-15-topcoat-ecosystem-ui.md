@@ -97,3 +97,17 @@ body kept verbatim. `/galaxy2` normalized body is byte-identical to the original
   - the hub `/api/sys/metrics` itself takes ~479 ms on a sampling call). Baseline hub pages:
   `/sys` 26 132 B ~8 ms, `/` 51 832 B ~8 ms.
 - Built at ~929 MB RAM with `-j1` (4 m 48 s). Caching the hub read is the obvious next tuning.
+
+## Program status 2026-12-16
+
+| Product | Ticket | Wrap | Verification | Next |
+|---|---|---|---|---|
+| GSV (host) | GSV-UI-1/2 done | Topcoat serves the whole Galaxy shell; cards table-driven | byte-identical head/body parity | GSV-UI-3 (JS -> procedures) needs the runtime asset pipeline; GSV-UI-4 flip |
+| poolAI | TC-3/7/8 done | Topcoat shell in the real server (`topcoat-ui`), 11 pages | parity test on an ephemeral port; full lib 1002/0/1 | TC-9c flip (CI verdict), TC-9d delete old UI + wasm helpers |
+| adoreble_wifi | TCX-ADOREBLE done | `/ui` via RawHtml, axum inside | HEAD/BODY parity on `:9770` | componentize the page |
+| CoreBoard_Labs_shop | TCX-COREBOARD done | `/ui` via RawHtml, axum inside | HEAD/BODY parity; `/` 200 | componentize the Rust pages |
+| gsv-fruttyfly | TCX-FRUIT done | `/` via RawHtml, axum inside | HEAD/BODY parity; `app.js` 200 | componentize |
+| LinFS | TCX-LINFS done | `/` via RawHtml, `/api/fs` inside | unit test + compile | runtime parity needs a mounted image |
+| telenetis | TCX-TELENETIS done | `/board` via RawHtml; RemoteAddr -> ConnectInfo bridge | compile + unit test | runtime parity (avoid the live bot), port remaining templates |
+| rebook | TCX-REBOOK blocked | - | - | owner WIP commit first |
+| rusty-engine | TCX-RUSTY blocked | - | - | upstream embeddable router |

@@ -26,6 +26,20 @@ UI shell? Research + measurements: [`../../gsv/research/TOPCOAT_UI_RESEARCH_2026
 
 ## Upstream ask (for GSV hub + rusty-engine)
 
-"Expose a tower service (or `Router::handle(Request<Body>)`) from `topcoat-router` so Topcoat can
-be embedded in an existing server." Until that exists, the hub keeps its hand-rolled loop and
-the Topcoat work in GSV stays in the loopback pilot bin.
+**Issue draft (cannot be filed from this box: `gh` is not authenticated):**
+
+> **Title:** Expose an embeddable router / tower service from `topcoat-router`
+>
+> **Context:** Topcoat 0.12.1's `RouterService` implements `Service<Request<Incoming>>` only, and
+> `Router::handle` is not public, so Topcoat can only own the listener. `TowerRoute` supports the
+> opposite direction (tower service inside Topcoat).
+>
+> **Ask:** a supported way to call a Topcoat `Router` with an arbitrary `http::Request<B>` (or a
+> `tower::Service` impl over `Request<B>`), so Topcoat can be mounted inside an existing server
+> (axum, hyper, hand-rolled accept loops) instead of replacing it.
+>
+> **Why:** products with custom serve loops (WebSocket upgrade handling on the raw stream,
+> per-connection metrics) cannot hand the listener to Topcoat but still want Topcoat pages.
+
+Deliver it through <https://github.com/tokio-rs/topcoat/issues> when a GitHub-authenticated session
+exists.
