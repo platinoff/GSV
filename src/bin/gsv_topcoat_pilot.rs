@@ -160,13 +160,20 @@ async fn galaxy2(cx: &Cx) -> topcoat::Result<impl View + '_> {
         _ => (body, "", ""),
     };
     let cards = parse_cards(main_inner);
+    // Chrome (skip link, backdrop, nebula, starfield, RSS ticker) is a typed
+    // component; the rest of the pre-main body stays raw until its own band.
+    let header_on = match pre.find("<header>") {
+        Some(i) => &pre[i..],
+        None => pre,
+    };
     println!("galaxy2: {} cards", cards.len());
     Ok(view! {
         <!DOCTYPE html>
         <html lang="en">
             <head>(RawHtml(head.to_string()))</head>
             <body data-group="sprint">
-                (RawHtml(pre.to_string()))
+                chrome()
+                (RawHtml(header_on.to_string()))
                 <main id="grid">
                     for c in cards {
                         card(class: c.class, card: c.card, group: c.group, title: c.title, hint: c.hint, body: c.body)
@@ -175,6 +182,19 @@ async fn galaxy2(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 (RawHtml(post.to_string()))
             </body>
         </html>
+    })
+}
+
+/// Page chrome above the header: skip link, backdrops, starfield, RSS ticker.
+#[component]
+async fn chrome(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    Ok(view! {
+        <a class="skip" href="#grid">"Skip to cards"</a>
+        <div class="galaxy-backdrop" aria-hidden="true"><img id="galaxyBackdrop" src="/api/vision/galaxy.svg" alt=""></div>
+        <div class="nebula" aria-hidden="true"></div>
+        <img id="starfield" src="/api/vision/starfield.svg?mode=fx" alt="" aria-hidden="true">
+        <div id="rssTicker" class="rss-ticker" aria-label="Sprint feed ticker"><span class="rss-ticker-label" title="FM §5.12 feed from feed.json">"Feed"</span><div class="rss-ticker-viewport" aria-live="polite"><ul class="rss-ticker-track" id="rssTickerTrack"></ul></div></div>
     })
 }
 
