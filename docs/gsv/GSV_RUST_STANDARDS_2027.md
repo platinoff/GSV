@@ -28,6 +28,11 @@ Plan with sources and phases:
 2. **Owner gate**: after the numbers exist, the owner decides per tool whether
    it becomes a 2027 standard. No tool becomes a default without that gate.
 
+**RS27-5 (2026-12-16): decision pending (owner).** Evidence is complete for
+RS27-1..4; see the decision table in
+[`../superpowers/plans/2026-12-16-rust-2027-standards-adaptation.md`](../superpowers/plans/2026-12-16-rust-2027-standards-adaptation.md)
+("RS27-5 owner gate"). No defaults flipped.
+
 ## Rules
 
 - Every band is a board ticket with evidence (commands + numbers), one commit
