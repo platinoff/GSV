@@ -136,6 +136,24 @@ loopback listener (`topcoat-pilot`, feature `topcoat-pilot`). `axum::Router` sat
 Payloads are byte-identical to the standalone axum server; the extra Topcoat hop costs ~1–3 ms
 of TTFB on loopback. This is the migration vehicle for the full-adopt decision.
 
+### TC-8 batch-1 result 2026-12-15
+
+Four read-only pages are Topcoat `view!` pages in the pilot bin while the existing axum API
+(`/api/*`) and UI (`/legacy/*`) run inside it:
+
+| Page | Topcoat payload | axum payload (legacy path) |
+|---|---|---|
+| `/status` | 588 B | 198 653 B |
+| `/health` | 588 B | 198 653 B |
+| `/metrics` | 591 B | 198 658 B |
+| `/help` (`/`) | 703 B | 200 701 B |
+
+TTFB: Topcoat pages ~4.9–6.3 ms; axum pages ~8.1–8.4 ms. The axum API answers
+`/api/v1/status` through Topcoat (49 B JSON). `<script>` content renders verbatim (Topcoat treats
+it as raw text), so the polling JS stays intact. The old axum handlers stay as the `/legacy`
+fallback until Topcoat becomes the default UI; deleting them is the follow-up when the feature
+flips to default.
+
 ## 7. Bands (tickets on the GSV board)
 
 | Band | What | Product |
