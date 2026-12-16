@@ -109,6 +109,17 @@ Topcoat is 0.x. LOC: the pilot bin is ~65 lines including the axum comparator se
 page itself is ~25 lines vs the Topcoat page ~30 (no i18n keys). The final adopt/partial/defer
 call stays with the owner (TC-5).
 
+### Decision 2026-12-15 (TC-5, owner)
+
+Owner chose **adopt full poolAI UI**. Architecture note from the Topcoat 0.12.1 source:
+`topcoat::router::tower::TowerRoute` mounts any tower service (i.e. the existing axum app) inside a
+Topcoat router, so the supported migration is **Topcoat as the outer server** with axum kept for
+`/api` while `/ui` pages move over page by page. The other direction is not supported:
+Topcoat's `RouterService` is `Service<Request<Incoming>>` (hyper server level), so Topcoat cannot
+be mounted inside axum directly. Topcoat stays pinned at 0.12.1 (0.x); wasm compute (mesh
+kernels) is unaffected. Migration band: TC-7 (coexistence spike) and TC-8 (read-only batch 1);
+AGENTS/ratio-canon updates land with TC-7/TC-8.
+
 ## 7. Bands (tickets on the GSV board)
 
 | Band | What | Product |
@@ -116,9 +127,13 @@ call stays with the owner (TC-5).
 | **TC-1** | This research doc + roadmap band + tickets (done with this file) | gsv |
 | **TC-2** ✅ | Measured micro-benchmark: same help page in Topcoat vs current axum string render; numbers in §6 (TTFB 4.75 vs 7.91 ms, payload 698 B vs 200 701 B) | poolai |
 | **TC-3** ✅ | poolAI pilot behind a feature flag: `/ui/help` clone in a loopback-only Topcoat bin (`topcoat-pilot`, feature `topcoat-pilot`); existing app untouched | poolai |
-| **TC-4** | GSV pilot: one Galaxy read-only page in a loopback-only Topcoat bin for measurement only (hub stays axum) | gsv |
-| **TC-5** | Decision gate: adopt / partial / defer, with the §6 numbers; if adopt, update ratio canon + AGENTS, and open the migration band | gsv |
+| **TC-4** ⏸ | GSV pilot: one Galaxy read-only page in a loopback-only Topcoat bin for measurement only (hub stays axum) | gsv |
+
+Deferred 2026-12-15: GSV's UI is a single static `ui/index.html` (51 832 B) plus assets, entirely client-rendered JS - there is no Rust-rendered page to compare like-for-like. The measured answer already comes from the poolAI pilot (TC-2/TC-3).
+| **TC-5** ✅ | Decision gate: 2026-12-15 owner chose **adopt full poolAI UI** (numbers in §6); migration band TC-7/TC-8 opened, TC-6 stays for the wasm surface | gsv |
 | **TC-6** | If adopted: remove the corresponding browser wasm UI helpers from `poolai-ui-core` and record the wasm-surface delta | poolai |
+| **TC-7** | Coexistence spike: Topcoat outer + the existing axum UI mounted via `TowerRoute` on one loopback listener | poolai |
+| **TC-8** | Read-only page batch 1 (help/status/health/metrics) migrated to Topcoat behind the feature, old handlers deleted after both suites are green | poolai |
 
 **Not in scope:** replacing axum, touching mesh-wasm compute, Telegram Mini App rewrite,
 APK changes, any npm/Node toolchain, any tunnel or off-box listener.
