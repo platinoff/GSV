@@ -31,6 +31,16 @@ cover the UI of every project. Research + measured pilot: [`../../gsv/research/T
 Products without a web UI (llama-rs, mesh-node, ORR_DESKTOP desktop GUI, omniroute, sport-forcast,
 gsv-wgpu, platinoff-profile) are out of scope until they grow one.
 
+## Finding 2026-12-15: static single-page UIs are NOT a wrap
+
+adoreble_wifi (and the same shape in LinFS, rusty-engine, gsv-fruttyfly, CoreBoard_Labs_shop,
+rebook) embeds its whole page - HTML + inline CSS + inline JS - as one string
+(`include_str!("../ui/static/index.html")`, 336 lines / 17.5 KB for adoreble). Topcoat 0.12.1 has
+no raw-HTML escape hatch in `view!` (only internal unescaped writer methods), so a shell wrap
+cannot serve such a page. Those products need a real componentization band: page sections become
+`view!` components and the inline JS logic moves to `#[procedure]`s (with the auth guard design).
+poolAI was the easy case because its pages were already Rust-rendered fragments.
+
 ## Rules per product
 
 - The migration happens **in that product's repo** with its own gates and one commit; the GSV kit
