@@ -7,6 +7,14 @@ GSV-процесом** (борд, claim/done, evidence), перш ніж щос�
 `origin/main`); локальні сертифікати ротовано 2026-12-15 (gitignored, не в git),
 переписування історії лишається owner-рішенням (PH-SVC36).
 
+**Наступна сесія (handoff 2026-12-16, нова сесія): Topcoat-програма.** Найнеобхідніше за GSV:
+1. **CI/gh auth** розблоковує три парковані тікети: P6.2 повний `test-ci` вердикт (`t-1794882494678007700`), UX-3 Pa11y/Playwright (`t-1796152122968391600`), TC-9c flip poolAI UI. `gh` зараз **не авторизований** (перевірено 2026-12-16).
+2. **poolAI TC-9c/9d**: після CI-вердикту перемкнути `topcoat-ui` у дефолт, видалити старі axum UI-хендлери та wasm UI-хелпери (TC-6), записати wasm-delta. Стан: shell у реальному сервері + 11 сторінок + parity-тест.
+3. **GSV hub Topcoat integration**: web-ресерч 2026-12-16 знайшов `TowerService` у Topcoat 0.12.1 → Topcoat монтується як axum fallback, serve-loop хаба замінювати не треба. План: [`superpowers/plans/2026-12-15-topcoat-server-integration-design.md`](superpowers/plans/2026-12-15-topcoat-server-integration-design.md) (секція CORRECTION). Upstream-issue не файлити (застарів).
+4. **rebook**: чекає owner-коміту WIP (5 файлів у дереві), далі wrap за патерном.
+5. **Уже обгорнуто Topcoat-ом (з evidence)**: GSV host (shell+cards), poolAI, adoreble_wifi, CoreBoard_Labs_shop, gsv-fruttyfly, LinFS, telenetis. Далі — глибша компонентизація сторінок per product.
+6. **QWEN4 band**: owner-gated рядки (`QWEN4-OWNER-14`) не брати без go. Борда `next` зараз = UIX-8.8 (залежить від blocked UIX-8.1/8.2).
+
 **Оновлення 2026-12-15 (продовження, QSA A/B на 2.5k + sport-forcast):** QSA row-list A/B
 на 2498-токенному промпті (baseline `b7d9c46` vs HEAD `3ceebe4`): greedy-вихід, prompt token
 ids, QSA kept (96.77 %) і expert cache біт-ідентичні; один прогін на плече: I/O wait

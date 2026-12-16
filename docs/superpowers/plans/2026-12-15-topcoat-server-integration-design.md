@@ -14,6 +14,24 @@ UI shell? Research + measurements: [`../../gsv/research/TOPCOAT_UI_RESEARCH_2026
    through `axum::serve` (poolAI, adoreble_wifi, CoreBoard, fruttyfly - all wrapped and
    parity-checked on 2026-12-15/16).
 
+## CORRECTION 2026-12-15 (web research): `TowerService` exists in 0.12.1
+
+Fact 3 above is superseded. `topcoat_router::tower::TowerService` is public in 0.12.1:
+"A tower service dispatching every request to a topcoat Router. Serves a Topcoat router inside an
+application that owns the HTTP server. ... Mount the service where the surrounding application
+forwards full request paths, like a root-level fallback" (`topcoat-router/src/tower.rs:493-526`).
+It implements `Service<Request<B>>` for any compatible body, so Topcoat can be mounted **inside**
+axum/hyper/hand-rolled loops as a fallback service. The docs also note that `RemoteAddr` can be
+inserted into the request extensions for `remote_addr`/`client_ip`.
+
+Implications:
+- The GSV hub no longer needs its serve loop replaced: mount `TowerService::new(router)` as the
+  axum fallback behind `topcoat-ui`, keeping the hand-rolled WS push path intact.
+- telenetis can stay axum-outer with Topcoat inner (the ConnectInfo bridge becomes unnecessary,
+  though it stays harmless).
+- rusty-engine needs its accept loop to dispatch through a tower service (check first).
+- The upstream issue draft below is **obsolete** - do not file it.
+
 ## Cases that are NOT a plain wrap
 
 | Product | Why | Options | Recommendation |
