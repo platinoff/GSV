@@ -22,7 +22,7 @@ UI shell? Research + measurements: [`../../gsv/research/TOPCOAT_UI_RESEARCH_2026
 | **rusty-engine** | hand-rolled `accept_loop` in `src/serve.rs` with model completions, keep-live and metrics; `ui/index.html` is not even served by it | same A/B/C as the hub | **C now**: design band, same upstream dependency |
 | **telenetis** | axum app served with `into_make_service_with_connect_info`; the proxy POST gate reads `ConnectInfo` | adapt `RemoteAddr` -> `ConnectInfo` in an axum layer if `topcoat::router::RemoteAddr` is public; otherwise refactor the gate | design first; also never start a second `:9800` poller against the live bot |
 | **rebook** | owner WIP in the working tree (Cargo.toml among modified files) | wait for a clean tree | wrap next after the owner commit |
-| **LinFS** | no Rust server at all; the page itself says `127.0.0.1:9998` | greenfield: a Topcoat outer router with an axum static service inside (`TowerRoute`) serving `index.html`/`app.js`/`style.css` on loopback | **best next executable band** - no legacy server to preserve; needs an owner go on scope/port |
+| **LinFS** | `ui/` static page; only server = axum `/api/fs/*` fallback in `linfs-mount` (`:9998`) | wrap done 2026-12-16 (`346cc78`); runtime parity needs a mounted image | done |
 
 ## Upstream ask (for GSV hub + rusty-engine)
 

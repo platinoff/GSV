@@ -21,7 +21,7 @@ cover the UI of every project. Research + measured pilot: [`../../gsv/research/T
 | **GSV (host)** | static `ui/index.html` (51 832 B, one inline-JS Galaxy app) + `assets/mesh-wasm.wasm` (20 KB) + `newyear/`; served by the hub (`:9999`) | **E0 done (pilot) - full UI next** | `TCX-GSV` done; GSV-UI-1..4 |
 | poolAI | axum `/ui` strings + wasm helpers; Topcoat shell already behind `topcoat-ui` (11 pages) | E1 (finish TC-9c/TC-9d) | existing TC-9 |
 | adoreble_wifi | `crates/adoreble-api/ui/static/index.html` (336 lines, embedded, axum `:9770`) | E2 - wrap done (`319c134`), componentization next | `TCX-ADOREBLE` done |
-| LinFS | `ui/index.html` + `app.js` + `style.css`; **no Rust UI server at all** | E2 - server decision first (Topcoat could BE the server) | `TCX-LINFS` (blocked) |
+| LinFS | `ui/index.html` + `app.js` + `style.css`; axum fallback at `crates/linfs-mount/src/fallback.rs` (`:9998`) | E2 - wrap done (`346cc78`), runtime parity pending a mounted image | `TCX-LINFS` done |
 | rusty-engine | `ui/index.html`; server in `src/http.rs` (`rusty` bin) | E2 - design band: hand-rolled accept loop, no tower service | `TCX-RUSTY` (blocked) |
 | gsv-fruttyfly | `web/index.html` | E2 - wrap done (`316725f`), componentization next | `TCX-FRUIT` done |
 | CoreBoard_Labs_shop | `ui/index.html`; axum app (`src/app.rs`, `src/ui.rs`) | E2 - wrap done (`e3efb7f`), Rust pages componentization next | `TCX-COREBOARD` done |
@@ -45,8 +45,9 @@ CSS + inline JS - as one string (`include_str!("../ui/static/index.html")`, 336 
 for adoreble). Topcoat 0.12.1's `view!` has no raw-HTML syntax of its own (only internal
 unescaped writer methods), so a shell wrap without a custom node cannot serve such a page.
 poolAI was the easy case because its pages were already Rust-rendered fragments.
-LinFS is the opposite extreme: its `ui/` is static files with **no Rust server at all**, so a
-Topcoat band there first needs a server decision (new axum/Topcoat entry) before any migration.
+LinFS is the opposite extreme: its `ui/` is static files and the only Rust server is the
+`/api/fs/*` axum fallback in `linfs-mount` (no page server), so the LinFS band had to add the
+page route itself (done 2026-12-16, `346cc78`).
 
 ## Rules per product
 
