@@ -173,7 +173,12 @@ flips to default.
   the unchanged axum fallback: 1/1 green under `cargo test --lib --features topcoat-ui`.
   poolAI `442666920`; vision rev stays 512.
 - Still open in TC-9: the flip to default (TC-9c, needs the full CI verdict) and deletion of the
-  old handlers + wasm UI helpers (TC-9d/TC-6). Write pages need the procedure-auth design pass.
+  old handlers + wasm UI helpers (TC-9d/TC-6).
+- Write pages: authorization design pass recorded at
+  `poolAI/docs/development/TOPCOAT_WRITE_PAGES_AUTH_DESIGN_2026-12-15.md` - header-JWT guard
+  inside every Topcoat procedure/shard (layout guards are bypassed), fail-closed 401/403 with the
+  same `AUTH_*` codes, 401/403/allowed tests per procedure, no cookie-CSRF model while auth is
+  header-based. poolAI `2e13b004b`.
 
 ## 7. Bands (tickets on the GSV board)
 
