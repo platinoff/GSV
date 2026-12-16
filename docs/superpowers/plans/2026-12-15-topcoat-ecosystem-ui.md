@@ -40,6 +40,8 @@ no raw-HTML escape hatch in `view!` (only internal unescaped writer methods), so
 cannot serve such a page. Those products need a real componentization band: page sections become
 `view!` components and the inline JS logic moves to `#[procedure]`s (with the auth guard design).
 poolAI was the easy case because its pages were already Rust-rendered fragments.
+LinFS is the opposite extreme: its `ui/` is static files with **no Rust server at all**, so a
+Topcoat band there first needs a server decision (new axum/Topcoat entry) before any migration.
 
 ## Rules per product
 
