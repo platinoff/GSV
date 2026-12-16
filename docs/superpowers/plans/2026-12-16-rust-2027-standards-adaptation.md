@@ -31,6 +31,28 @@ Canon: [`../../gsv/GSV_RUST_STANDARDS_2027.md`](../../gsv/GSV_RUST_STANDARDS_202
 Order: RS27-1 first (declares reality), then RS27-2/3/4 in parallel (separate
 products/targets), RS27-5 last (needs all numbers).
 
+## RS27-2 results (2026-12-16)
+
+Measured on the hub's own chunk-read audit (`data/wgpu_weights_audit.jsonl`:
+33,257 recorded reads over 2,995 unique chunks, 2.88 GB universe), replayed
+against the current LRU and Moka W-TinyLFU at the same byte budgets
+(`cargo test --features chunk-cache-moka --lib rs27 -- --nocapture`, debug
+test profile, 5 passes). The trace is committed as test-only constants in
+`src/boxes/rs27_trace.rs` with its provenance header.
+
+| Budget | Policy | Hit ratio | Wall | Notes |
+|---|---|---|---|---|
+| 256 MiB (production default) | LRU (current) | 0.8460 | 6.83 s | 25,196 evictions |
+| 256 MiB | Moka `=0.12.16` | 0.7770 | 27.44 s | 463 entries, 268,416,068 B resident |
+| 8 MiB (tight) | LRU (current) | 0.5367 | 78.14 s | 77,023 evictions |
+| 8 MiB | Moka `=0.12.16` | 0.6263 | 59.86 s | 22 entries, 8,303,684 B resident |
+
+Verdict: at the production budget the current LRU keeps a 6.9 pp higher hit
+ratio and is ~4x faster on this workload; Moka wins only when the budget is
+much smaller than the working set. **Not adopted by default** - the numbers go
+to RS27-5 owner gate. Moka stays an exact-pinned optional feature
+(`chunk-cache-moka`, default off); rollback = revert this commit.
+
 ## Constraints
 
 - One product per band, one commit, evidence numbers in the ticket.

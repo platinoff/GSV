@@ -21,6 +21,8 @@ publish = false
 stand_smoke = []
 # E0 Topcoat UI pilot (2026-12-15): optional server-rendered UI shell, default off.
 topcoat-ui = ["dep:topcoat"]
+# RS27-2 (2026-12-16): Moka measured-comparison lane for the chunk cache, default off.
+chunk-cache-moka = ["dep:moka"]
 
 [[bin]]
 name = "gsv-server"
@@ -98,6 +100,9 @@ base64 = "0.23"
 flate2 = "1.1"
 sha2 = "0.10"
 tracing-appender = "0.2"
+# RS27-2: measured-comparison candidate (exact pin, feature `chunk-cache-moka`).
+moka = { version = "=0.12.16", features = ["sync"], optional = true }
+
 # Serialization
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

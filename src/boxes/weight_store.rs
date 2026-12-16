@@ -179,13 +179,74 @@ pub(crate) fn artifact_source_key_for_offset(data_dir: &Path, offset: u64) -> Op
 /// the largest behavioural gap vs ServerlessLLM/HF/SGLang. Content-addressed
 /// keys make a hit inherently stale-safe; the SHA-256 is checked on every
 /// MISS before insertion, so a tampered source still fails closed.
-struct ChunkCache {
+/// RS27-2: the current chunk-cache eviction policy, extracted unchanged so the
+/// Moka comparison test drives exactly the algorithm the hub runs (HashMap +
+/// last-use tick, O(n) LRU scan on eviction).
+struct ChunkLru {
     // MOD-5: Arc<[u8]> — one allocation instead of Arc<Vec<u8>> (two words
     // of length/capacity metadata per entry) for the bounded 256 MiB cache.
     entries: HashMap<String, (Arc<[u8]>, u64)>, // key -> (bytes, last-use tick)
     bytes: u64,
-    budget: u64,
     tick: u64,
+}
+
+impl ChunkLru {
+    fn new() -> Self {
+        Self {
+            entries: HashMap::new(),
+            bytes: 0,
+            tick: 0,
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Bump the tick, refresh recency on a hit, and return the cached bytes.
+    fn get(&mut self, key: &str) -> Option<Arc<[u8]>> {
+        self.tick += 1;
+        let tick_now = self.tick;
+        let hit = self.entries.get(key).map(|(bytes, _)| bytes.clone());
+        if hit.is_some() {
+            if let Some(entry) = self.entries.get_mut(key) {
+                entry.1 = tick_now;
+            }
+        }
+        hit
+    }
+
+    /// Insert one chunk and evict least-recently-used entries until it fits the
+    /// byte budget; returns the number of evictions.
+    fn insert(&mut self, key: String, bytes: Arc<[u8]>, budget: u64) -> u64 {
+        let mut evicted = 0;
+        self.tick += 1;
+        let cost = bytes.len() as u64;
+        while self.bytes.saturating_add(cost) > budget && !self.entries.is_empty() {
+            let oldest = self
+                .entries
+                .iter()
+                .min_by_key(|(_, (_, tick))| *tick)
+                .map(|(k, _)| k.clone());
+            if let Some(old) = oldest {
+                if let Some((v, _)) = self.entries.remove(&old) {
+                    self.bytes = self.bytes.saturating_sub(v.len() as u64);
+                    evicted += 1;
+                }
+            }
+        }
+        if cost <= budget {
+            let tick = self.tick;
+            self.entries.insert(key, (bytes, tick));
+            self.bytes += cost;
+        }
+        evicted
+    }
+}
+
+struct ChunkCache {
+    lru: ChunkLru,
+    budget: u64,
     hits: u64,
     misses: u64,
     evictions: u64,
@@ -201,10 +262,8 @@ fn chunk_cache() -> &'static Mutex<ChunkCache> {
             .and_then(|s| s.parse::<u64>().ok())
             .unwrap_or(256);
         Mutex::new(ChunkCache {
-            entries: HashMap::new(),
-            bytes: 0,
+            lru: ChunkLru::new(),
             budget: mb.saturating_mul(1024 * 1024),
-            tick: 0,
             hits: 0,
             misses: 0,
             evictions: 0,
@@ -217,10 +276,8 @@ fn chunk_cache() -> &'static Mutex<ChunkCache> {
 #[cfg(test)]
 fn reset_chunk_cache(budget: u64) {
     let mut c = chunk_cache().lock().unwrap_or_else(|e| e.into_inner());
-    c.entries.clear();
-    c.bytes = 0;
+    c.lru = ChunkLru::new();
     c.budget = budget;
-    c.tick = 0;
     c.hits = 0;
     c.misses = 0;
     c.evictions = 0;
@@ -231,7 +288,7 @@ fn reset_chunk_cache(budget: u64) {
 pub(crate) fn chunk_cache_stats() -> Value {
     let c = chunk_cache().lock().unwrap_or_else(|e| e.into_inner());
     json!({
-        "entries": c.entries.len(), "bytes": c.bytes, "budget_bytes": c.budget,
+        "entries": c.lru.len(), "bytes": c.lru.bytes, "budget_bytes": c.budget,
         "hits": c.hits, "misses": c.misses, "evictions": c.evictions,
         "read_ms_total": (c.read_ms * 1000.0).round() / 1000.0,
     })
@@ -244,13 +301,7 @@ pub(crate) fn chunk_cache_stats() -> Value {
 pub(crate) fn read_chunk_artifact(data_dir: &Path, key: &str) -> Option<Vec<u8>> {
     {
         let mut c = chunk_cache().lock().unwrap_or_else(|e| e.into_inner());
-        c.tick += 1;
-        let tick_now = c.tick;
-        let hit = c.entries.get(key).map(|(bytes, _)| bytes.clone());
-        if let Some(bytes) = hit {
-            if let Some(entry) = c.entries.get_mut(key) {
-                entry.1 = tick_now;
-            }
+        if let Some(bytes) = c.lru.get(key) {
             c.hits += 1;
             return Some((*bytes).to_vec());
         }
@@ -273,28 +324,10 @@ pub(crate) fn read_chunk_artifact(data_dir: &Path, key: &str) -> Option<Vec<u8>>
     {
         let mut c = chunk_cache().lock().unwrap_or_else(|e| e.into_inner());
         c.read_ms += elapsed;
-        c.tick += 1;
-        let cost = len as u64;
-        // Evict least-recently-used until the new entry fits the byte budget.
-        while c.bytes.saturating_add(cost) > c.budget && !c.entries.is_empty() {
-            let oldest = c
-                .entries
-                .iter()
-                .min_by_key(|(_, (_, tick))| *tick)
-                .map(|(k, _)| k.clone());
-            if let Some(old) = oldest {
-                if let Some((v, _)) = c.entries.remove(&old) {
-                    c.bytes = c.bytes.saturating_sub(v.len() as u64);
-                    c.evictions += 1;
-                }
-            }
-        }
-        if cost <= c.budget {
-            let tick = c.tick;
-            let entry = (Arc::from(buf.as_slice()), tick);
-            c.entries.insert(key.to_string(), entry);
-            c.bytes += cost;
-        }
+        let budget = c.budget;
+        c.evictions += c
+            .lru
+            .insert(key.to_string(), Arc::from(buf.as_slice()), budget);
     }
     Some(buf)
 }
@@ -994,6 +1027,13 @@ pub fn mirror_inventory(data_dir: &Path, verify_sha256: bool) -> Value {
     })
 }
 
+// RS27-2: real chunk-access trace recorded from the GSV data dir
+// (see the file header for provenance); test-only constants.
+#[cfg(test)]
+#[cfg(feature = "chunk-cache-moka")]
+#[path = "rs27_trace.rs"]
+mod rs27_trace;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1342,5 +1382,86 @@ mod tests {
         assert!(inv["orphan_on_disk"].as_array().unwrap().is_empty());
         assert_eq!(inv["manifest"]["chunks"][0]["key"], key);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// RS27-2: replay the recorded real chunk-access trace against the current
+    /// LRU (the exact `ChunkLru` the hub runs) and Moka W-TinyLFU at the same
+    /// byte budgets, reporting hit ratio and wall time. Default feature set is
+    /// untouched; run with `cargo test --features chunk-cache-moka rs27 -- --nocapture`.
+    #[cfg(feature = "chunk-cache-moka")]
+    #[test]
+    fn rs27_moka_vs_lru_on_recorded_trace() {
+        use super::rs27_trace::{CHUNK_LEN, TRACE};
+        use moka::sync::Cache as MokaCache;
+        use std::time::Instant;
+
+        const REPS: usize = 5;
+        let expected_ops = (TRACE.len() * REPS) as u64;
+        for budget in [256u64 * 1024 * 1024, 8 * 1024 * 1024] {
+            // Current policy: the exact ChunkLru the hub runs.
+            let mut lru = ChunkLru::new();
+            let (mut lru_hits, mut lru_misses, mut lru_evictions) = (0u64, 0u64, 0u64);
+            let started = Instant::now();
+            for _ in 0..REPS {
+                for &i in TRACE.iter() {
+                    let i = i as usize;
+                    let key = i.to_string();
+                    if lru.get(&key).is_some() {
+                        lru_hits += 1;
+                    } else {
+                        lru_misses += 1;
+                        let bytes = Arc::from(vec![0u8; CHUNK_LEN[i] as usize]);
+                        lru_evictions += lru.insert(key, bytes, budget);
+                    }
+                }
+            }
+            let lru_wall = started.elapsed();
+
+            // Moka W-TinyLFU with the same byte budget and the same stored values.
+            let moka: MokaCache<String, Arc<[u8]>> = MokaCache::builder()
+                .max_capacity(budget)
+                .weigher(|_k: &String, v: &Arc<[u8]>| v.len() as u32)
+                .build();
+            let (mut moka_hits, mut moka_misses) = (0u64, 0u64);
+            let started = Instant::now();
+            for _ in 0..REPS {
+                for &i in TRACE.iter() {
+                    let i = i as usize;
+                    let key = i.to_string();
+                    if moka.get(&key).is_some() {
+                        moka_hits += 1;
+                    } else {
+                        moka_misses += 1;
+                        moka.insert(key, Arc::from(vec![0u8; CHUNK_LEN[i] as usize]));
+                    }
+                }
+            }
+            moka.run_pending_tasks();
+            let moka_wall = started.elapsed();
+
+            let lru_ratio = lru_hits as f64 / (lru_hits + lru_misses) as f64;
+            let moka_ratio = moka_hits as f64 / (moka_hits + moka_misses) as f64;
+            println!(
+                "RS27-2 budget={:>3} MiB | LRU  hits={:>6} ratio={:.4} evictions={:>6} wall={:?} | \
+                 Moka hits={:>6} ratio={:.4} entries={} bytes={} wall={:?}",
+                budget / 1024 / 1024,
+                lru_hits,
+                lru_ratio,
+                lru_evictions,
+                lru_wall,
+                moka_hits,
+                moka_ratio,
+                moka.entry_count(),
+                moka.weighted_size(),
+                moka_wall
+            );
+            assert_eq!(lru_hits + lru_misses, expected_ops);
+            assert_eq!(moka_hits + moka_misses, expected_ops);
+            assert!(lru.bytes <= budget, "LRU stays inside the byte budget");
+            assert!(
+                moka.weighted_size() <= budget,
+                "Moka settles inside the byte budget"
+            );
+        }
     }
 }
