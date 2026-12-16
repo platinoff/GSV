@@ -37,3 +37,53 @@ Plan with sources and phases:
   in the owner-gate band.
 - All six are Rust: the ratio canon stays Rust 95-100 %. The Topcoat browser
   runtime is UI chrome served by the framework, not product logic.
+
+## Per-product matrix (RS27-1, verified 2026-12-16)
+
+Filled from each registered product's own `Cargo.toml` / `Cargo.lock`, not from
+memory. `declared` = written in a `Cargo.toml`; `transitive` = present only in
+`Cargo.lock` through another crate; `-` = absent from both; Topcoat is always an
+optional feature (`topcoat-ui`, default off).
+
+| Product (`cargo xtask products`) | Serde | Hyper | Topcoat | Moka | Rig | Blaze | UI / web note |
+|---|---|---|---|---|---|---|---|
+| **gsv** (host) | declared | transitive | `=0.12.1` optional, `topcoat-ui` | - | - | - | hub UI; Topcoat mounted as axum fallback (GSV-UI-3) |
+| **poolai** | declared | transitive | `=0.12.1` optional, `topcoat-ui` | - | - | - | Topcoat shell + pages (TC-9) |
+| **linfs** | declared | transitive | `=0.12.1` optional, `linfs-mount` | - | - | - | Topcoat wrapped |
+| **telenetis** | declared | transitive | `=0.12.1` optional | - | - | - | Topcoat wrapped |
+| **llama-rs** | declared | - | - | - | - | - | no hyper in lock -> no axum web surface |
+| **rebook** | declared | transitive | - | - | - | - | web surface present, Topcoat not wrapped |
+| **orr_desktop** | declared | - | - | - | - | - | desktop app; no hyper in lock |
+| **omniroute** | declared (`omniroute-compression`) | - | - | - | - | - | no hyper in lock |
+| **rusty-engine** | transitive | - | - | - | - | - | inference engine; no hyper in lock |
+| **gsv-wgpu** | transitive | - | - | - | - | - | wasm/compute crate; no hyper in lock |
+| **sport-forcast** | declared | transitive | - | - | - | - | web surface present, Topcoat not wrapped |
+| **gsv-fruttyfly** | declared (workspace) | transitive | `=0.12.1` optional, `fruttyfly-lab` | - | - | - | Topcoat wrapped |
+| **coreboard_labs_shop** | declared | transitive | `=0.12.1` optional | - | - | - | Topcoat wrapped |
+| **adoreble_wifi** | declared (workspace) | transitive | `=0.12.1` optional, `adoreble-api` | - | - | - | Topcoat wrapped |
+| **mesh-node** | declared | transitive | - | - | - | - | web surface present, Topcoat not wrapped |
+
+`platinoff-profile` also appears in `cargo xtask products` but as an
+**unregistered `git`-kind** sibling: no `Cargo.toml`, so it is outside this
+matrix by construction.
+
+### What the matrix says (2026-12-16)
+
+- **Serde:** 15/15 registered Rust products use it - 13 declared, 2 transitive
+  only (`rusty-engine`, `gsv-wgpu`). Baseline holds; nothing to do.
+- **Hyper:** transitive in 10/15 (HTTP substrate); absent in `llama-rs`,
+  `orr_desktop`, `omniroute`, `rusty-engine`, `gsv-wgpu`. No product declares
+  it directly - the hub's hand-rolled HTTP/1 loop stays the documented exception.
+- **Topcoat:** optional in 7/15 (`gsv`, `poolai`, `linfs`, `telenetis`,
+  `gsv-fruttyfly`, `coreboard_labs_shop`, `adoreble_wifi`); the other web
+  surfaces (`rebook`, `sport-forcast`, `mesh-node`) wait for their own wrapping
+  band. No product flips it on by default yet.
+- **Moka:** 0/15 - the RS27-2 measured comparison is the first real data point.
+- **Rig:** 0/15 - OmniRouter owns the AI-gateway role today; RS27-3 sandboxes it.
+- **Blaze:** 0/15 and `command -v blaze` = not installed - RS27-4 measures it
+  aside the pinned toolchain.
+
+Evidence commands (2026-12-16, MSYS2 bash): `rg` over every tracked
+`Cargo.toml` (target/.git excluded) for `serde|hyper|topcoat|topcoat-ui|moka|mini-moka|rig|rig-core`
+in both `name =` and dotted/workspace forms, plus `rg '^name = "..."'` on each
+`Cargo.lock`; `command -v blaze`.
