@@ -86,13 +86,36 @@ For an identical read-only page rendered both ways:
 Adoption only if payload is smaller **and** LOC/tests are not worse **and** all gates are green.
 Otherwise the plan records a documented "defer".
 
+### Measured 2026-12-15 (TC-2, poolAI pilot bin `topcoat-pilot`)
+
+Run: `cargo run -j1 --features topcoat-pilot --bin topcoat-pilot` (loopback only:
+Topcoat on `127.0.0.1:38180/`, the real axum UI router on `127.0.0.1:38181/help`), 20 requests
+each, debug build, medians:
+
+| Metric | Topcoat `/` | axum `/ui/help` |
+|---|---|---|
+| TTFB | **4.75 ms** | 7.91 ms |
+| total | **5.18 ms** | 8.38 ms |
+| HTML payload | **698 B** | 200 701 B |
+
+Static UI asset surface today: 6 JS glue files **73 780 B** + UI wasm **108 392 B** JS bindings +
+**599 704 B** `.wasm` (≈708 KB raw) vs the Topcoat shared runtime **15 160 B gzip**
+(v0.10.0, external measurement in §1).
+
+Gate verdict for this pilot: payload smaller ✅, TTFB smaller ✅, existing page tests untouched ✅.
+Caveats kept honest: one machine, loopback, debug build; the axum page carries the full inline
+common JS (that is the real page) while the Topcoat page is static (its runtime is not loaded);
+Topcoat is 0.x. LOC: the pilot bin is ~65 lines including the axum comparator server; the help
+page itself is ~25 lines vs the Topcoat page ~30 (no i18n keys). The final adopt/partial/defer
+call stays with the owner (TC-5).
+
 ## 7. Bands (tickets on the GSV board)
 
 | Band | What | Product |
 |---|---|---|
 | **TC-1** | This research doc + roadmap band + tickets (done with this file) | gsv |
-| **TC-2** | Measured micro-benchmark: same help page in Topcoat vs current axum string render; payload/TTFB/LOC table filled with real numbers | poolai |
-| **TC-3** | poolAI pilot behind a feature flag: `/ui/help` clone in a loopback-only Topcoat bin; existing app untouched | poolai |
+| **TC-2** ✅ | Measured micro-benchmark: same help page in Topcoat vs current axum string render; numbers in §6 (TTFB 4.75 vs 7.91 ms, payload 698 B vs 200 701 B) | poolai |
+| **TC-3** ✅ | poolAI pilot behind a feature flag: `/ui/help` clone in a loopback-only Topcoat bin (`topcoat-pilot`, feature `topcoat-pilot`); existing app untouched | poolai |
 | **TC-4** | GSV pilot: one Galaxy read-only page in a loopback-only Topcoat bin for measurement only (hub stays axum) | gsv |
 | **TC-5** | Decision gate: adopt / partial / defer, with the §6 numbers; if adopt, update ratio canon + AGENTS, and open the migration band | gsv |
 | **TC-6** | If adopted: remove the corresponding browser wasm UI helpers from `poolai-ui-core` and record the wasm-surface delta | poolai |
