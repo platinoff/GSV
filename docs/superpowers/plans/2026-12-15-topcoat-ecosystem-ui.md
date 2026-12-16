@@ -24,7 +24,7 @@ cover the UI of every project. Research + measured pilot: [`../../gsv/research/T
 | LinFS | `ui/index.html` + `app.js` + `style.css`; **no Rust UI server at all** | E2 - server decision first (Topcoat could BE the server) | `TCX-LINFS` (blocked) |
 | rusty-engine | `ui/index.html`; server in `src/http.rs` (`rusty` bin) | E2 - design band: hand-rolled accept loop, no tower service | `TCX-RUSTY` (blocked) |
 | gsv-fruttyfly | `web/index.html` | E2 - wrap + componentize (axum declared; server entry to confirm) | `TCX-FRUIT` |
-| CoreBoard_Labs_shop | `ui/index.html`; axum app (`src/app.rs`, `src/ui.rs`) | E2 - wrap + componentize (axum confirmed) | `TCX-COREBOARD` |
+| CoreBoard_Labs_shop | `ui/index.html`; axum app (`src/app.rs`, `src/ui.rs`) | E2 - wrap done (`e3efb7f`), Rust pages componentization next | `TCX-COREBOARD` done |
 | rebook | `ui/{cover,kdp,products}.html`; axum server `src/web.rs` | E2 - multi-page wrap + componentize (axum confirmed) | `TCX-REBOOK` |
 | telenetis | Askama templates `src/ui/templates/*.html` on the `:9800` axum supervisor | E3 - templates -> `view!` components (axum confirmed) | `TCX-TELENETIS` |
 
