@@ -53,6 +53,18 @@ much smaller than the working set. **Not adopted by default** - the numbers go
 to RS27-5 owner gate. Moka stays an exact-pinned optional feature
 (`chunk-cache-moka`, default off); rollback = revert this commit.
 
+## RS27-4 verdict (2026-12-16): blocked on the upstream artifact
+
+Not measured - there is no Blaze build for this machine. Release
+`v0.20261203.1` (stable channel = canary at the time) publishes only
+`aarch64-apple-darwin` and `aarch64-unknown-linux-gnu` assets, checked in
+<https://blaze-releases.ix.dev/v0.20261203.1/SHA256SUMS> and the GitHub release
+API. The README lists Windows x86-64 as experimental, but no
+`x86_64-pc-windows-msvc` asset is published, and the Windows installer is
+PowerShell-only, which the GSV shell canon forbids. No toolchain change was
+made and nothing was installed: rollback is a no-op. Re-open when an x86-64
+Windows asset exists (board ticket goes `blocked`, not `done`).
+
 ## Constraints
 
 - One product per band, one commit, evidence numbers in the ticket.
