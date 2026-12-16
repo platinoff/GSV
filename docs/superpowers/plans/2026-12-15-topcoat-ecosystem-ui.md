@@ -20,7 +20,7 @@ cover the UI of every project. Research + measured pilot: [`../../gsv/research/T
 |---|---|---|---|
 | **GSV (host)** | static `ui/index.html` (51 832 B, one inline-JS Galaxy app) + `assets/mesh-wasm.wasm` (20 KB) + `newyear/`; served by the hub (`:9999`) | **E0 done (pilot) - full UI next** | `TCX-GSV` done; GSV-UI-1..4 |
 | poolAI | axum `/ui` strings + wasm helpers; Topcoat shell already behind `topcoat-ui` (11 pages) | E1 (finish TC-9c/TC-9d) | existing TC-9 |
-| adoreble_wifi | `crates/adoreble-api/ui/static/index.html` (336 lines, embedded, axum `:9770`) | E2 - componentization band needed | `TCX-ADOREBLE` (blocked) |
+| adoreble_wifi | `crates/adoreble-api/ui/static/index.html` (336 lines, embedded, axum `:9770`) | E2 - wrap done (`319c134`), componentization next | `TCX-ADOREBLE` done |
 | LinFS | `ui/index.html` + `app.js` + `style.css`; **no Rust UI server at all** | E2 - server decision first (Topcoat could BE the server) | `TCX-LINFS` (blocked) |
 | rusty-engine | `ui/index.html`; server in `src/http.rs` (`rusty` bin) | E2 - wrap + componentize | `TCX-RUSTY` |
 | gsv-fruttyfly | `web/index.html` | E2 - wrap + componentize | `TCX-FRUIT` |
@@ -33,12 +33,17 @@ gsv-wgpu, platinoff-profile) are out of scope until they grow one.
 
 ## Finding 2026-12-15: static single-page UIs are NOT a wrap
 
-adoreble_wifi (and the same shape in LinFS, rusty-engine, gsv-fruttyfly, CoreBoard_Labs_shop,
-rebook) embeds its whole page - HTML + inline CSS + inline JS - as one string
-(`include_str!("../ui/static/index.html")`, 336 lines / 17.5 KB for adoreble). Topcoat 0.12.1 has
-no raw-HTML escape hatch in `view!` (only internal unescaped writer methods), so a shell wrap
-cannot serve such a page. Those products need a real componentization band: page sections become
-`view!` components and the inline JS logic moves to `#[procedure]`s (with the auth guard design).
+**SUPERSEDED the same day by GSV-UI-1:** a `RawHtml` node over the public `NodeViewParts`
+trait + `PartsWriter::push_str_unescaped` renders repo-owned markup verbatim, so static
+single-page UIs CAN be served through Topcoat (proven byte-identical in GSV, then in
+adoreble_wifi `319c134`). Componentization still follows page by page; the wrap is now the
+first band for each product.
+
+Original finding (kept for the record): adoreble_wifi (and the same shape in LinFS,
+rusty-engine, gsv-fruttyfly, CoreBoard_Labs_shop, rebook) embeds its whole page - HTML + inline
+CSS + inline JS - as one string (`include_str!("../ui/static/index.html")`, 336 lines / 17.5 KB
+for adoreble). Topcoat 0.12.1's `view!` has no raw-HTML syntax of its own (only internal
+unescaped writer methods), so a shell wrap without a custom node cannot serve such a page.
 poolAI was the easy case because its pages were already Rust-rendered fragments.
 LinFS is the opposite extreme: its `ui/` is static files with **no Rust server at all**, so a
 Topcoat band there first needs a server decision (new axum/Topcoat entry) before any migration.
