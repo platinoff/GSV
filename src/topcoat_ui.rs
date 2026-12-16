@@ -42,7 +42,12 @@ pub fn router(state: Option<crate::AppState>) -> Router {
     if let Some(assets) = runtime_assets() {
         builder = builder.assets(assets);
         if let Some(state) = state {
-            builder = builder.page(galaxy_live).route(card_live).with(state);
+            builder = builder
+                .page(galaxy_live)
+                .page(galaxy_grid)
+                .route(card_live)
+                .route(grid_live)
+                .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
     }
@@ -420,5 +425,111 @@ async fn card_live(cx: &Cx, name: String) -> topcoat::Result<impl View + '_> {
             <div class="body">(RawHtml(html))</div>
             <span class="dim">"renders " $(tick.get())</span>
         </section>
+    })
+}
+
+/// Batch 2: the group switch and the per-group card refresh (the inline
+/// `setGroup` + `visibleRustCards` + `getText` loop) run on the server.
+#[page("/galaxy-grid")]
+async fn galaxy_grid(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="sprint">
+                topcoat::runtime::script()
+                grid_live(group: String::from("sprint"))
+            </body>
+        </html>
+    })
+}
+
+/// One card of a live group render.
+struct LiveCard {
+    id: String,
+    class: String,
+    card: String,
+    group: String,
+    title: String,
+    hint: String,
+    html: String,
+}
+
+/// The Galaxy cards of one group, in page order, from the original shell.
+fn cards_in_group(group: &str) -> Vec<Card<'static>> {
+    let (_, body) = split_doc(INDEX_HTML);
+    let main_open = body
+        .find("<main id=\"grid\">")
+        .map(|i| i + "<main id=\"grid\">".len());
+    let main_close = body.find("</main>");
+    let main_inner = match (main_open, main_close) {
+        (Some(a), Some(b)) if a <= b => &body[a..b],
+        _ => body,
+    };
+    parse_cards(main_inner)
+        .into_iter()
+        .filter(|c| c.group == group)
+        .collect()
+}
+
+/// One live group of Galaxy cards.
+///
+/// The group signal replaces `setGroup` (the buttons set it, the shard
+/// re-runs on the server) and the tick signal replaces the resync loop: every
+/// card body is fetched from the same wire the axum card routes use.
+#[shard("/galaxy/grid")]
+async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
+    let active = signal(cx, move || group);
+    let tick = signal(cx, || 0u64);
+    let state = try_context::<crate::AppState>(cx).cloned();
+    let group = active.get();
+    let _ = tick.get();
+    let mut sections = Vec::new();
+    for c in cards_in_group(&group) {
+        let wire = match &state {
+            Some(state) => crate::server::ui_card_wire(state, c.card).await,
+            None => None,
+        };
+        let html = match &wire {
+            Some(wire) => crate::boxes::ui::render_card(c.card, wire).unwrap_or_default(),
+            None => format!("<span class='err'>unknown card: {}</span>", c.card),
+        };
+        sections.push(LiveCard {
+            id: format!("b-{}", c.card),
+            class: c.class.to_string(),
+            card: c.card.to_string(),
+            group: c.group.to_string(),
+            title: c.title.to_string(),
+            hint: c.hint.to_string(),
+            html,
+        });
+    }
+    let to_ops = expr!(|_e: Event| active.set("ops".to_owned()));
+    let to_studio = expr!(|_e: Event| active.set("studio".to_owned()));
+    let to_vision = expr!(|_e: Event| active.set("vision".to_owned()));
+    let to_sprint = expr!(|_e: Event| active.set("sprint".to_owned()));
+    let refresh = expr!(|_e: Event| tick.increment());
+    Ok(view! {
+        <nav class="group-switch" aria-label="Galaxy groups">
+            <button type="button" @click=(to_ops)>"ops"</button>
+            <button type="button" @click=(to_studio)>"studio"</button>
+            <button type="button" @click=(to_vision)>"vision"</button>
+            <button type="button" @click=(to_sprint)>"sprint"</button>
+            <button type="button" @click=(refresh)>"refresh"</button>
+            <span class="dim">(group) " · " $(tick.get())</span>
+        </nav>
+        <div class="workspace">
+            for c in sections {
+                <section class=(c.class) data-card=(c.card) data-group=(c.group)>
+                    <h2>
+                        (c.title)
+                        if !c.hint.is_empty() { <span class="hint">(c.hint)</span> }
+                    </h2>
+                    <div class="body" id=(c.id)>(RawHtml(c.html))</div>
+                </section>
+            }
+        </div>
     })
 }

@@ -254,3 +254,64 @@ async fn topcoat_shard_rerenders_a_galaxy_card() {
     );
     assert!(html.contains("data-card=\"health\""), "{html}");
 }
+
+/// Batch 2: the group shard renders one group on the server; setting the
+/// group signal re-renders another group through the same endpoint.
+#[tokio::test]
+async fn topcoat_grid_shard_serves_one_group() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/galaxy-grid").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        page.contains("data-card=\"sprint-board\""),
+        "sprint group inline"
+    );
+    assert!(
+        !page.contains("data-card=\"health\""),
+        "ops cards stay out of the sprint grid"
+    );
+
+    let start = page.find("::topcoat::shard::start(").expect("shard marker");
+    let mut args = page[start..].split('"');
+    args.next();
+    let path = args.next().expect("shard path").to_string();
+    args.next();
+    let identity = args.next().expect("identity").to_string();
+    assert_eq!(path, "/galaxy/grid");
+
+    // The first declared signal is the group signal.
+    let declaration = page.find("::topcoat::signal(").expect("signal declaration");
+    let key = "&quot;id&quot;:&quot;";
+    let id_start = page[declaration..].find(key).expect("signal id") + declaration + key.len();
+    let id_end = page[id_start..].find("&quot;").expect("signal id end") + id_start;
+    let group_id = &page[id_start..id_end];
+
+    let body = format!(r#"{{"args":["sprint"],"signals":{{"{group_id}":"vision"}}}}"#);
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(&path)
+                .header("content-type", "application/json")
+                .header("accept", "text/html")
+                .header(topcoat::router::request::IDENTITY_HEADER, &identity)
+                .body(Body::from(body))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let html = String::from_utf8(bytes.to_vec()).expect("utf8");
+    assert!(
+        html.contains("data-card=\"vision-map\""),
+        "vision group after the signal set"
+    );
+    assert!(
+        !html.contains("data-card=\"sprint-board\""),
+        "sprint group is replaced"
+    );
+}

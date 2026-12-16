@@ -108,6 +108,14 @@ server; the shard body is asserted to match the axum `/api/ui/card/health` wire.
 no auth guard yet - write shards take the header-JWT guard design before their first batch.
 Contracts: 7/7 with the feature (asset route 200 + `text/javascript`, shard endpoint 200).
 
+**GSV-UI-3 batch 2 result 2026-12-16:** the group switch moved to the server. `/galaxy-grid`
+renders a `grid_live` shard: the group buttons set a group signal and the refresh button
+bumps a tick signal, so the shard re-runs on the server and fetches every card of the active
+group from the same `card_wire` + `render_card` path the axum routes use (the inline
+`setGroup` + `visibleRustCards` + `getText` loop is replaced for that page). Contract: a rerun
+carrying the group signal set to `vision` returns the vision cards and drops the sprint ones
+(8/8 total with the feature).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
@@ -127,7 +135,7 @@ Contracts: 7/7 with the feature (asset route 200 + `text/javascript`, shard endp
 
 | Product | Ticket | Wrap | Verification | Next |
 |---|---|---|---|---|
-| GSV (host) | GSV-UI-1/2 done | Topcoat serves the whole Galaxy shell; cards table-driven | byte-identical head/body parity | hub mount + runtime assets + first shard done 2026-12-16; next shard batches, then GSV-UI-4 flip |
+| GSV (host) | GSV-UI-1/2 done | Topcoat serves the whole Galaxy shell; cards table-driven | byte-identical head/body parity | hub mount + runtime assets + group shard done 2026-12-16; next shard batches, then GSV-UI-4 flip |
 | poolAI | TC-3/7/8 done | Topcoat shell in the real server (`topcoat-ui`), 11 pages | parity test on an ephemeral port; full lib 1002/0/1 | TC-9c flip (CI verdict), TC-9d delete old UI + wasm helpers |
 | adoreble_wifi | TCX-ADOREBLE done | `/ui` via RawHtml, axum inside | HEAD/BODY parity on `:9770` | componentize the page |
 | CoreBoard_Labs_shop | TCX-COREBOARD done | `/ui` via RawHtml, axum inside | HEAD/BODY parity; `/` 200 | componentize the Rust pages |

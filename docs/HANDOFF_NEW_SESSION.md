@@ -22,6 +22,13 @@ runtime asset pipeline (`RuntimeLayer` + `.assets(...)`) і перший бат�
 auth-guard ще не потрібен; write-shard-и беруть header-JWT дизайн перед першим батчем.
 Контракти: 7/7 з фічею (asset route 200 + `text/javascript`, shard endpoint 200).
 
+**Оновлення 2026-12-16 (GSV-UI-3 batch 2):** груповий switch переїхав на сервер. `/galaxy-grid`
+рендерить `grid_live` shard: кнопки груп ставлять group-сигнал, refresh інкрементить tick, shard
+перезапускається на сервері й тягне всі картки активної групи тим самим `card_wire` +
+`render_card` шляхом, що й axum-роути (inline `setGroup` + `visibleRustCards` + `getText` цикл
+замінено для цієї сторінки). Контракт: rerun із group-сигналом `vision` віддає vision-картки й
+прибирає sprint; разом 8/8 з фічею.
+
 **План наступної сесії (owner, 2026-12-15):** зробити security-ресерч по станах проєктів
 екосистеми і підтягнути, як правильно провести перевірку безпеки **тікетами за
 GSV-процесом** (борд, claim/done, evidence), перш ніж щось міняти в коді. Контекст:
