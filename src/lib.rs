@@ -26,6 +26,8 @@ pub mod net;
 pub mod security;
 pub mod server;
 pub mod state;
+#[cfg(feature = "topcoat-ui")]
+pub mod topcoat_ui;
 pub mod tracker;
 pub mod vision;
 

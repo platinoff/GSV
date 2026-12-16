@@ -1,0 +1,180 @@
+//! Topcoat-in-hub contracts (feature `topcoat-ui`).
+//!
+//! The Topcoat router is mounted as the axum root fallback via
+//! `TowerService`: axum keeps every existing path (including `/`), Topcoat
+//! only answers what axum does not own. These tests drive the real
+//! `server::router` with `tower::ServiceExt::oneshot` (no port binding).
+
+#![cfg(feature = "topcoat-ui")]
+
+mod common;
+
+use axum::body::Body;
+use axum::http::{HeaderMap, Method, Request, StatusCode};
+use common::app;
+use tower::ServiceExt;
+
+const INDEX_HTML: &str = include_str!("../ui/index.html");
+
+async fn get_full(app: &axum::Router, path: &str) -> (StatusCode, HeaderMap, String) {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(path)
+                .method(Method::GET)
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    let status = res.status();
+    let headers = res.headers().clone();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    (
+        status,
+        headers,
+        String::from_utf8(bytes.to_vec()).expect("utf8"),
+    )
+}
+
+async fn get_text(app: &axum::Router, path: &str) -> (StatusCode, String) {
+    let (status, _, body) = get_full(app, path).await;
+    (status, body)
+}
+
+/// Same split as the `topcoat_ui` module: `<head>` inner and `<body>` inner.
+fn split_doc(html: &str) -> (&str, &str) {
+    let head_open = html.find("<head>").map(|i| i + "<head>".len()).unwrap_or(0);
+    let head_close = html.find("</head>").unwrap_or(html.len());
+    let body_open = html
+        .find("<body")
+        .and_then(|i| html[i..].find('>').map(|j| i + j + 1))
+        .unwrap_or(html.len());
+    let body_close = html.find("</body>").unwrap_or(html.len());
+    (&html[head_open..head_close], &html[body_open..body_close])
+}
+
+/// Drops whitespace that sits between `>` and `<` so a multi-line view!
+/// can be compared with the original single-line markup.
+fn strip_tag_gaps(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(c) = rest.chars().next() {
+        out.push(c);
+        rest = &rest[c.len_utf8()..];
+        if c == '>' {
+            let trimmed = rest.trim_start();
+            if trimmed.starts_with('<') {
+                rest = trimmed;
+            }
+        }
+    }
+    out
+}
+
+fn data_cards(html: &str) -> Vec<&str> {
+    html.split("data-card=\"")
+        .skip(1)
+        .filter_map(|s| s.split('"').next())
+        .collect()
+}
+
+/// Compact first-mismatch context for the normalized parity assertion.
+fn first_diff(got: &str, want: &str) -> String {
+    let n = got.len().min(want.len());
+    let i = got
+        .bytes()
+        .zip(want.bytes())
+        .position(|(a, b)| a != b)
+        .unwrap_or(n);
+    let lo = i.saturating_sub(120);
+    let hi_got = (i + 240).min(got.len());
+    let hi_want = (i + 240).min(want.len());
+    format!(
+        "first diff at byte {i} (len got {} want {})\n  got:  {:?}\n  want: {:?}",
+        got.len(),
+        want.len(),
+        String::from_utf8_lossy(&got.as_bytes()[lo..hi_got]),
+        String::from_utf8_lossy(&want.as_bytes()[lo..hi_want]),
+    )
+}
+
+/// axum keeps `/`: the Topcoat `/` page is shadowed by the router's own route.
+#[tokio::test]
+async fn hub_root_stays_axum() {
+    let (app, _state) = app();
+    let (status, body) = get_text(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("id=\"grid\""), "axum Galaxy page");
+    assert!(
+        !body.contains("GSV Galaxy (Topcoat pilot)"),
+        "Topcoat home must not win over the axum route"
+    );
+}
+
+/// `/galaxy` comes from the Topcoat fallback and its head/body are the
+/// original shell, byte for byte (the GSV-UI-1 parity claim in the hub).
+#[tokio::test]
+async fn topcoat_fallback_serves_shell_byte_identical() {
+    let (app, _state) = app();
+    let (status, body) = get_text(&app, "/galaxy").await;
+    assert_eq!(status, StatusCode::OK);
+    let (want_head, want_body) = split_doc(INDEX_HTML);
+    let (got_head, got_body) = split_doc(&body);
+    assert_eq!(got_head, want_head, "head inner parity");
+    assert_eq!(got_body, want_body, "body inner parity");
+}
+
+/// `/galaxy2` renders the 35 cards from the parsed table: same data-card
+/// sequence and the same markup once line breaks between tags are dropped.
+#[tokio::test]
+async fn topcoat_fallback_serves_cards_in_order() {
+    let (app, _state) = app();
+    let (status, body) = get_text(&app, "/galaxy2").await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, want_body) = split_doc(INDEX_HTML);
+    let (_, got_body) = split_doc(&body);
+    assert_eq!(
+        data_cards(&body),
+        data_cards(INDEX_HTML),
+        "data-card sequence"
+    );
+    let got = strip_tag_gaps(got_body).trim().to_string();
+    let want = strip_tag_gaps(want_body).trim().to_string();
+    assert_eq!(
+        got,
+        want,
+        "galaxy2 normalized body parity: {}",
+        first_diff(&got, &want)
+    );
+}
+
+/// The fallback sits inside the security layers: headers still land on
+/// Topcoat replies and existing axum API routes are untouched.
+#[tokio::test]
+async fn topcoat_fallback_is_wrapped_by_security() {
+    let (app, _state) = app();
+    let (status, headers, _body) = get_full(&app, "/galaxy").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers.get("x-content-type-options").map(|v| v.as_bytes()),
+        Some(b"nosniff".as_slice()),
+        "security headers wrap the fallback"
+    );
+
+    let (status, body) = get_text(&app, "/api/health").await;
+    assert_eq!(status, StatusCode::OK);
+    let json: serde_json::Value = serde_json::from_str(&body).expect("json");
+    assert_eq!(json["ok"], true, "axum API route untouched");
+}
+
+/// Unknown paths still fail closed with a 404 through the fallback.
+#[tokio::test]
+async fn unknown_path_is_404() {
+    let (app, _state) = app();
+    let (status, _body) = get_text(&app, "/definitely-not-a-route").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

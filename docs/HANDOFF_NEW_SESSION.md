@@ -1,5 +1,16 @@
 # Передача контексту новій сесії (GSV)
 
+**Оновлення 2026-12-16 (Topcoat hub mount, GSV-UI-3 batch 0):** Topcoat-роутер переїхав з
+пілотного біна у бібліотечний `src/topcoat_ui.rs` і змонтований **усередині реального хаба**
+як axum root fallback через `TowerService` (секція CORRECTION у
+[`superpowers/plans/2026-12-15-topcoat-server-integration-design.md`](superpowers/plans/2026-12-15-topcoat-server-integration-design.md)).
+Fallback доданий до security-шарів, тож CSRF/body-cap гейт і CSP-заголовки обгортають
+Topcoat-відповіді; hand-rolled accept loop і `/api/wgpu/ws` push не змінені; `topcoat-ui` —
+default off. Контракти `tests/gsv_topcoat_contracts.rs`: 5/5 (axum тримає `/`, `/galaxy`
+head/body байт-ідентичний, `/galaxy2` нормалізований паритет, security-заголовок на fallback,
+API не зачеплений, unknown 404). Повний `cargo test` зелений, loc-audit **99.57 %**. Далі:
+runtime asset pipeline (`RuntimeLayer` + `.assets(...)`) і перший батч JS → procedure.
+
 **План наступної сесії (owner, 2026-12-15):** зробити security-ресерч по станах проєктів
 екосистеми і підтягнути, як правильно провести перевірку безпеки **тікетами за
 GSV-процесом** (борд, claim/done, evidence), перш ніж щось міняти в коді. Контекст:
