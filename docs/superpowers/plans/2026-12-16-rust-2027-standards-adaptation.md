@@ -53,6 +53,30 @@ much smaller than the working set. **Not adopted by default** - the numbers go
 to RS27-5 owner gate. Moka stays an exact-pinned optional feature
 (`chunk-cache-moka`, default off); rollback = revert this commit.
 
+## RS27-3 verdict (2026-12-16): measured sandbox, no production wiring
+
+Measured in poolAI (`S:\rust\poolAI`, crate `crates/poolai-rig-sandbox`,
+`publish = false`, no production wiring). Exact pins: `rig-core = "=0.47.2"` and
+`rig-agent = "=0.47.2"` (`default-features = false`, `test-utils`; no HTTP
+provider). Evidence: `cargo check -p poolai-rig-sandbox` OK; `cargo run -p
+poolai-rig-sandbox` OK with local scripted mock
+(`MockCompletionModel`/`MockAddTool`) -> output `The sum is 5.`, transcript 4
+messages (user -> tool_call add(2,3) -> tool_result 5 -> final text), no
+network.
+
+Comparison target in poolAI is `ModelInterface` + `ModelManager`
+(`src/core/model_interface.rs`); there is no `OmniRouter` symbol in poolAI
+`src/`. Rig separates provider/model handle, tool trait, and agent tool-loop;
+poolAI collapses generation+lifecycle+metrics into one trait with no tool-call
+surface.
+
+Verdict: **adopt the idea, not the dependency**. Do not wire Rig into
+production (0.x churn, large transitive surface, partial overlap). If agentic
+tool calling is needed, add a small in-repo tool/agent-loop trait next to
+`ModelInterface`, inspired by Rig's shape. Full write-up:
+`S:/rust/poolAI/docs/development/RS27_RIG_SANDBOX_VERDICT.md`. Rollback = remove
+the sandbox crate + workspace member.
+
 ## RS27-4 verdict (2026-12-16): blocked on the upstream artifact
 
 Not measured - there is no Blaze build for this machine. Release
