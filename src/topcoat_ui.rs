@@ -56,6 +56,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(ticket_reopen)
                 .route(ticket_presence)
                 .route(ticket_next)
+                .route(ranks_review)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -712,6 +713,23 @@ async fn ticket_next(cx: &Cx) -> topcoat::Result<String> {
     let hint = wire.get("hint").and_then(|v| v.as_str()).unwrap_or("");
     let tool = wire.get("tool").and_then(|v| v.as_str()).unwrap_or("");
     Ok(format!("{hint} {tool}").trim().to_string())
+}
+
+/// Review ranks (guarded; same as POST /api/ranks action=review).
+#[procedure("/api/topcoat/ranks/review")]
+async fn ranks_review(cx: &Cx) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let body = serde_json::json!({ "action": "review" });
+    let wire = crate::boxes::ranks::wire_post(&state.repo_root, &state.data_dir, &body)
+        .map_err(topcoat::Error::msg)?;
+    Ok(wire
+        .get("ok")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+        .to_string())
 }
 
 #[page("/galaxy-tickets")]

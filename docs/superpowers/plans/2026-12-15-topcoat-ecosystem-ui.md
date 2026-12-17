@@ -153,6 +153,13 @@ default/CI change. Evidence: `cargo fmt --all -- --check` OK; `cargo check
 gsv_topcoat_contracts` = 11 passed, 0 failed (one transient parallel FS race
 observed on first full run; isolated rerun + full rerun green).
 
+**GSV-UI-3 batch 7 result 2026-12-16:** `ranks review` moved behind guarded
+Topcoat procedure `/api/topcoat/ranks/review` (`require_mutation` +
+`ranks::wire_post` action=review). No default/CI change. Evidence:
+`cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK;
+`cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0
+failed.
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
