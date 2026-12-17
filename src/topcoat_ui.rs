@@ -65,6 +65,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(ticket_create)
                 .route(ticket_from_scenario)
                 .route(ticket_hook)
+                .route(terminal_run)
                 .route(product_select)
                 .route(product_open)
                 .route(ide_select)
@@ -905,6 +906,39 @@ async fn ticket_hook(
         crate::boxes::tickets::wire_hook(&state.repo_root, &state.data_dir, &req)
             .map_err(|e| topcoat::Error::msg(e.to_string()))?;
     Ok(format!("hook {}", report.tickets.len()))
+}
+
+/// Run allowlisted terminal command (guarded; same as POST /api/terminal).
+#[procedure("/api/topcoat/terminal/run")]
+async fn terminal_run(cx: &Cx, command: String) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let resp = crate::boxes::terminal::run(&command);
+    let mut tracker =
+        crate::tracker::TrackerStore::load(&state.repo_root, &state.data_dir).unwrap_or_default();
+    let status = if resp.allowed && resp.exit_code == Some(0) {
+        "closed"
+    } else if resp.allowed {
+        "error"
+    } else {
+        "blocked"
+    };
+    let _ = tracker.push(
+        &state.data_dir,
+        crate::tracker::TrackerRecord::new(
+            "command",
+            command,
+            format!("exit={:?} ms={}", resp.exit_code, resp.duration_ms),
+            status,
+        ),
+    );
+    state.emit("event: terminal\ndata: done".to_string());
+    Ok(format!(
+        "allowed={} exit={:?}",
+        resp.allowed, resp.exit_code
+    ))
 }
 
 /// Select a product (guarded; same as POST /api/products/select).
