@@ -282,6 +282,17 @@ Evidence note (2026-12-16, topcoat-runtime 0.12.1 source): browser signal has
 so “text input -> signal -> procedure arg” needs a confirmed pattern (or a small
 runtime-supported API) before wiring forms.
 
+**GSV-UI-3 batch 24 result 2026-12-16 (two-way form bind):** resolved the batch 23
+blocker by re-checking topcoat-runtime 0.12.1 source: `EventTarget` *does* expose
+`value: StringSurrogate` (`src/surrogate/event.rs`) and `SignalSurrogate<String>::set()`
+accepts `StringSurrogate`, so the client expr can do `title.set(e.target.value)`.
+`/galaxy-create` now wires `@input` -> `title.set(e.target.value)` and the create
+button reads the live signal (`title.get()`) inside the async procedure call. No
+default/CI change; no new dependency. Evidence: `cargo fmt --all -- --check` OK;
+`cargo check --features topcoat-ui` OK; `cargo test --features topcoat-ui --test
+gsv_topcoat_contracts` = 11 passed, 0 failed (1 transient parallel FS race on the
+first full run, isolated rerun green - same known flake).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only

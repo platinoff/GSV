@@ -1332,11 +1332,17 @@ async fn create_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let _ = tick.get();
     let title_val = title.get();
     let title_bind = expr!(title.get());
+    let on_input = {
+        let title = title.clone();
+        expr!(move |e: Event| {
+            title.set(e.target.value);
+        })
+    };
     let create_click = {
-        let title_val = title_val.clone();
-        expr!(async |_e: Event| {
+        let title = title.clone();
+        expr!(async move |_e: Event| {
             ticket_create(
-                title_val.to_owned(),
+                title.get(),
                 "created from Topcoat spike".to_owned(),
                 "gsv".to_owned(),
             )
@@ -1346,12 +1352,12 @@ async fn create_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     };
     Ok(view! {
         <section class="card" data-card="create" data-group="ops">
-            <h2>"Create ticket " <span class="hint">"signal/procedure spike (one-way bind)"</span></h2>
+            <h2>"Create ticket " <span class="hint">"signal/procedure (two-way bind)"</span></h2>
             <div class="body">
                 <p>"title signal: " <code>(title_val.clone())</code></p>
-                <p><input type="text" :value=(title_bind) /></p>
+                <p><input type="text" :value=(title_bind) @input=(on_input) /></p>
                 <p><button type="button" @click=(create_click)>"create from signal"</button></p>
-                <p class="dim">"one-way bind shown; browser input->signal not wired"</p>
+                <p class="dim">"input updates signal; create reads live signal"</p>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
