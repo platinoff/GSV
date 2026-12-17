@@ -195,6 +195,14 @@ Evidence: `cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui`
 OK; `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11
 passed, 0 failed (full rerun green).
 
+**GSV-UI-3 batch 13 result 2026-12-16:** `product select/open` moved behind
+guarded Topcoat procedures `/api/topcoat/products/select` and
+`/api/topcoat/products/open` (`require_mutation`; same lookup/state/open_folder
+logic as HTTP handlers). No default/CI change. Evidence:
+`cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK;
+`cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0
+failed (full rerun green; transient parallel FS race observed).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only

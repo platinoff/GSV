@@ -62,6 +62,8 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(vision_sync)
                 .route(ticket_walk)
                 .route(ticket_bench)
+                .route(product_select)
+                .route(product_open)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -820,6 +822,34 @@ async fn ticket_bench(cx: &Cx) -> topcoat::Result<String> {
         .and_then(|v| v.as_str())
         .unwrap_or("bench ok")
         .to_string())
+}
+
+/// Select a product (guarded; same as POST /api/products/select).
+#[procedure("/api/topcoat/products/select")]
+async fn product_select(cx: &Cx, id: String) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let rows = crate::boxes::products::discover(&state.repo_root);
+    if crate::boxes::products::lookup(&rows, &id).is_none() {
+        return Err(topcoat::Error::msg("unknown product"));
+    }
+    if let Ok(mut g) = state.product_selected.lock() {
+        *g = Some(id.clone());
+    }
+    Ok(id)
+}
+
+/// Open a product folder (guarded; same as POST /api/products/open).
+#[procedure("/api/topcoat/products/open")]
+async fn product_open(cx: &Cx, id: String) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    crate::boxes::products::open_folder(&state.repo_root, &id)
+        .map_err(|_| topcoat::Error::msg("unknown product"))
 }
 
 #[page("/galaxy-tickets")]
