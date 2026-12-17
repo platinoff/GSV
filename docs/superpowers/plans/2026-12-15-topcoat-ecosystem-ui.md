@@ -258,6 +258,13 @@ Evidence: `cargo fmt --all` OK; `cargo check --features topcoat-ui` OK;
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0
 failed.
 
+**GSV-UI-3 batch 22 result 2026-12-16:** added `/galaxy-ops` Topcoat page+shard
+with no-arg guarded procedure buttons (presence/next/walk/bench/ranks
+review/update notify/vision sync/telegram poll). No default/CI change.
+Evidence: `cargo fmt --all` OK; `cargo check --features topcoat-ui` OK;
+`cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0
+failed (full rerun green).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only

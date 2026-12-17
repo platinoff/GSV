@@ -47,10 +47,12 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .page(galaxy_grid)
                 .page(galaxy_tickets)
                 .page(galaxy_products)
+                .page(galaxy_ops)
                 .route(card_live)
                 .route(grid_live)
                 .route(tickets_live)
                 .route(products_live)
+                .route(ops_live)
                 .route(ticket_claim)
                 .route(ticket_done)
                 .route(ticket_error)
@@ -1225,6 +1227,80 @@ async fn products_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                         <li>(r.0) " " <button type="button" @click=(r.1)>"select"</button> " " <button type="button" @click=(r.2)>"open"</button></li>
                     }
                 </ul>
+                <span class="dim">"renders " $(tick.get())</span>
+            </div>
+        </section>
+    })
+}
+
+#[page("/galaxy-ops")]
+async fn galaxy_ops(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="ops">
+                topcoat::runtime::script()
+                ops_live()
+            </body>
+        </html>
+    })
+}
+
+#[shard("/galaxy/ops")]
+async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let tick = signal(cx, || 0u64);
+    let _ = tick.get();
+    let presence_click = expr!(async |_e: Event| {
+        ticket_presence().await;
+        tick.increment();
+    });
+    let next_click = expr!(async |_e: Event| {
+        ticket_next().await;
+        tick.increment();
+    });
+    let walk_click = expr!(async |_e: Event| {
+        ticket_walk().await;
+        tick.increment();
+    });
+    let bench_click = expr!(async |_e: Event| {
+        ticket_bench().await;
+        tick.increment();
+    });
+    let ranks_click = expr!(async |_e: Event| {
+        ranks_review().await;
+        tick.increment();
+    });
+    let update_click = expr!(async |_e: Event| {
+        update_notify().await;
+        tick.increment();
+    });
+    let vision_click = expr!(async |_e: Event| {
+        vision_sync().await;
+        tick.increment();
+    });
+    let poll_click = expr!(async |_e: Event| {
+        telegram_poll().await;
+        tick.increment();
+    });
+    Ok(view! {
+        <section class="card" data-card="ops" data-group="ops">
+            <h2>"Ops " <span class="hint">"guarded Topcoat procedures"</span></h2>
+            <div class="body">
+                <p>
+                    <button type="button" @click=(presence_click)>"presence"</button> " "
+                    <button type="button" @click=(next_click)>"next"</button> " "
+                    <button type="button" @click=(walk_click)>"walk"</button> " "
+                    <button type="button" @click=(bench_click)>"bench"</button>
+                </p>
+                <p>
+                    <button type="button" @click=(ranks_click)>"ranks review"</button> " "
+                    <button type="button" @click=(update_click)>"update notify"</button> " "
+                    <button type="button" @click=(vision_click)>"vision sync"</button> " "
+                    <button type="button" @click=(poll_click)>"telegram poll"</button>
+                </p>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
