@@ -400,6 +400,18 @@ chrome, with a refresh tick. No default/CI change. Evidence: `cargo fmt --all --
 clean; `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 15 passed, 0 failed
 (new: ticker items match the card wire).
 
+**GSV-UI-3 batch 40 result 2026-12-17 (omni test procedure):** added `/galaxy-omni` page +
+`omni_live` shard (OmniRouter card from the same omni wire) and the guarded
+`/api/topcoat/omni/test` procedure migrating the index `testOmniProvider` inline JS
+(`omni::proxy::test_provider`, same as `POST /api/omni/test`). Also fixed the intermittent
+parallel-test flake in `gsv_topcoat_contracts`: `isolated_app` named its temp board by pid +
+nanosecond clock only, so two parallel tests could collide and one cleanup deleted the other's
+board; a process-wide sequence number makes the names unique. No default/CI change. Evidence:
+`cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK; `cargo clippy
+--features topcoat-ui --all-targets` clean; `cargo test --features topcoat-ui --test
+gsv_topcoat_contracts` = 16 passed, 0 failed, stable over 5 consecutive parallel runs (new:
+omni page renders + guard fails closed without Host + unknown provider errors without network).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only

@@ -462,14 +462,22 @@ async fn topcoat_rss_ticker_shard_matches_card_wire() {
 }
 
 /// Isolated board + data dir so a mutation never touches the real board.
+///
+/// The directory name carries a process-wide sequence number: pid + clock
+/// alone can collide between parallel tests, and one test's cleanup then
+/// removes another test's board mid-run.
 fn isolated_app() -> (axum::Router, PathBuf) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
     let base = std::env::temp_dir().join(format!(
-        "gsv-topcoat-tickets-{}-{}",
+        "gsv-topcoat-tickets-{}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
-            .unwrap_or(0)
+            .unwrap_or(0),
+        seq
     ));
     let repo = base.join("repo");
     let data = base.join("data");
@@ -624,4 +632,39 @@ async fn topcoat_tickets_page_lists_open_tickets() {
     assert!(page.contains("data-topcoat-on:click="), "claim handler");
     let _ = t;
     let _ = std::fs::remove_dir_all(repo.parent().expect("base"));
+}
+
+/// Batch 40: the omni provider test is a guarded procedure and the page
+/// renders the OmniRouter card; an unknown provider errors without network.
+#[tokio::test]
+async fn topcoat_omni_page_and_guarded_test_procedure() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/galaxy-omni").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("data-card=\"omni\""), "{page}");
+
+    // Missing Host classifies as tunnel: refuse before any provider work.
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/topcoat/omni/test")
+                .header("content-type", "application/json")
+                .header("sec-fetch-site", "same-origin")
+                .body(Body::from("[\"nope\"]"))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert!(!res.status().is_success(), "guard must fail closed");
+
+    // Same-origin loopback passes the guard; an unknown provider errors in
+    // the catalog lookup, so no network is touched.
+    let guarded = post_procedure(&app, "/api/topcoat/omni/test", "[\"nope\"]").await;
+    assert_eq!(
+        guarded,
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "unknown provider surfaces as a procedure error"
+    );
 }

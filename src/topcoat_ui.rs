@@ -54,6 +54,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .page(galaxy_doc_preview)
                 .page(galaxy_vision_map)
                 .page(galaxy_sprint_focus)
+                .page(galaxy_omni)
                 .route(card_live)
                 .route(grid_live)
                 .route(tickets_live)
@@ -65,6 +66,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(node_search_live)
                 .route(sprint_focus_live)
                 .route(rss_ticker_live)
+                .route(omni_live)
                 .route(ticket_claim)
                 .route(ticket_done)
                 .route(ticket_error)
@@ -87,6 +89,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(product_select)
                 .route(product_open)
                 .route(ide_select)
+                .route(omni_test)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -1073,6 +1076,22 @@ async fn ide_select(cx: &Cx, tool: String, session: String) -> topcoat::Result<S
     Ok("ok".to_string())
 }
 
+/// Ping one OmniRouter provider (guarded; same as POST /api/omni/test).
+#[procedure("/api/topcoat/omni/test")]
+async fn omni_test(cx: &Cx, provider: String) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    if provider.trim().is_empty() {
+        return Err(topcoat::Error::msg("provider required"));
+    }
+    match crate::boxes::omni::proxy::test_provider(&state.omni, &provider).await {
+        Ok(res) => Ok(res.to_string()),
+        Err(e) => Err(topcoat::Error::msg(e.message().to_string())),
+    }
+}
+
 #[page("/galaxy-tickets")]
 async fn galaxy_tickets(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let _ = cx;
@@ -1994,6 +2013,69 @@ async fn sprint_focus_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 </p>
                 <p class="dim">"sprint signal: " <code>(sprint_val.clone())</code></p>
                 <div>(RawHtml(svg))</div>
+                <span class="dim">"renders " $(tick.get())</span>
+            </div>
+        </section>
+    })
+}
+
+#[page("/galaxy-omni")]
+async fn galaxy_omni(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="studio">
+                topcoat::runtime::script()
+                omni_live()
+            </body>
+        </html>
+    })
+}
+
+/// Batch 40: the OmniRouter provider test (`testOmniProvider` inline JS) is a
+/// guarded procedure; the card itself renders from the same omni wire.
+#[shard("/galaxy/omni")]
+async fn omni_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let provider = signal(cx, || "openai".to_string());
+    let tick = signal(cx, || 0u64);
+    let _ = tick.get();
+    let provider_val = provider.get();
+    let provider_bind = expr!(provider.get());
+    let on_provider = {
+        let provider = provider.clone();
+        expr!(move |e: Event| {
+            provider.set(e.target.value);
+        })
+    };
+    let test_click = {
+        let provider = provider.clone();
+        expr!(async move |_e: Event| {
+            omni_test(provider.get()).await;
+            tick.increment();
+        })
+    };
+    let state = try_context::<crate::AppState>(cx).cloned();
+    let wire = match &state {
+        Some(state) => crate::server::ui_card_wire(state, "omni").await,
+        None => None,
+    };
+    let html = match &wire {
+        Some(wire) => crate::boxes::ui::render_card("omni", wire).unwrap_or_default(),
+        None => String::new(),
+    };
+    Ok(view! {
+        <section class="card" data-card="omni" data-group="studio">
+            <h2>"OmniRouter " <span class="hint">"server-rendered"</span></h2>
+            <div class="body">
+                <div>(RawHtml(html))</div>
+                <p>
+                    "provider: " <input type="text" :value=(provider_bind) @input=(on_provider) />
+                    " " <button type="button" @click=(test_click)>"test"</button>
+                </p>
+                <p class="dim">"provider signal: " <code>(provider_val.clone())</code></p>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
