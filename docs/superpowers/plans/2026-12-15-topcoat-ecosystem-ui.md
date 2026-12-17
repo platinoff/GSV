@@ -265,6 +265,14 @@ Evidence: `cargo fmt --all` OK; `cargo check --features topcoat-ui` OK;
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0
 failed (full rerun green).
 
+**GSV-UI-3 next (blocked on pattern confirmation):** remaining parameterized
+actions (create/hook/settings/terminal/ide/walk-scenario) need a verified
+Topcoat 0.12.1 text-input binding pattern (`input` -> signal -> procedure arg).
+`topcoat-runtime 0.12.1` exposes `Expr::dynamic()` / `BindAttribute`
+(`data-topcoat-bind:*`) and signal declarations, but this repo has no confirmed
+text-input example; do a 1-field spike before wiring forms. `update apply`
+remains intentionally separate (process-exit).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
