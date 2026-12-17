@@ -64,6 +64,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(doc_preview_live)
                 .route(node_search_live)
                 .route(sprint_focus_live)
+                .route(rss_ticker_live)
                 .route(ticket_claim)
                 .route(ticket_done)
                 .route(ticket_error)
@@ -464,6 +465,32 @@ async fn card_live(cx: &Cx, name: String) -> topcoat::Result<impl View + '_> {
             <div class="body">(RawHtml(html))</div>
             <span class="dim">"renders " $(tick.get())</span>
         </section>
+    })
+}
+
+/// Batch 39: the RSS ticker (`loadRssTicker` inline JS) renders on the
+/// server from the same card wire, with a refresh tick.
+#[shard("/galaxy/rss-ticker")]
+async fn rss_ticker_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let tick = signal(cx, || 0u64);
+    let state = try_context::<crate::AppState>(cx).cloned();
+    let wire = match &state {
+        Some(state) => crate::server::ui_card_wire(state, "rss-ticker").await,
+        None => None,
+    };
+    let html = match &wire {
+        Some(wire) => crate::boxes::ui::render_card("rss-ticker", wire).unwrap_or_default(),
+        None => String::new(),
+    };
+    let refresh = expr!(|_e: Event| tick.increment());
+    Ok(view! {
+        <div class="rss-ticker" aria-label="Sprint feed ticker">
+            <span class="rss-ticker-label" title="FM §5.12 feed from feed.json">"Feed"</span>
+            <div class="rss-ticker-viewport" aria-live="polite">
+                <ul class="rss-ticker-track">(RawHtml(html))</ul>
+            </div>
+            <button type="button" @click=(refresh)>"refresh"</button>
+        </div>
     })
 }
 
@@ -1627,6 +1654,7 @@ async fn galaxy_dashboard(cx: &Cx) -> topcoat::Result<impl View + '_> {
             <head>(RawHtml(head.to_string()))</head>
             <body data-group="all">
                 topcoat::runtime::script()
+                rss_ticker_live()
                 grid_live(group: String::from("all"))
                 <main id="grid">
                     ops_live()

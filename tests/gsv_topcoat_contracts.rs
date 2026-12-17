@@ -445,6 +445,22 @@ async fn topcoat_sprint_focus_shard_renders_svg() {
     );
 }
 
+/// Batch 39: the RSS ticker shard renders the same items the axum card wire
+/// returns, inside the real ticker chrome.
+#[tokio::test]
+async fn topcoat_rss_ticker_shard_matches_card_wire() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/galaxy-dashboard").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("rss-ticker-track"), "ticker chrome: {page}");
+    let (status, json) = common::get(&app, "/api/ui/card/rss-ticker").await;
+    assert_eq!(status, StatusCode::OK);
+    let want = json["html"].as_str().expect("card html");
+    if !want.is_empty() {
+        assert!(page.contains(want), "ticker items must match the card wire");
+    }
+}
+
 /// Isolated board + data dir so a mutation never touches the real board.
 fn isolated_app() -> (axum::Router, PathBuf) {
     let base = std::env::temp_dir().join(format!(

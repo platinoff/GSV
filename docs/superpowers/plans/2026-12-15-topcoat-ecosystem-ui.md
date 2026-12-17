@@ -392,6 +392,14 @@ OK; `cargo check --features topcoat-ui` OK; `cargo clippy --features topcoat-ui 
 clean; `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 14 passed, 0 failed
 (new: sprint-focus shard renders the SVG for the signal).
 
+**GSV-UI-3 batch 39 result 2026-12-17 (RSS ticker shard):** added `rss_ticker_live` shard
+(migrating the index `loadRssTicker` inline JS) and composed it into `/galaxy-dashboard`: the
+ticker items render on the server from the same `rss-ticker` card wire, inside the real ticker
+chrome, with a refresh tick. No default/CI change. Evidence: `cargo fmt --all -- --check` OK;
+`cargo check --features topcoat-ui` OK; `cargo clippy --features topcoat-ui --all-targets`
+clean; `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 15 passed, 0 failed
+(new: ticker items match the card wire).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
