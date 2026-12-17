@@ -1329,35 +1329,54 @@ async fn galaxy_create(cx: &Cx) -> topcoat::Result<impl View + '_> {
 async fn create_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let tick = signal(cx, || 0u64);
     let title = signal(cx, || "RS27 spike ticket".to_string());
+    let body = signal(cx, || "created from Topcoat create form".to_string());
+    let product = signal(cx, || "gsv".to_string());
     let _ = tick.get();
     let title_val = title.get();
+    let body_val = body.get();
+    let product_val = product.get();
     let title_bind = expr!(title.get());
-    let on_input = {
+    let body_bind = expr!(body.get());
+    let product_bind = expr!(product.get());
+    let on_title = {
         let title = title.clone();
         expr!(move |e: Event| {
             title.set(e.target.value);
         })
     };
+    let on_body = {
+        let body = body.clone();
+        expr!(move |e: Event| {
+            body.set(e.target.value);
+        })
+    };
+    let on_product = {
+        let product = product.clone();
+        expr!(move |e: Event| {
+            product.set(e.target.value);
+        })
+    };
     let create_click = {
         let title = title.clone();
+        let body = body.clone();
+        let product = product.clone();
         expr!(async move |_e: Event| {
-            ticket_create(
-                title.get(),
-                "created from Topcoat spike".to_owned(),
-                "gsv".to_owned(),
-            )
-            .await;
+            ticket_create(title.get(), body.get(), product.get()).await;
             tick.increment();
         })
     };
     Ok(view! {
         <section class="card" data-card="create" data-group="ops">
-            <h2>"Create ticket " <span class="hint">"signal/procedure (two-way bind)"</span></h2>
+            <h2>"Create ticket " <span class="hint">"signal/procedure form (two-way)"</span></h2>
             <div class="body">
-                <p>"title signal: " <code>(title_val.clone())</code></p>
-                <p><input type="text" :value=(title_bind) @input=(on_input) /></p>
-                <p><button type="button" @click=(create_click)>"create from signal"</button></p>
-                <p class="dim">"input updates signal; create reads live signal"</p>
+                <p>"title: " <code>(title_val.clone())</code></p>
+                <p><input type="text" :value=(title_bind) @input=(on_title) /></p>
+                <p>"body: " <code>(body_val.clone())</code></p>
+                <p><input type="text" :value=(body_bind) @input=(on_body) /></p>
+                <p>"product: " <code>(product_val.clone())</code></p>
+                <p><input type="text" :value=(product_bind) @input=(on_product) /></p>
+                <p><button type="button" @click=(create_click)>"create"</button></p>
+                <p class="dim">"inputs update signals; create reads live signals"</p>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>

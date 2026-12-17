@@ -293,6 +293,14 @@ default/CI change; no new dependency. Evidence: `cargo fmt --all -- --check` OK;
 gsv_topcoat_contracts` = 11 passed, 0 failed (1 transient parallel FS race on the
 first full run, isolated rerun green - same known flake).
 
+**GSV-UI-3 batch 25 result 2026-12-16 (create form fields):** extended `/galaxy-create`
+from a single-title spike into a real form using the confirmed two-way pattern:
+`title/body/product` are separate signals, each bound with `:value` + `@input` write-back,
+and `create` reads all three live values in the guarded `ticket_create` procedure call.
+No default/CI change. Evidence: `cargo fmt --all -- --check` OK; `cargo check
+--features topcoat-ui` OK; `cargo test --features topcoat-ui --test
+gsv_topcoat_contracts` = 11 passed, 0 failed.
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
