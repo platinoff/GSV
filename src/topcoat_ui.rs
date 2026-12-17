@@ -1085,6 +1085,14 @@ async fn tickets_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         ticket_next().await;
         tick.increment();
     });
+    let walk_click = expr!(async |_e: Event| {
+        ticket_walk().await;
+        tick.increment();
+    });
+    let bench_click = expr!(async |_e: Event| {
+        ticket_bench().await;
+        tick.increment();
+    });
     let mut open_rows = Vec::new();
     let mut wip_rows = Vec::new();
     let mut blocked_rows = Vec::new();
@@ -1123,7 +1131,9 @@ async fn tickets_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
             <div class="body">
                 <p>
                     <button type="button" @click=(presence_click)>"presence"</button> " "
-                    <button type="button" @click=(next_click)>"next"</button>
+                    <button type="button" @click=(next_click)>"next"</button> " "
+                    <button type="button" @click=(walk_click)>"walk"</button> " "
+                    <button type="button" @click=(bench_click)>"bench"</button>
                 </p>
                 <ul>
                     for r in open_rows {
