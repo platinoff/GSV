@@ -60,6 +60,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(update_notify)
                 .route(telegram_poll)
                 .route(vision_sync)
+                .route(ticket_walk)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -783,6 +784,24 @@ async fn vision_sync(cx: &Cx) -> topcoat::Result<String> {
         .and_then(|v| v.as_bool())
         .unwrap_or(false)
         .to_string())
+}
+
+/// Walk tickets (guarded; no-arg walk like UI default).
+#[procedure("/api/topcoat/tickets/walk")]
+async fn ticket_walk(cx: &Cx) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let body = serde_json::json!({});
+    let report = crate::boxes::tickets::wire_walk(
+        &state.repo_root,
+        &state.data_dir,
+        &body,
+        Some(&state.ticket_presence),
+    )
+    .map_err(|e| topcoat::Error::msg(e.to_string()))?;
+    Ok(format!("walked {}", report.walked.len()))
 }
 
 #[page("/galaxy-tickets")]
