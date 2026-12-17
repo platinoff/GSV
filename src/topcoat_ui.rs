@@ -1259,6 +1259,7 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let hook_phrase = signal(cx, String::new);
     let hook_source = signal(cx, String::new);
     let hook_id = signal(cx, String::new);
+    let settings_json = signal(cx, || "{}".to_string());
     let _ = tick.get();
     let scenario_val = scenario_id.get();
     let scenario_bind = expr!(scenario_id.get());
@@ -1270,6 +1271,8 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let hook_source_bind = expr!(hook_source.get());
     let hook_id_val = hook_id.get();
     let hook_id_bind = expr!(hook_id.get());
+    let settings_val = settings_json.get();
+    let settings_bind = expr!(settings_json.get());
     let on_scenario = {
         let scenario_id = scenario_id.clone();
         expr!(move |e: Event| {
@@ -1298,6 +1301,12 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         let hook_id = hook_id.clone();
         expr!(move |e: Event| {
             hook_id.set(e.target.value);
+        })
+    };
+    let on_settings = {
+        let settings_json = settings_json.clone();
+        expr!(move |e: Event| {
+            settings_json.set(e.target.value);
         })
     };
     let presence_click = expr!(async |_e: Event| {
@@ -1355,6 +1364,13 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
             tick.increment();
         })
     };
+    let settings_click = {
+        let settings_json = settings_json.clone();
+        expr!(async move |_e: Event| {
+            settings_save(settings_json.get()).await;
+            tick.increment();
+        })
+    };
     Ok(view! {
         <section class="card" data-card="ops" data-group="ops">
             <h2>"Ops " <span class="hint">"guarded Topcoat procedures"</span></h2>
@@ -1388,6 +1404,11 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                     " " <button type="button" @click=(hook_click)>"hook"</button>
                 </p>
                 <p class="dim">"hook: " <code>(hook_phrase_val.clone())</code> " / " <code>(hook_source_val.clone())</code> " / " <code>(hook_id_val.clone())</code></p>
+                <p>
+                    "settings json: " <input type="text" :value=(settings_bind) @input=(on_settings) />
+                    " " <button type="button" @click=(settings_click)>"save settings"</button>
+                </p>
+                <p class="dim">"settings signal: " <code>(settings_val.clone())</code></p>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
@@ -1416,13 +1437,16 @@ async fn create_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let title = signal(cx, || "RS27 spike ticket".to_string());
     let body = signal(cx, || "created from Topcoat create form".to_string());
     let product = signal(cx, || "gsv".to_string());
+    let scenario_id = signal(cx, String::new);
     let _ = tick.get();
     let title_val = title.get();
     let body_val = body.get();
     let product_val = product.get();
+    let scenario_val = scenario_id.get();
     let title_bind = expr!(title.get());
     let body_bind = expr!(body.get());
     let product_bind = expr!(product.get());
+    let scenario_bind = expr!(scenario_id.get());
     let on_title = {
         let title = title.clone();
         expr!(move |e: Event| {
@@ -1441,12 +1465,25 @@ async fn create_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
             product.set(e.target.value);
         })
     };
+    let on_scenario = {
+        let scenario_id = scenario_id.clone();
+        expr!(move |e: Event| {
+            scenario_id.set(e.target.value);
+        })
+    };
     let create_click = {
         let title = title.clone();
         let body = body.clone();
         let product = product.clone();
         expr!(async move |_e: Event| {
             ticket_create(title.get(), body.get(), product.get()).await;
+            tick.increment();
+        })
+    };
+    let from_scenario_click = {
+        let scenario_id = scenario_id.clone();
+        expr!(async move |_e: Event| {
+            ticket_from_scenario(scenario_id.get()).await;
             tick.increment();
         })
     };
@@ -1462,6 +1499,11 @@ async fn create_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 <p><input type="text" :value=(product_bind) @input=(on_product) /></p>
                 <p><button type="button" @click=(create_click)>"create"</button></p>
                 <p class="dim">"inputs update signals; create reads live signals"</p>
+                <p>
+                    "scenario: " <input type="text" :value=(scenario_bind) @input=(on_scenario) />
+                    " " <button type="button" @click=(from_scenario_click)>"create from scenario"</button>
+                </p>
+                <p class="dim">"scenario signal: " <code>(scenario_val.clone())</code></p>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
