@@ -275,6 +275,14 @@ topcoat-runtime 0.12.1). `update apply` remains intentionally separate
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0
 failed (full rerun green after transient parallel FS race).
 
+Evidence note (2026-12-16, topcoat-runtime 0.12.1 source): browser signal has
+`set()` (`browser/src/reactivity.ts`), Rust surrogate exposes
+`SignalSurrogate::set()` for client exprs (`src/surrogate/signal.rs`);
+`data-topcoat-bind:*` is one-way DOM/property binding (`src/bind_attribute.rs`,
+`browser/src/dom/binding.ts`). Surrogate `Event` has no target/value accessor,
+so “text input -> signal -> procedure arg” needs a confirmed pattern (or a small
+runtime-supported API) before wiring forms.
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
