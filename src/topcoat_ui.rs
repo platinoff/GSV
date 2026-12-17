@@ -54,6 +54,8 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(ticket_error)
                 .route(ticket_reclaim)
                 .route(ticket_reopen)
+                .route(ticket_presence)
+                .route(ticket_next)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -668,6 +670,50 @@ async fn ticket_reopen(cx: &Cx, id: String) -> topcoat::Result<String> {
         .to_string())
 }
 
+/// Heartbeat/presence (guarded; renews leases for this worker).
+#[procedure("/api/topcoat/tickets/presence")]
+async fn ticket_presence(cx: &Cx) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let body = serde_json::json!({});
+    let wire = crate::boxes::tickets::wire_presence(
+        &state.repo_root,
+        &state.data_dir,
+        &state.ticket_presence,
+        &body,
+    );
+    let n = wire
+        .get("online")
+        .and_then(|v| v.as_array())
+        .map(|a| a.len())
+        .unwrap_or(0);
+    Ok(format!("online {n}"))
+}
+
+/// Next-action hint (guarded; same signal source as HTTP /api/tickets/next).
+#[procedure("/api/topcoat/tickets/next")]
+async fn ticket_next(cx: &Cx) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let body = serde_json::json!({});
+    let (hint, next) = crate::boxes::telegram::last_signal();
+    let wire = crate::boxes::tickets::wire_next(
+        &state.repo_root,
+        &state.data_dir,
+        &state.ticket_presence,
+        &body,
+        &hint,
+        &next,
+    );
+    let hint = wire.get("hint").and_then(|v| v.as_str()).unwrap_or("");
+    let tool = wire.get("tool").and_then(|v| v.as_str()).unwrap_or("");
+    Ok(format!("{hint} {tool}").trim().to_string())
+}
+
 #[page("/galaxy-tickets")]
 async fn galaxy_tickets(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let _ = cx;
@@ -717,6 +763,14 @@ async fn tickets_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 .collect()
         })
         .unwrap_or_default();
+    let presence_click = expr!(async |_e: Event| {
+        ticket_presence().await;
+        tick.increment();
+    });
+    let next_click = expr!(async |_e: Event| {
+        ticket_next().await;
+        tick.increment();
+    });
     let mut open_rows = Vec::new();
     let mut wip_rows = Vec::new();
     let mut blocked_rows = Vec::new();
@@ -753,6 +807,10 @@ async fn tickets_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         <section class="card" data-card="tickets" data-group="ops">
             <h2>"Tickets " <span class="hint">"claim/reopen from a Topcoat shard"</span></h2>
             <div class="body">
+                <p>
+                    <button type="button" @click=(presence_click)>"presence"</button> " "
+                    <button type="button" @click=(next_click)>"next"</button>
+                </p>
                 <ul>
                     for r in open_rows {
                         <li>(r.0) " " <button type="button" @click=(r.1)>"claim"</button></li>

@@ -143,6 +143,16 @@ path) and the tickets shard now lists `blocked` rows with a `reopen` button
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0
 failed.
 
+**GSV-UI-3 batch 6 result 2026-12-16:** `presence` and `next` moved behind
+guarded Topcoat procedures (`/api/topcoat/tickets/presence`,
+`/api/topcoat/tickets/next`; `require_mutation` + `wire_presence`/`wire_next`
+with the same `telegram::last_signal()` source as the HTTP handler). The tickets
+shard exposes `presence`/`next` buttons (procedure call + tick bump). No
+default/CI change. Evidence: `cargo fmt --all -- --check` OK; `cargo check
+--features topcoat-ui` OK; `cargo test --features topcoat-ui --test
+gsv_topcoat_contracts` = 11 passed, 0 failed (one transient parallel FS race
+observed on first full run; isolated rerun + full rerun green).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
