@@ -1254,7 +1254,16 @@ async fn galaxy_ops(cx: &Cx) -> topcoat::Result<impl View + '_> {
 #[shard("/galaxy/ops")]
 async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let tick = signal(cx, || 0u64);
+    let scenario_id = signal(cx, String::new);
     let _ = tick.get();
+    let scenario_val = scenario_id.get();
+    let scenario_bind = expr!(scenario_id.get());
+    let on_scenario = {
+        let scenario_id = scenario_id.clone();
+        expr!(move |e: Event| {
+            scenario_id.set(e.target.value);
+        })
+    };
     let presence_click = expr!(async |_e: Event| {
         ticket_presence().await;
         tick.increment();
@@ -1287,6 +1296,13 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         telegram_poll().await;
         tick.increment();
     });
+    let walk_scenario_click = {
+        let scenario_id = scenario_id.clone();
+        expr!(async move |_e: Event| {
+            ticket_walk_scenario(scenario_id.get()).await;
+            tick.increment();
+        })
+    };
     Ok(view! {
         <section class="card" data-card="ops" data-group="ops">
             <h2>"Ops " <span class="hint">"guarded Topcoat procedures"</span></h2>
@@ -1303,6 +1319,11 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                     <button type="button" @click=(vision_click)>"vision sync"</button> " "
                     <button type="button" @click=(poll_click)>"telegram poll"</button>
                 </p>
+                <p>
+                    "scenario: " <input type="text" :value=(scenario_bind) @input=(on_scenario) />
+                    " " <button type="button" @click=(walk_scenario_click)>"walk scenario"</button>
+                </p>
+                <p class="dim">"scenario signal: " <code>(scenario_val.clone())</code></p>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>

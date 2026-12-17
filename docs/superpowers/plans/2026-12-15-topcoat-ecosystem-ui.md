@@ -301,6 +301,13 @@ No default/CI change. Evidence: `cargo fmt --all -- --check` OK; `cargo check
 --features topcoat-ui` OK; `cargo test --features topcoat-ui --test
 gsv_topcoat_contracts` = 11 passed, 0 failed.
 
+**GSV-UI-3 batch 26 result 2026-12-16 (ops scenario input):** `/galaxy-ops` now has a
+`scenario_id` signal with `:value` + `@input` write-back and a `walk scenario` button
+that calls the guarded `ticket_walk_scenario` procedure with the live signal value.
+Same confirmed two-way pattern; no default/CI change. Evidence: `cargo fmt --all -- --check`
+OK; `cargo check --features topcoat-ui` OK; `cargo test --features topcoat-ui --test
+gsv_topcoat_contracts` = 11 passed, 0 failed.
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
