@@ -498,10 +498,11 @@ fn cards_in_group(group: &str) -> Vec<Card<'static>> {
         (Some(a), Some(b)) if a <= b => &body[a..b],
         _ => body,
     };
-    parse_cards(main_inner)
-        .into_iter()
-        .filter(|c| c.group == group)
-        .collect()
+    let all = parse_cards(main_inner);
+    if group == "all" {
+        return all;
+    }
+    all.into_iter().filter(|c| c.group == group).collect()
 }
 
 /// One live group of Galaxy cards.
@@ -540,6 +541,7 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
     let to_studio = expr!(|_e: Event| active.set("studio".to_owned()));
     let to_vision = expr!(|_e: Event| active.set("vision".to_owned()));
     let to_sprint = expr!(|_e: Event| active.set("sprint".to_owned()));
+    let to_all = expr!(|_e: Event| active.set("all".to_owned()));
     let refresh = expr!(|_e: Event| tick.increment());
     Ok(view! {
         <nav class="group-switch" aria-label="Galaxy groups">
@@ -547,6 +549,7 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
             <button type="button" @click=(to_studio)>"studio"</button>
             <button type="button" @click=(to_vision)>"vision"</button>
             <button type="button" @click=(to_sprint)>"sprint"</button>
+            <button type="button" @click=(to_all)>"all"</button>
             <button type="button" @click=(refresh)>"refresh"</button>
             <span class="dim">(group) " · " $(tick.get())</span>
         </nav>
