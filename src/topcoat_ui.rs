@@ -1810,9 +1810,19 @@ fn render_doc_preview_html(wire: &serde_json::Value) -> String {
     )
 }
 
+/// `?node=` seeds the doc-preview signal (the node-search rows link here).
+#[derive(serde::Deserialize)]
+struct DocPreviewQuery {
+    node: Option<String>,
+}
+
 #[page("/galaxy-doc-preview")]
 async fn galaxy_doc_preview(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
+    let initial = topcoat::router::parse_query_params::<DocPreviewQuery>(cx)
+        .ok()
+        .and_then(|q| q.node)
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "galaxy_grid".to_string());
     let (head, _) = split_doc(INDEX_HTML);
     Ok(view! {
         <!DOCTYPE html>
@@ -1820,15 +1830,15 @@ async fn galaxy_doc_preview(cx: &Cx) -> topcoat::Result<impl View + '_> {
             <head>(RawHtml(head.to_string()))</head>
             <body data-group="vision">
                 topcoat::runtime::script()
-                doc_preview_live()
+                doc_preview_live(node: initial)
             </body>
         </html>
     })
 }
 
 #[shard("/galaxy/doc-preview")]
-async fn doc_preview_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let node_id = signal(cx, || "galaxy_grid".to_string());
+async fn doc_preview_live(cx: &Cx, node: String) -> topcoat::Result<impl View + '_> {
+    let node_id = signal(cx, move || node);
     let tick = signal(cx, || 0u64);
     let _ = tick.get();
     let id_val = node_id.get();
@@ -1955,18 +1965,40 @@ async fn node_search_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let n3 = layer_name("L3");
     let n4 = layer_name("L4");
     let n5 = layer_name("L5");
-    let html = state
-        .as_ref()
-        .map(|s| {
-            let wire = crate::boxes::vision::wire_node_search(
-                &s.repo_root,
-                &s.data_dir,
-                &q_val,
-                (!l_val.is_empty()).then_some(l_val.as_str()),
-            );
-            crate::boxes::ui::render_node_search(&wire)
+    // Batch 43: the results table is view! rows, not raw card HTML, so each
+    // row can link to the doc-preview page (the inline openSearchNode path).
+    let wire = match state.as_ref() {
+        Some(s) => crate::boxes::vision::wire_node_search(
+            &s.repo_root,
+            &s.data_dir,
+            &q_val,
+            (!l_val.is_empty()).then_some(l_val.as_str()),
+        ),
+        None => serde_json::json!({ "ok": false }),
+    };
+    let rows: Vec<(String, String, String, String, String)> = wire
+        .get("results")
+        .and_then(|r| r.as_array())
+        .map(|a| {
+            a.iter()
+                .map(|r| {
+                    (
+                        r["id"].as_str().unwrap_or("").to_string(),
+                        r["layer"].as_str().unwrap_or("").to_string(),
+                        r["label"].as_str().unwrap_or("").to_string(),
+                        r["links_out"].as_u64().unwrap_or(0).to_string(),
+                        r["links_in"].as_u64().unwrap_or(0).to_string(),
+                    )
+                })
+                .collect()
         })
-        .unwrap_or_else(|| "<span class='dim'>no state</span>".to_string());
+        .unwrap_or_default();
+    let total = wire
+        .get("total_matches")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0)
+        .to_string();
+    let shown = rows.len().to_string();
     Ok(view! {
         <section class="card" data-card="node-search" data-group="vision">
             <h2>"Vision Map " <span class="hint">"server-rendered search"</span></h2>
@@ -1985,7 +2017,20 @@ async fn node_search_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                     " " <button type="button" @click=(search_click)>"search"</button>
                 </p>
                 <p class="dim">"query: " <code>(q_val.clone())</code> " · layer: " <code>(l_val.clone())</code></p>
-                <div>(RawHtml(html))</div>
+                <p class="dim">"matches " <kbd>(total)</kbd> " · shown " (shown)</p>
+                <table>
+                    <tr><th>"id"</th><th>"layer"</th><th>"out"</th><th>"in"</th><th>"label"</th><th>""</th></tr>
+                    for r in rows {
+                        <tr>
+                            <td><kbd>(r.0.clone())</kbd></td>
+                            <td>(r.1)</td>
+                            <td>(r.3)</td>
+                            <td>(r.4)</td>
+                            <td class="dim">(r.2)</td>
+                            <td><a href=(format!("/galaxy-doc-preview?node={}", r.0))>"open"</a></td>
+                        </tr>
+                    }
+                </table>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>

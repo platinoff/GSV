@@ -371,8 +371,20 @@ async fn topcoat_node_search_shard_filters_by_layer() {
         .await
         .expect("body");
     let html = String::from_utf8(bytes.to_vec()).expect("utf8");
-    assert!(html.contains("layer <kbd>L3</kbd>"), "{html}");
-    assert!(html.contains("data-open-node="), "L3 rows: {html}");
+    assert!(html.contains("layer: <code>L3</code>"), "{html}");
+    assert!(
+        html.contains("/galaxy-doc-preview?node="),
+        "L3 rows link to the preview: {html}"
+    );
+}
+
+/// Batch 43: the doc-preview page seeds its node signal from `?node=`.
+#[tokio::test]
+async fn topcoat_doc_preview_reads_query_param() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/galaxy-doc-preview?node=handoff").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("value=\"handoff\""), "{page}");
 }
 
 /// Batches 33-36 defined pages that used to be missing from the shared

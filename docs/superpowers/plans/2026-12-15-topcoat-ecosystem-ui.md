@@ -430,6 +430,15 @@ the tick. No default/CI change. Evidence: `cargo fmt --all -- --check` OK; `carg
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 18 passed, 0 failed (new:
 chrome shard follows the gpu/power signals).
 
+**GSV-UI-3 batch 43 result 2026-12-17 (interactive node search):** the node-search results
+are now `view!` rows with a per-row `open` link to `/galaxy-doc-preview?node=<id>` instead of
+raw card HTML with inert buttons, and the doc-preview page reads `?node=` through
+`router::parse_query_params` to seed its signal - the `openSearchNode` path without client
+state. No default/CI change. Evidence: `cargo fmt --all -- --check` OK; `cargo check
+--features topcoat-ui` OK; `cargo clippy --features topcoat-ui --all-targets` clean;
+`cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 19 passed, 0 failed
+(updated batch-37 contract for the link form; new: doc-preview seeds from the query param).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
