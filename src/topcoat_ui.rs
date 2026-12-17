@@ -64,6 +64,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(ticket_bench)
                 .route(ticket_create)
                 .route(ticket_from_scenario)
+                .route(ticket_hook)
                 .route(product_select)
                 .route(product_open)
                 .route(ide_select)
@@ -876,6 +877,34 @@ async fn ticket_from_scenario(cx: &Cx, id: String) -> topcoat::Result<String> {
         .and_then(|v| v.as_str())
         .unwrap_or_default()
         .to_string())
+}
+
+/// Hook tickets (guarded; same as POST /api/tickets/hook).
+#[procedure("/api/topcoat/tickets/hook")]
+async fn ticket_hook(
+    cx: &Cx,
+    phrase: String,
+    id: String,
+    source: String,
+) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let mut req = serde_json::json!({ "from": "solo" });
+    if !source.trim().is_empty() {
+        req["source"] = serde_json::json!(source);
+    }
+    if !id.trim().is_empty() {
+        req["id"] = serde_json::json!(id);
+    }
+    if !phrase.trim().is_empty() {
+        req["phrase"] = serde_json::json!(phrase);
+    }
+    let (report, _walked) =
+        crate::boxes::tickets::wire_hook(&state.repo_root, &state.data_dir, &req)
+            .map_err(|e| topcoat::Error::msg(e.to_string()))?;
+    Ok(format!("hook {}", report.tickets.len()))
 }
 
 /// Select a product (guarded; same as POST /api/products/select).
