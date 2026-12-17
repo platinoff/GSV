@@ -266,14 +266,13 @@ Evidence: `cargo fmt --all` OK; `cargo check --features topcoat-ui` OK;
 failed (full rerun green).
 
 **GSV-UI-3 batch 23 result 2026-12-16 (spike):** added `/galaxy-create` page+shard
-proving the server-side path `signal<String> -> guarded ticket_create procedure
-arg` (button passes `title.get()` into procedure). This confirms signal->procedure
-arg works; **browser text-input -> signal binding remains unconfirmed** (no
-`bind:value`/input example in this repo; `Expr::dynamic()`/BindAttribute exist in
-topcoat-runtime 0.12.1). `update apply` remains intentionally separate
-(process-exit). Evidence: `cargo fmt` OK; `cargo check --features topcoat-ui` OK;
-`cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0
-failed (full rerun green after transient parallel FS race).
+proving `signal<String> -> guarded ticket_create procedure arg` (button passes
+`title.get()` into procedure) and a one-way input bind
+(`:value=(expr!(title.get()))`, compiles). Confirms signal->procedure arg and
+bind syntax; **browser input -> signal write-back remains unconfirmed** (no
+Event target/value surrogate API found in topcoat-runtime 0.12.1). `update apply`
+remains intentionally separate (process-exit). Evidence: fmt/check OK;
+`gsv_topcoat_contracts` 11 passed, 0 failed.
 
 Evidence note (2026-12-16, topcoat-runtime 0.12.1 source): browser signal has
 `set()` (`browser/src/reactivity.ts`), Rust surrogate exposes
