@@ -174,6 +174,13 @@ HTTP handler). No default/CI change. Evidence: `cargo fmt --all -- --check` OK;
 `cargo check --features topcoat-ui` OK; `cargo test --features topcoat-ui
 --test gsv_topcoat_contracts` = 11 passed, 0 failed.
 
+**GSV-UI-3 batch 10 result 2026-12-16:** `vision sync` moved behind guarded
+Topcoat procedure `/api/topcoat/vision/sync` (`require_mutation`; does
+`usage::merge_omniroute_pull` + `vision::wire_sync` like GET `/api/vision/sync`).
+No default/CI change. Evidence: `cargo fmt --all -- --check` OK; `cargo check
+--features topcoat-ui` OK; `cargo test --features topcoat-ui --test
+gsv_topcoat_contracts` = 11 passed, 0 failed (full rerun green).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only

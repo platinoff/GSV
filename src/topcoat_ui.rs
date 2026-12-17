@@ -59,6 +59,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(ranks_review)
                 .route(update_notify)
                 .route(telegram_poll)
+                .route(vision_sync)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -766,6 +767,22 @@ async fn telegram_poll(cx: &Cx) -> topcoat::Result<String> {
     .await;
     let n = wire.get("n").and_then(|v| v.as_u64()).unwrap_or(0);
     Ok(format!("polled {n}"))
+}
+
+/// Sync vision snapshots (guarded; same as GET /api/vision/sync).
+#[procedure("/api/topcoat/vision/sync")]
+async fn vision_sync(cx: &Cx) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    crate::boxes::usage::merge_omniroute_pull(&state).await;
+    let wire = crate::boxes::vision::wire_sync(&state.repo_root, &state.data_dir);
+    Ok(wire
+        .get("ok")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+        .to_string())
 }
 
 #[page("/galaxy-tickets")]
