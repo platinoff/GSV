@@ -1255,13 +1255,22 @@ async fn galaxy_ops(cx: &Cx) -> topcoat::Result<impl View + '_> {
 async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let tick = signal(cx, || 0u64);
     let scenario_id = signal(cx, String::new);
+    let term_cmd = signal(cx, || "cargo fmt --all -- --check".to_string());
     let _ = tick.get();
     let scenario_val = scenario_id.get();
     let scenario_bind = expr!(scenario_id.get());
+    let term_val = term_cmd.get();
+    let term_bind = expr!(term_cmd.get());
     let on_scenario = {
         let scenario_id = scenario_id.clone();
         expr!(move |e: Event| {
             scenario_id.set(e.target.value);
+        })
+    };
+    let on_term = {
+        let term_cmd = term_cmd.clone();
+        expr!(move |e: Event| {
+            term_cmd.set(e.target.value);
         })
     };
     let presence_click = expr!(async |_e: Event| {
@@ -1303,6 +1312,13 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
             tick.increment();
         })
     };
+    let term_run_click = {
+        let term_cmd = term_cmd.clone();
+        expr!(async move |_e: Event| {
+            terminal_run(term_cmd.get()).await;
+            tick.increment();
+        })
+    };
     Ok(view! {
         <section class="card" data-card="ops" data-group="ops">
             <h2>"Ops " <span class="hint">"guarded Topcoat procedures"</span></h2>
@@ -1324,6 +1340,11 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                     " " <button type="button" @click=(walk_scenario_click)>"walk scenario"</button>
                 </p>
                 <p class="dim">"scenario signal: " <code>(scenario_val.clone())</code></p>
+                <p>
+                    "terminal: " <input type="text" :value=(term_bind) @input=(on_term) />
+                    " " <button type="button" @click=(term_run_click)>"run"</button>
+                </p>
+                <p class="dim">"cmd signal: " <code>(term_val.clone())</code></p>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
