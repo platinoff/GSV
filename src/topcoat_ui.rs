@@ -1616,8 +1616,9 @@ async fn galaxy_dashboard(cx: &Cx) -> topcoat::Result<impl View + '_> {
         <!DOCTYPE html>
         <html lang="en">
             <head>(RawHtml(head.to_string()))</head>
-            <body data-group="ops">
+            <body data-group="all">
                 topcoat::runtime::script()
+                grid_live(group: String::from("all"))
                 <main id="grid">
                     ops_live()
                     products_live()
