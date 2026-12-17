@@ -315,6 +315,12 @@ unchanged, same procedure as batch 17). No default/CI change. Evidence:
 `cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK;
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0 failed.
 
+**GSV-UI-3 batch 28 result 2026-12-16 (ops hook form):** `/galaxy-ops` now has
+`hook_phrase/hook_source/hook_id` signals with two-way binds and a `hook` button that calls
+the guarded `ticket_hook(phrase,id,source)` procedure with live values. No default/CI change.
+Evidence: `cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK;
+`cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0 failed.
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only

@@ -1256,11 +1256,20 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let tick = signal(cx, || 0u64);
     let scenario_id = signal(cx, String::new);
     let term_cmd = signal(cx, || "cargo fmt --all -- --check".to_string());
+    let hook_phrase = signal(cx, String::new);
+    let hook_source = signal(cx, String::new);
+    let hook_id = signal(cx, String::new);
     let _ = tick.get();
     let scenario_val = scenario_id.get();
     let scenario_bind = expr!(scenario_id.get());
     let term_val = term_cmd.get();
     let term_bind = expr!(term_cmd.get());
+    let hook_phrase_val = hook_phrase.get();
+    let hook_phrase_bind = expr!(hook_phrase.get());
+    let hook_source_val = hook_source.get();
+    let hook_source_bind = expr!(hook_source.get());
+    let hook_id_val = hook_id.get();
+    let hook_id_bind = expr!(hook_id.get());
     let on_scenario = {
         let scenario_id = scenario_id.clone();
         expr!(move |e: Event| {
@@ -1271,6 +1280,24 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         let term_cmd = term_cmd.clone();
         expr!(move |e: Event| {
             term_cmd.set(e.target.value);
+        })
+    };
+    let on_hook_phrase = {
+        let hook_phrase = hook_phrase.clone();
+        expr!(move |e: Event| {
+            hook_phrase.set(e.target.value);
+        })
+    };
+    let on_hook_source = {
+        let hook_source = hook_source.clone();
+        expr!(move |e: Event| {
+            hook_source.set(e.target.value);
+        })
+    };
+    let on_hook_id = {
+        let hook_id = hook_id.clone();
+        expr!(move |e: Event| {
+            hook_id.set(e.target.value);
         })
     };
     let presence_click = expr!(async |_e: Event| {
@@ -1319,6 +1346,15 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
             tick.increment();
         })
     };
+    let hook_click = {
+        let hook_phrase = hook_phrase.clone();
+        let hook_source = hook_source.clone();
+        let hook_id = hook_id.clone();
+        expr!(async move |_e: Event| {
+            ticket_hook(hook_phrase.get(), hook_id.get(), hook_source.get()).await;
+            tick.increment();
+        })
+    };
     Ok(view! {
         <section class="card" data-card="ops" data-group="ops">
             <h2>"Ops " <span class="hint">"guarded Topcoat procedures"</span></h2>
@@ -1345,6 +1381,13 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                     " " <button type="button" @click=(term_run_click)>"run"</button>
                 </p>
                 <p class="dim">"cmd signal: " <code>(term_val.clone())</code></p>
+                <p>
+                    "hook phrase: " <input type="text" :value=(hook_phrase_bind) @input=(on_hook_phrase) />
+                    " source: " <input type="text" :value=(hook_source_bind) @input=(on_hook_source) />
+                    " id: " <input type="text" :value=(hook_id_bind) @input=(on_hook_id) />
+                    " " <button type="button" @click=(hook_click)>"hook"</button>
+                </p>
+                <p class="dim">"hook: " <code>(hook_phrase_val.clone())</code> " / " <code>(hook_source_val.clone())</code> " / " <code>(hook_id_val.clone())</code></p>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
