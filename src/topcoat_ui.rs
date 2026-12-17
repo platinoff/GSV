@@ -61,6 +61,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(telegram_poll)
                 .route(vision_sync)
                 .route(ticket_walk)
+                .route(ticket_walk_scenario)
                 .route(ticket_bench)
                 .route(ticket_create)
                 .route(ticket_from_scenario)
@@ -802,6 +803,24 @@ async fn ticket_walk(cx: &Cx) -> topcoat::Result<String> {
         .cloned()
         .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
     let body = serde_json::json!({});
+    let report = crate::boxes::tickets::wire_walk(
+        &state.repo_root,
+        &state.data_dir,
+        &body,
+        Some(&state.ticket_presence),
+    )
+    .map_err(|e| topcoat::Error::msg(e.to_string()))?;
+    Ok(format!("walked {}", report.walked.len()))
+}
+
+/// Walk a scenario (guarded; same as POST /api/tickets/walk with scenario_id).
+#[procedure("/api/topcoat/tickets/walk-scenario")]
+async fn ticket_walk_scenario(cx: &Cx, id: String) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let body = serde_json::json!({ "scenario_id": id, "create": true });
     let report = crate::boxes::tickets::wire_walk(
         &state.repo_root,
         &state.data_dir,
