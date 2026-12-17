@@ -67,6 +67,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(ticket_from_scenario)
                 .route(ticket_hook)
                 .route(terminal_run)
+                .route(settings_save)
                 .route(product_select)
                 .route(product_open)
                 .route(ide_select)
@@ -958,6 +959,23 @@ async fn terminal_run(cx: &Cx, command: String) -> topcoat::Result<String> {
         "allowed={} exit={:?}",
         resp.allowed, resp.exit_code
     ))
+}
+
+/// Save settings patch (guarded; same as POST /api/settings).
+#[procedure("/api/topcoat/settings/save")]
+async fn settings_save(cx: &Cx, patch_json: String) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let patch: serde_json::Value =
+        serde_json::from_str(&patch_json).map_err(|e| topcoat::Error::msg(e.to_string()))?;
+    let wire = crate::boxes::settings::wire_post(&state.data_dir, &patch);
+    Ok(wire
+        .get("ok")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+        .to_string())
 }
 
 /// Select a product (guarded; same as POST /api/products/select).
