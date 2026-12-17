@@ -394,6 +394,57 @@ async fn topcoat_batch_pages_are_registered() {
     }
 }
 
+/// Batch 38: the sprint-focus shard regenerates the focus SVG from the
+/// sprint signal on the server.
+#[tokio::test]
+async fn topcoat_sprint_focus_shard_renders_svg() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/galaxy-sprint-focus").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("data-card=\"sprint-focus\""), "{page}");
+    let (path, identity) = {
+        let start = page.find("::topcoat::shard::start(").expect("shard marker");
+        let mut args = page[start..].split('"');
+        args.next();
+        let path = args.next().expect("shard path").to_string();
+        args.next();
+        let identity = args.next().expect("identity").to_string();
+        (path, identity)
+    };
+    assert_eq!(path, "/galaxy/sprint-focus");
+    let key = "&quot;id&quot;:&quot;";
+    let decl = page.find("::topcoat::signal(").expect("signal");
+    let start = decl + page[decl..].find(key).expect("signal id") + key.len();
+    let end = start + page[start..].find("&quot;").expect("signal id end");
+    let sprint_id = &page[start..end];
+
+    let body = format!(r#"{{"args":[],"signals":{{"{sprint_id}":"PH-S0000"}}}}"#);
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(&path)
+                .header("content-type", "application/json")
+                .header("accept", "text/html")
+                .header(topcoat::router::request::IDENTITY_HEADER, &identity)
+                .body(Body::from(body))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let html = String::from_utf8(bytes.to_vec()).expect("utf8");
+    assert!(html.contains("<svg"), "focus svg: {html}");
+    assert!(
+        html.contains("<code>PH-S0000</code>"),
+        "the sprint signal is applied on the server: {html}"
+    );
+}
+
 /// Isolated board + data dir so a mutation never touches the real board.
 fn isolated_app() -> (axum::Router, PathBuf) {
     let base = std::env::temp_dir().join(format!(

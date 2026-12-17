@@ -53,6 +53,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .page(galaxy_preview)
                 .page(galaxy_doc_preview)
                 .page(galaxy_vision_map)
+                .page(galaxy_sprint_focus)
                 .route(card_live)
                 .route(grid_live)
                 .route(tickets_live)
@@ -62,6 +63,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(preview_live)
                 .route(doc_preview_live)
                 .route(node_search_live)
+                .route(sprint_focus_live)
                 .route(ticket_claim)
                 .route(ticket_done)
                 .route(ticket_error)
@@ -1911,6 +1913,59 @@ async fn node_search_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 </p>
                 <p class="dim">"query: " <code>(q_val.clone())</code> " · layer: " <code>(l_val.clone())</code></p>
                 <div>(RawHtml(html))</div>
+                <span class="dim">"renders " $(tick.get())</span>
+            </div>
+        </section>
+    })
+}
+
+#[page("/galaxy-sprint-focus")]
+async fn galaxy_sprint_focus(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="sprint">
+                topcoat::runtime::script()
+                sprint_focus_live()
+            </body>
+        </html>
+    })
+}
+
+/// Batch 38: the sprint-focus form (`loadSprintFocus` inline JS) runs on the
+/// server - the sprint signal regenerates the same SVG the axum route serves.
+#[shard("/galaxy/sprint-focus")]
+async fn sprint_focus_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let sprint = signal(cx, String::new);
+    let tick = signal(cx, || 0u64);
+    let _ = tick.get();
+    let sprint_val = sprint.get();
+    let sprint_bind = expr!(sprint.get());
+    let on_sprint = {
+        let sprint = sprint.clone();
+        expr!(move |e: Event| {
+            sprint.set(e.target.value);
+        })
+    };
+    let show_click = expr!(|_e: Event| tick.increment());
+    let state = try_context::<crate::AppState>(cx).cloned();
+    let svg = state
+        .as_ref()
+        .map(|s| crate::boxes::vision::sprint_focus_svg(&s.repo_root, &s.data_dir, &sprint_val))
+        .unwrap_or_else(|| "<span class='dim'>no state</span>".to_string());
+    Ok(view! {
+        <section class="card" data-card="sprint-focus" data-group="sprint">
+            <h2>"Sprint Focus " <span class="hint">"server-rendered map"</span></h2>
+            <div class="body">
+                <p>
+                    "sprint: " <input type="text" placeholder="sprint id (default: active)" :value=(sprint_bind) @input=(on_sprint) />
+                    " " <button type="button" @click=(show_click)>"show focus"</button>
+                </p>
+                <p class="dim">"sprint signal: " <code>(sprint_val.clone())</code></p>
+                <div>(RawHtml(svg))</div>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>

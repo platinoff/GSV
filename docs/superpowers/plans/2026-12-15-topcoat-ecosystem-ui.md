@@ -384,6 +384,14 @@ topcoat-ui` OK; `cargo clippy --features topcoat-ui --all-targets` clean; `cargo
 topcoat-ui --test gsv_topcoat_contracts` = 13 passed, 0 failed (2 new: node-search layer
 filter, batch pages registered).
 
+**GSV-UI-3 batch 38 result 2026-12-17 (sprint-focus shard):** added `/galaxy-sprint-focus`
+page + `sprint_focus_live` shard migrating the index "Sprint Focus" form (`loadSprintFocus`):
+`sprint` signal (two-way bind) + show tick, server-side `vision::sprint_focus_svg` inlined as
+the same SVG the axum route serves. No default/CI change. Evidence: `cargo fmt --all -- --check`
+OK; `cargo check --features topcoat-ui` OK; `cargo clippy --features topcoat-ui --all-targets`
+clean; `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 14 passed, 0 failed
+(new: sprint-focus shard renders the SVG for the signal).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
