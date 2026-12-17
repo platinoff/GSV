@@ -345,6 +345,13 @@ moving more of the Galaxy group-switch behavior into the server-driven shard. No
 change. Evidence: `cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK;
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0 failed.
 
+**GSV-UI-3 batch 33 result 2026-12-16 (composed dashboard page):** added `/galaxy-dashboard`
+Topcoat page that server-composes existing shards (`ops_live`, `products_live`,
+`tickets_live`, `create_live`) into one page (no change to `ui/index.html`). Small step toward
+replacing the monolith with composed server-driven pieces. No default/CI change. Evidence:
+`cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK;
+`cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0 failed.
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only

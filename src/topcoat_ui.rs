@@ -1607,3 +1607,24 @@ async fn create_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         </section>
     })
 }
+
+#[page("/galaxy-dashboard")]
+async fn galaxy_dashboard(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="ops">
+                topcoat::runtime::script()
+                <main id="grid">
+                    ops_live()
+                    products_live()
+                    tickets_live()
+                    create_live()
+                </main>
+            </body>
+        </html>
+    })
+}
