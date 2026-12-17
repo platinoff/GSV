@@ -58,6 +58,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(ticket_next)
                 .route(ranks_review)
                 .route(update_notify)
+                .route(telegram_poll)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -745,6 +746,26 @@ async fn update_notify(cx: &Cx) -> topcoat::Result<String> {
         .store(true, std::sync::atomic::Ordering::SeqCst);
     state.emit("event: update_available\ndata: true".to_string());
     Ok("ok".to_string())
+}
+
+/// Poll Telegram once (guarded; honors dry-run header like HTTP handler).
+#[procedure("/api/topcoat/telegram/poll")]
+async fn telegram_poll(cx: &Cx) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let headers = topcoat::router::request::headers(cx);
+    let dry = crate::boxes::telegram::header_dry_run(headers);
+    let wire = crate::boxes::telegram::poll_once(
+        &state.repo_root,
+        &state.data_dir,
+        dry,
+        Some(&state.ticket_presence),
+    )
+    .await;
+    let n = wire.get("n").and_then(|v| v.as_u64()).unwrap_or(0);
+    Ok(format!("polled {n}"))
 }
 
 #[page("/galaxy-tickets")]
