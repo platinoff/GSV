@@ -61,6 +61,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(telegram_poll)
                 .route(vision_sync)
                 .route(ticket_walk)
+                .route(ticket_bench)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -802,6 +803,23 @@ async fn ticket_walk(cx: &Cx) -> topcoat::Result<String> {
     )
     .map_err(|e| topcoat::Error::msg(e.to_string()))?;
     Ok(format!("walked {}", report.walked.len()))
+}
+
+/// Run ticket scenario bench (guarded; run=true like UI).
+#[procedure("/api/topcoat/tickets/bench")]
+async fn ticket_bench(cx: &Cx) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let body = serde_json::json!({ "run": true });
+    let wire = crate::boxes::tickets::wire_bench_post(&state.repo_root, &body)
+        .map_err(|e| topcoat::Error::msg(e.to_string()))?;
+    Ok(wire
+        .get("line")
+        .and_then(|v| v.as_str())
+        .unwrap_or("bench ok")
+        .to_string())
 }
 
 #[page("/galaxy-tickets")]
