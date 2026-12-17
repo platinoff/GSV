@@ -49,12 +49,19 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .page(galaxy_products)
                 .page(galaxy_ops)
                 .page(galaxy_create)
+                .page(galaxy_dashboard)
+                .page(galaxy_preview)
+                .page(galaxy_doc_preview)
+                .page(galaxy_vision_map)
                 .route(card_live)
                 .route(grid_live)
                 .route(tickets_live)
                 .route(products_live)
                 .route(ops_live)
                 .route(create_live)
+                .route(preview_live)
+                .route(doc_preview_live)
+                .route(node_search_live)
                 .route(ticket_claim)
                 .route(ticket_done)
                 .route(ticket_error)
@@ -1775,6 +1782,134 @@ async fn doc_preview_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                     " " <button type="button" @click=(show_click)>"show"</button>
                 </p>
                 <p class="dim">"id signal: " <code>(id_val.clone())</code></p>
+                <div>(RawHtml(html))</div>
+                <span class="dim">"renders " $(tick.get())</span>
+            </div>
+        </section>
+    })
+}
+
+/// Outline style for a layer chip: the active layer is highlighted, the
+/// same signal the index's `markMapFilter` sets inline.
+fn chip_style(active: &str, id: &str) -> &'static str {
+    if active == id {
+        "cursor:pointer;outline:1px solid var(--accent)"
+    } else {
+        "cursor:pointer"
+    }
+}
+
+#[page("/galaxy-vision-map")]
+async fn galaxy_vision_map(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="vision">
+                topcoat::runtime::script()
+                node_search_live()
+            </body>
+        </html>
+    })
+}
+
+/// Batch 37: the vision-map node search and layer filter (the inline
+/// `searchVisionNodes` / `toggleMapLayer` pair) run on the server.
+#[shard("/galaxy/node-search")]
+async fn node_search_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let query = signal(cx, String::new);
+    let layer = signal(cx, String::new);
+    let tick = signal(cx, || 0u64);
+    let _ = tick.get();
+    let q_val = query.get();
+    let l_val = layer.get();
+    let q_bind = expr!(query.get());
+    let on_q = {
+        let query = query.clone();
+        expr!(move |e: Event| {
+            query.set(e.target.value);
+        })
+    };
+    let search_click = expr!(|_e: Event| tick.increment());
+    let to_all = {
+        let layer = layer.clone();
+        expr!(move |_e: Event| layer.set("".to_owned()))
+    };
+    let to_l0 = {
+        let layer = layer.clone();
+        expr!(move |_e: Event| layer.set("L0".to_owned()))
+    };
+    let to_l1 = {
+        let layer = layer.clone();
+        expr!(move |_e: Event| layer.set("L1".to_owned()))
+    };
+    let to_l2 = {
+        let layer = layer.clone();
+        expr!(move |_e: Event| layer.set("L2".to_owned()))
+    };
+    let to_l3 = {
+        let layer = layer.clone();
+        expr!(move |_e: Event| layer.set("L3".to_owned()))
+    };
+    let to_l4 = {
+        let layer = layer.clone();
+        expr!(move |_e: Event| layer.set("L4".to_owned()))
+    };
+    let to_l5 = {
+        let layer = layer.clone();
+        expr!(move |_e: Event| layer.set("L5".to_owned()))
+    };
+    let state = try_context::<crate::AppState>(cx).cloned();
+    let layers = state
+        .as_ref()
+        .and_then(|s| crate::boxes::vision::read_manifest(&s.repo_root).ok())
+        .map(|m| m.layers)
+        .unwrap_or_default();
+    let layer_name = |id: &str| {
+        layers
+            .iter()
+            .find(|l| l.id == id)
+            .map(|l| l.name.clone())
+            .unwrap_or_else(|| id.to_string())
+    };
+    let n0 = layer_name("L0");
+    let n1 = layer_name("L1");
+    let n2 = layer_name("L2");
+    let n3 = layer_name("L3");
+    let n4 = layer_name("L4");
+    let n5 = layer_name("L5");
+    let html = state
+        .as_ref()
+        .map(|s| {
+            let wire = crate::boxes::vision::wire_node_search(
+                &s.repo_root,
+                &s.data_dir,
+                &q_val,
+                (!l_val.is_empty()).then_some(l_val.as_str()),
+            );
+            crate::boxes::ui::render_node_search(&wire)
+        })
+        .unwrap_or_else(|| "<span class='dim'>no state</span>".to_string());
+    Ok(view! {
+        <section class="card" data-card="node-search" data-group="vision">
+            <h2>"Vision Map " <span class="hint">"server-rendered search"</span></h2>
+            <div class="body">
+                <div class="vmap">
+                    <button type="button" class="vmap-col" style=(chip_style(&l_val, "")) @click=(to_all)>"all"</button>
+                    <button type="button" class="vmap-col" style=(chip_style(&l_val, "L0")) @click=(to_l0)>(n0)</button>
+                    <button type="button" class="vmap-col" style=(chip_style(&l_val, "L1")) @click=(to_l1)>(n1)</button>
+                    <button type="button" class="vmap-col" style=(chip_style(&l_val, "L2")) @click=(to_l2)>(n2)</button>
+                    <button type="button" class="vmap-col" style=(chip_style(&l_val, "L3")) @click=(to_l3)>(n3)</button>
+                    <button type="button" class="vmap-col" style=(chip_style(&l_val, "L4")) @click=(to_l4)>(n4)</button>
+                    <button type="button" class="vmap-col" style=(chip_style(&l_val, "L5")) @click=(to_l5)>(n5)</button>
+                </div>
+                <p>
+                    "search: " <input type="text" placeholder="search nodes (id / label / path)" :value=(q_bind) @input=(on_q) />
+                    " " <button type="button" @click=(search_click)>"search"</button>
+                </p>
+                <p class="dim">"query: " <code>(q_val.clone())</code> " · layer: " <code>(l_val.clone())</code></p>
                 <div>(RawHtml(html))</div>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>

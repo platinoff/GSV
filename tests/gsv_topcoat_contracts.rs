@@ -322,6 +322,78 @@ async fn topcoat_grid_shard_serves_one_group() {
     );
 }
 
+/// Batch 37: the node-search shard filters by the layer signal on the
+/// server, reusing the same vision wire as `/api/vision/node-search`.
+#[tokio::test]
+async fn topcoat_node_search_shard_filters_by_layer() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/galaxy-vision-map").await;
+    assert_eq!(status, StatusCode::OK);
+    let (path, identity) = {
+        let start = page.find("::topcoat::shard::start(").expect("shard marker");
+        let mut args = page[start..].split('"');
+        args.next();
+        let path = args.next().expect("shard path").to_string();
+        args.next();
+        let identity = args.next().expect("identity").to_string();
+        (path, identity)
+    };
+    assert_eq!(path, "/galaxy/node-search");
+
+    // Signal declaration order in the shard: query first, layer second.
+    let signal_id = |from: usize| -> (String, usize) {
+        let key = "&quot;id&quot;:&quot;";
+        let decl = from + page[from..].find("::topcoat::signal(").expect("signal");
+        let start = decl + page[decl..].find(key).expect("signal id") + key.len();
+        let end = start + page[start..].find("&quot;").expect("signal id end");
+        (page[start..end].to_string(), end)
+    };
+    let (query_id, after_query) = signal_id(0);
+    let (layer_id, _) = signal_id(after_query);
+
+    let body = format!(r#"{{"args":[],"signals":{{"{query_id}":"","{layer_id}":"L3"}}}}"#);
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(&path)
+                .header("content-type", "application/json")
+                .header("accept", "text/html")
+                .header(topcoat::router::request::IDENTITY_HEADER, &identity)
+                .body(Body::from(body))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let html = String::from_utf8(bytes.to_vec()).expect("utf8");
+    assert!(html.contains("layer <kbd>L3</kbd>"), "{html}");
+    assert!(html.contains("data-open-node="), "L3 rows: {html}");
+}
+
+/// Batches 33-36 defined pages that used to be missing from the shared
+/// router; every one must answer through the hub fallback.
+#[tokio::test]
+async fn topcoat_batch_pages_are_registered() {
+    let (app, _state) = app();
+    for (path, card) in [
+        ("/galaxy-dashboard", "create"),
+        ("/galaxy-preview", "preview"),
+        ("/galaxy-doc-preview", "doc-preview"),
+    ] {
+        let (status, page) = get_text(&app, path).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert!(
+            page.contains(&format!("data-card=\"{card}\"")),
+            "{path} carries {card}"
+        );
+    }
+}
+
 /// Isolated board + data dir so a mutation never touches the real board.
 fn isolated_app() -> (axum::Router, PathBuf) {
     let base = std::env::temp_dir().join(format!(

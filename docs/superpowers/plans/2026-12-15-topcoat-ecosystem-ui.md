@@ -372,6 +372,18 @@ HTML summary. No default/CI change. Evidence: `cargo fmt --all -- --check` OK;
 `cargo check --features topcoat-ui` OK; `cargo test --features topcoat-ui --test
 gsv_topcoat_contracts` = 11 passed, 0 failed.
 
+**GSV-UI-3 batch 37 result 2026-12-17 (vision-map node search):** added `/galaxy-vision-map`
+page + `node_search_live` shard migrating the index "Vision Map" search/filter pair
+(`searchVisionNodes` + `toggleMapLayer`): `query` and `layer` signals, L0–L5 filter chips
+(layer names read from the manifest, active chip outlined like `markMapFilter`), server-side
+`vision::wire_node_search` → `ui::render_node_search` (same wire as `/api/vision/node-search`).
+Also fixed batches 33–36: `/galaxy-dashboard`, `/galaxy-preview` and `/galaxy-doc-preview`
+(plus their shards) were defined but never registered in the shared router; they are wired now.
+No default/CI change. Evidence: `cargo fmt --all -- --check` OK; `cargo check --features
+topcoat-ui` OK; `cargo clippy --features topcoat-ui --all-targets` clean; `cargo test --features
+topcoat-ui --test gsv_topcoat_contracts` = 13 passed, 0 failed (2 new: node-search layer
+filter, batch pages registered).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
