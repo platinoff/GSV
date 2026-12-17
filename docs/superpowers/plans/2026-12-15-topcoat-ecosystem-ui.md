@@ -421,6 +421,15 @@ handler). No default/CI change. Evidence: `cargo fmt --all -- --check` OK; `carg
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 17 passed, 0 failed (new:
 update page renders and guarded apply answers OK under the harness).
 
+**GSV-UI-3 batch 42 result 2026-12-17 (chrome controls):** added `/galaxy-chrome` page +
+`chrome_live` shard migrating the header chrome behaviors (`cycleGpuMode` + `powerSoft` /
+`powerReload`): `gpu` signal drives the starfield image source server-side, `power_open` bool
+signal opens the power menu, soft sync calls the existing vision-sync procedure, reload bumps
+the tick. No default/CI change. Evidence: `cargo fmt --all -- --check` OK; `cargo check
+--features topcoat-ui` OK; `cargo clippy --features topcoat-ui --all-targets` clean;
+`cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 18 passed, 0 failed (new:
+chrome shard follows the gpu/power signals).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only

@@ -56,6 +56,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .page(galaxy_sprint_focus)
                 .page(galaxy_omni)
                 .page(galaxy_update)
+                .page(galaxy_chrome)
                 .route(card_live)
                 .route(grid_live)
                 .route(tickets_live)
@@ -69,6 +70,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(rss_ticker_live)
                 .route(omni_live)
                 .route(update_live)
+                .route(chrome_live)
                 .route(ticket_claim)
                 .route(ticket_done)
                 .route(ticket_error)
@@ -2157,5 +2159,84 @@ async fn update_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
+    })
+}
+
+#[page("/galaxy-chrome")]
+async fn galaxy_chrome(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="ops">
+                topcoat::runtime::script()
+                chrome_live()
+            </body>
+        </html>
+    })
+}
+
+/// Batch 42: the header chrome controls - the GPU mode cycle and the power
+/// menu actions (`cycleGpuMode` + `powerSoft`/`powerReload` inline JS) as
+/// signals; the starfield image follows the selected mode on the server.
+#[shard("/galaxy/chrome")]
+async fn chrome_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let gpu = signal(cx, || "fx".to_string());
+    let power_open = signal(cx, || false);
+    let tick = signal(cx, || 0u64);
+    let _ = tick.get();
+    let gpu_val = gpu.get();
+    let power_val = power_open.get();
+    let to_eco = {
+        let gpu = gpu.clone();
+        expr!(move |_e: Event| gpu.set("eco".to_owned()))
+    };
+    let to_fx = {
+        let gpu = gpu.clone();
+        expr!(move |_e: Event| gpu.set("fx".to_owned()))
+    };
+    let to_ms = {
+        let gpu = gpu.clone();
+        expr!(move |_e: Event| gpu.set("ms".to_owned()))
+    };
+    let toggle_power = {
+        let power_open = power_open.clone();
+        expr!(move |_e: Event| power_open.toggle())
+    };
+    let soft = expr!(async |_e: Event| {
+        vision_sync().await;
+        tick.increment();
+    });
+    let reload = expr!(|_e: Event| tick.increment());
+    let gpu_html = crate::boxes::ui::render_card("gpu-mode", &crate::boxes::ui::chrome_gpu_wire())
+        .unwrap_or_default();
+    let power_html =
+        crate::boxes::ui::render_card("power-menu", &crate::boxes::ui::chrome_power_wire())
+            .unwrap_or_default();
+    let power_class = if power_val {
+        "power-menu open"
+    } else {
+        "power-menu"
+    };
+    let expanded = power_val.to_string();
+    let starfield = format!("/api/vision/starfield.svg?mode={gpu_val}");
+    Ok(view! {
+        <header class="topcoat-chrome">
+            <img id="starfield" src=(starfield) alt="" aria-hidden="true" />
+            <span class="badge">"gpu " (gpu_val.clone())</span>
+            <button type="button" @click=(to_eco)>"Eco"</button>
+            <button type="button" @click=(to_fx)>"FX"</button>
+            <button type="button" @click=(to_ms)>"Ms"</button>
+            <button type="button" aria-expanded=(expanded) @click=(toggle_power)>"Power"</button>
+            <div class=(power_class) role="menu">
+                <button type="button" role="menuitem" @click=(soft)>"Soft sync Vision"</button>
+                <button type="button" role="menuitem" @click=(reload)>"Reload UI"</button>
+            </div>
+            <div class="dim">(RawHtml(gpu_html))</div>
+            <div class="dim">(RawHtml(power_html))</div>
+            <span class="dim">"renders " $(tick.get())</span>
+        </header>
     })
 }

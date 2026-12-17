@@ -686,3 +686,58 @@ async fn topcoat_update_page_and_guarded_apply() {
         StatusCode::OK
     );
 }
+
+/// Batch 42: the chrome shard follows the gpu mode signal in the starfield
+/// source and opens the power menu from a bool signal.
+#[tokio::test]
+async fn topcoat_chrome_shard_follows_signals() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/galaxy-chrome").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("mode=fx"), "default gpu mode: {page}");
+    let (path, identity) = {
+        let start = page.find("::topcoat::shard::start(").expect("shard marker");
+        let mut args = page[start..].split('"');
+        args.next();
+        let path = args.next().expect("shard path").to_string();
+        args.next();
+        let identity = args.next().expect("identity").to_string();
+        (path, identity)
+    };
+    assert_eq!(path, "/galaxy/chrome");
+
+    // Signal declaration order in the shard: gpu, power_open, tick.
+    let signal_id = |from: usize| -> (String, usize) {
+        let key = "&quot;id&quot;:&quot;";
+        let decl = from + page[from..].find("::topcoat::signal(").expect("signal");
+        let start = decl + page[decl..].find(key).expect("signal id") + key.len();
+        let end = start + page[start..].find("&quot;").expect("signal id end");
+        (page[start..end].to_string(), end)
+    };
+    let (gpu_id, after_gpu) = signal_id(0);
+    let (power_id, _) = signal_id(after_gpu);
+
+    let body = format!(r#"{{"args":[],"signals":{{"{gpu_id}":"eco","{power_id}":true}}}}"#);
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(&path)
+                .header("content-type", "application/json")
+                .header("accept", "text/html")
+                .header(topcoat::router::request::IDENTITY_HEADER, &identity)
+                .body(Body::from(body))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let html = String::from_utf8(bytes.to_vec()).expect("utf8");
+    assert!(html.contains("mode=eco"), "gpu signal applied: {html}");
+    assert!(html.contains("power-menu open"), "power signal applied");
+    assert!(html.contains("aria-expanded=\"true\""), "{html}");
+}
