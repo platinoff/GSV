@@ -55,6 +55,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .page(galaxy_vision_map)
                 .page(galaxy_sprint_focus)
                 .page(galaxy_omni)
+                .page(galaxy_update)
                 .route(card_live)
                 .route(grid_live)
                 .route(tickets_live)
@@ -67,6 +68,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(sprint_focus_live)
                 .route(rss_ticker_live)
                 .route(omni_live)
+                .route(update_live)
                 .route(ticket_claim)
                 .route(ticket_done)
                 .route(ticket_error)
@@ -90,6 +92,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(product_open)
                 .route(ide_select)
                 .route(omni_test)
+                .route(update_apply)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -1092,6 +1095,27 @@ async fn omni_test(cx: &Cx, provider: String) -> topcoat::Result<String> {
     }
 }
 
+/// Apply the pending update (guarded; same as POST /api/update/apply).
+///
+/// Mirrors the axum handler: emit the apply wire and, outside a cargo test
+/// harness, exit after a short flush delay (the watchdog restarts the hub).
+#[procedure("/api/topcoat/update/apply")]
+async fn update_apply(cx: &Cx) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let body = crate::boxes::update::apply_update(&state);
+    if crate::boxes::update::apply_should_exit() {
+        tokio::spawn(async {
+            // Same 200 ms flush delay as the axum handler.
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            std::process::exit(0);
+        });
+    }
+    Ok(body.to_string())
+}
+
 #[page("/galaxy-tickets")]
 async fn galaxy_tickets(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let _ = cx;
@@ -2076,6 +2100,60 @@ async fn omni_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                     " " <button type="button" @click=(test_click)>"test"</button>
                 </p>
                 <p class="dim">"provider signal: " <code>(provider_val.clone())</code></p>
+                <span class="dim">"renders " $(tick.get())</span>
+            </div>
+        </section>
+    })
+}
+
+#[page("/galaxy-update")]
+async fn galaxy_update(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="ops">
+                topcoat::runtime::script()
+                update_live()
+            </body>
+        </html>
+    })
+}
+
+/// Batch 41: the update card's notify/apply actions (`notifyUpdate` +
+/// `doUpdate` inline JS) are procedures; the card renders from its wire.
+#[shard("/galaxy/update")]
+async fn update_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let tick = signal(cx, || 0u64);
+    let _ = tick.get();
+    let notify_click = expr!(async |_e: Event| {
+        update_notify().await;
+        tick.increment();
+    });
+    let apply_click = expr!(async |_e: Event| {
+        update_apply().await;
+        tick.increment();
+    });
+    let state = try_context::<crate::AppState>(cx).cloned();
+    let wire = match &state {
+        Some(state) => crate::server::ui_card_wire(state, "update").await,
+        None => None,
+    };
+    let html = match &wire {
+        Some(wire) => crate::boxes::ui::render_card("update", wire).unwrap_or_default(),
+        None => String::new(),
+    };
+    Ok(view! {
+        <section class="card" data-card="update" data-group="ops">
+            <h2>"Update " <span class="hint">"server-rendered"</span></h2>
+            <div class="body">
+                <div>(RawHtml(html))</div>
+                <p>
+                    <button type="button" @click=(notify_click)>"notify update"</button>
+                    " " <button type="button" @click=(apply_click)>"apply update"</button>
+                </p>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>

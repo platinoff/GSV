@@ -668,3 +668,21 @@ async fn topcoat_omni_page_and_guarded_test_procedure() {
         "unknown provider surfaces as a procedure error"
     );
 }
+
+/// Batch 41: the update page renders the update card and the apply procedure
+/// is guarded; under a cargo test harness apply never exits the process.
+#[tokio::test]
+async fn topcoat_update_page_and_guarded_apply() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/galaxy-update").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("data-card=\"update\""), "{page}");
+    assert!(
+        !gsv::boxes::update::apply_should_exit(),
+        "the test harness must never exit after apply"
+    );
+    assert_eq!(
+        post_procedure(&app, "/api/topcoat/update/apply", "[]").await,
+        StatusCode::OK
+    );
+}

@@ -412,6 +412,15 @@ board; a process-wide sequence number makes the names unique. No default/CI chan
 gsv_topcoat_contracts` = 16 passed, 0 failed, stable over 5 consecutive parallel runs (new:
 omni page renders + guard fails closed without Host + unknown provider errors without network).
 
+**GSV-UI-3 batch 41 result 2026-12-17 (update notify/apply):** added `/galaxy-update` page +
+`update_live` shard (update card from the same wire, notify/apply buttons) and the guarded
+`/api/topcoat/update/apply` procedure migrating the index `doUpdate` inline JS
+(`update::apply_update`; same 200 ms flush exit outside a cargo test harness as the axum
+handler). No default/CI change. Evidence: `cargo fmt --all -- --check` OK; `cargo check
+--features topcoat-ui` OK; `cargo clippy --features topcoat-ui --all-targets` clean;
+`cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 17 passed, 0 failed (new:
+update page renders and guarded apply answers OK under the harness).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
