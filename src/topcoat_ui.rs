@@ -1629,3 +1629,60 @@ async fn galaxy_dashboard(cx: &Cx) -> topcoat::Result<impl View + '_> {
         </html>
     })
 }
+
+#[page("/galaxy-preview")]
+async fn galaxy_preview(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="ops">
+                topcoat::runtime::script()
+                preview_live()
+            </body>
+        </html>
+    })
+}
+
+#[shard("/galaxy/preview")]
+async fn preview_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let file = signal(cx, || "src/bin/gsv_server.rs".to_string());
+    let tick = signal(cx, || 0u64);
+    let _ = tick.get();
+    let file_val = file.get();
+    let file_bind = expr!(file.get());
+    let on_file = {
+        let file = file.clone();
+        expr!(move |e: Event| {
+            file.set(e.target.value);
+        })
+    };
+    let render_click = expr!(|_e: Event| tick.increment());
+    let state = try_context::<crate::AppState>(cx).cloned();
+    let html = state
+        .as_ref()
+        .and_then(|s| {
+            crate::boxes::preview::resolve(&s.repo_root, &file_val)
+                .ok()
+                .map(|p| (s.repo_root.clone(), p))
+        })
+        .and_then(|(_root, p)| crate::boxes::preview::render(&p, &file_val).ok())
+        .map(|w| w.html)
+        .unwrap_or_else(|| "<span class='dim'>no preview</span>".to_string());
+    Ok(view! {
+        <section class="card" data-card="preview" data-group="ops">
+            <h2>"Box preview " <span class="hint">"server-rendered"</span></h2>
+            <div class="body">
+                <p>
+                    "file: " <input type="text" :value=(file_bind) @input=(on_file) />
+                    " " <button type="button" @click=(render_click)>"render"</button>
+                </p>
+                <p class="dim">"file signal: " <code>(file_val.clone())</code></p>
+                <div>(RawHtml(html))</div>
+                <span class="dim">"renders " $(tick.get())</span>
+            </div>
+        </section>
+    })
+}

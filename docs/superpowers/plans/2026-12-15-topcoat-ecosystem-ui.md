@@ -358,6 +358,13 @@ above the interactive ops/products/tickets/create shards. No default/CI change. 
 `cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK;
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0 failed.
 
+**GSV-UI-3 batch 35 result 2026-12-16 (preview shard):** added `/galaxy-preview` page +
+`preview_live` shard that migrates the index "Box preview" JS form to Topcoat: `file` signal
+(two-way bind) + render tick, server-side `preview::resolve`/`render` (same box as
+`/api/preview`). No default/CI change. Evidence: `cargo fmt --all -- --check` OK;
+`cargo check --features topcoat-ui` OK; `cargo test --features topcoat-ui --test
+gsv_topcoat_contracts` = 11 passed, 0 failed.
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
