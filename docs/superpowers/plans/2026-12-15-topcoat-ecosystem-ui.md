@@ -327,6 +327,12 @@ gained a `settings_json` signal + two-way bind + guarded `settings_save` action.
 change. Evidence: `cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK;
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0 failed.
 
+**GSV-UI-3 batch 30 result 2026-12-16 (manual ticket actions form):** `/galaxy-ops` gained
+`ticket_id` + `ticket_note` signals with two-way binds and guarded manual actions
+`claim/done/error/reclaim/reopen` reading live signal values. No default/CI change.
+Evidence: `cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK;
+`cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0 failed.
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only

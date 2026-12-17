@@ -1260,6 +1260,8 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let hook_source = signal(cx, String::new);
     let hook_id = signal(cx, String::new);
     let settings_json = signal(cx, || "{}".to_string());
+    let ticket_id = signal(cx, String::new);
+    let ticket_note = signal(cx, String::new);
     let _ = tick.get();
     let scenario_val = scenario_id.get();
     let scenario_bind = expr!(scenario_id.get());
@@ -1273,6 +1275,10 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let hook_id_bind = expr!(hook_id.get());
     let settings_val = settings_json.get();
     let settings_bind = expr!(settings_json.get());
+    let ticket_id_val = ticket_id.get();
+    let ticket_id_bind = expr!(ticket_id.get());
+    let ticket_note_val = ticket_note.get();
+    let ticket_note_bind = expr!(ticket_note.get());
     let on_scenario = {
         let scenario_id = scenario_id.clone();
         expr!(move |e: Event| {
@@ -1307,6 +1313,18 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         let settings_json = settings_json.clone();
         expr!(move |e: Event| {
             settings_json.set(e.target.value);
+        })
+    };
+    let on_ticket_id = {
+        let ticket_id = ticket_id.clone();
+        expr!(move |e: Event| {
+            ticket_id.set(e.target.value);
+        })
+    };
+    let on_ticket_note = {
+        let ticket_note = ticket_note.clone();
+        expr!(move |e: Event| {
+            ticket_note.set(e.target.value);
         })
     };
     let presence_click = expr!(async |_e: Event| {
@@ -1371,6 +1389,43 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
             tick.increment();
         })
     };
+    let ticket_claim_click = {
+        let ticket_id = ticket_id.clone();
+        expr!(async move |_e: Event| {
+            ticket_claim(ticket_id.get()).await;
+            tick.increment();
+        })
+    };
+    let ticket_done_click = {
+        let ticket_id = ticket_id.clone();
+        let ticket_note = ticket_note.clone();
+        expr!(async move |_e: Event| {
+            ticket_done(ticket_id.get(), ticket_note.get()).await;
+            tick.increment();
+        })
+    };
+    let ticket_error_click = {
+        let ticket_id = ticket_id.clone();
+        let ticket_note = ticket_note.clone();
+        expr!(async move |_e: Event| {
+            ticket_error(ticket_id.get(), ticket_note.get()).await;
+            tick.increment();
+        })
+    };
+    let ticket_reclaim_click = {
+        let ticket_id = ticket_id.clone();
+        expr!(async move |_e: Event| {
+            ticket_reclaim(ticket_id.get()).await;
+            tick.increment();
+        })
+    };
+    let ticket_reopen_click = {
+        let ticket_id = ticket_id.clone();
+        expr!(async move |_e: Event| {
+            ticket_reopen(ticket_id.get()).await;
+            tick.increment();
+        })
+    };
     Ok(view! {
         <section class="card" data-card="ops" data-group="ops">
             <h2>"Ops " <span class="hint">"guarded Topcoat procedures"</span></h2>
@@ -1409,6 +1464,18 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                     " " <button type="button" @click=(settings_click)>"save settings"</button>
                 </p>
                 <p class="dim">"settings signal: " <code>(settings_val.clone())</code></p>
+                <p>
+                    "ticket id: " <input type="text" :value=(ticket_id_bind) @input=(on_ticket_id) />
+                    " note: " <input type="text" :value=(ticket_note_bind) @input=(on_ticket_note) />
+                </p>
+                <p>
+                    <button type="button" @click=(ticket_claim_click)>"claim"</button> " "
+                    <button type="button" @click=(ticket_done_click)>"done"</button> " "
+                    <button type="button" @click=(ticket_error_click)>"error"</button> " "
+                    <button type="button" @click=(ticket_reclaim_click)>"reclaim"</button> " "
+                    <button type="button" @click=(ticket_reopen_click)>"reopen"</button>
+                </p>
+                <p class="dim">"ticket: " <code>(ticket_id_val.clone())</code> " / " <code>(ticket_note_val.clone())</code></p>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
