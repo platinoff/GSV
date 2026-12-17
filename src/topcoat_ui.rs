@@ -46,9 +46,11 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .page(galaxy_live)
                 .page(galaxy_grid)
                 .page(galaxy_tickets)
+                .page(galaxy_products)
                 .route(card_live)
                 .route(grid_live)
                 .route(tickets_live)
+                .route(products_live)
                 .route(ticket_claim)
                 .route(ticket_done)
                 .route(ticket_error)
@@ -1149,6 +1151,78 @@ async fn tickets_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                     }
                     for r in blocked_rows {
                         <li>(r.0) " " <button type="button" @click=(r.1)>"reopen"</button></li>
+                    }
+                </ul>
+                <span class="dim">"renders " $(tick.get())</span>
+            </div>
+        </section>
+    })
+}
+
+#[page("/galaxy-products")]
+async fn galaxy_products(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="ops">
+                topcoat::runtime::script()
+                products_live()
+            </body>
+        </html>
+    })
+}
+
+#[shard("/galaxy/products")]
+async fn products_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let tick = signal(cx, || 0u64);
+    let state = try_context::<crate::AppState>(cx).cloned();
+    let _ = tick.get();
+    let selected = state
+        .as_ref()
+        .and_then(|s| s.product_selected.lock().ok().and_then(|g| g.clone()));
+    let wire = state
+        .as_ref()
+        .map(|s| crate::boxes::products::wire(&s.repo_root, selected.as_deref()))
+        .unwrap_or_else(|| serde_json::json!({"products":[]}));
+    let mut rows = Vec::new();
+    if let Some(items) = wire.get("products").and_then(|v| v.as_array()) {
+        for p in items {
+            let id = p["id"].as_str().unwrap_or("").to_string();
+            if id.is_empty() {
+                continue;
+            }
+            let mark = if selected.as_deref() == Some(id.as_str()) {
+                "*"
+            } else {
+                ""
+            };
+            let label = format!("{mark}{id}");
+            let select = {
+                let id = id.clone();
+                expr!(async |_e: Event| {
+                    product_select(id.to_owned()).await;
+                    tick.increment();
+                })
+            };
+            let open = {
+                let id = id.clone();
+                expr!(async |_e: Event| {
+                    product_open(id.to_owned()).await;
+                })
+            };
+            rows.push((label, select, open));
+        }
+    }
+    Ok(view! {
+        <section class="card" data-card="products" data-group="ops">
+            <h2>"Products " <span class="hint">"select/open via Topcoat procedures"</span></h2>
+            <div class="body">
+                <ul>
+                    for r in rows {
+                        <li>(r.0) " " <button type="button" @click=(r.1)>"select"</button> " " <button type="button" @click=(r.2)>"open"</button></li>
                     }
                 </ul>
                 <span class="dim">"renders " $(tick.get())</span>
