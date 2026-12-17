@@ -64,6 +64,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(ticket_bench)
                 .route(product_select)
                 .route(product_open)
+                .route(ide_select)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -850,6 +851,28 @@ async fn product_open(cx: &Cx, id: String) -> topcoat::Result<String> {
         .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
     crate::boxes::products::open_folder(&state.repo_root, &id)
         .map_err(|_| topcoat::Error::msg("unknown product"))
+}
+
+/// Select IDE session (guarded; same as POST /api/ide/select).
+#[procedure("/api/topcoat/ide/select")]
+async fn ide_select(cx: &Cx, tool: String, session: String) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let selection = crate::boxes::ide::IdeSelection {
+        tool,
+        session,
+        selected_at: crate::vision::rfc3339_now(),
+    };
+    if let Ok(mut sel) = state.ide_selection.try_write() {
+        *sel = Some(selection.clone());
+    }
+    state.emit(format!(
+        "event: ide_selected\ndata: {}",
+        serde_json::to_string(&selection).unwrap_or_default()
+    ));
+    Ok("ok".to_string())
 }
 
 #[page("/galaxy-tickets")]
