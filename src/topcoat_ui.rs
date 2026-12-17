@@ -48,11 +48,13 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .page(galaxy_tickets)
                 .page(galaxy_products)
                 .page(galaxy_ops)
+                .page(galaxy_create)
                 .route(card_live)
                 .route(grid_live)
                 .route(tickets_live)
                 .route(products_live)
                 .route(ops_live)
+                .route(create_live)
                 .route(ticket_claim)
                 .route(ticket_done)
                 .route(ticket_error)
@@ -1301,6 +1303,52 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                     <button type="button" @click=(vision_click)>"vision sync"</button> " "
                     <button type="button" @click=(poll_click)>"telegram poll"</button>
                 </p>
+                <span class="dim">"renders " $(tick.get())</span>
+            </div>
+        </section>
+    })
+}
+
+#[page("/galaxy-create")]
+async fn galaxy_create(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="ops">
+                topcoat::runtime::script()
+                create_live()
+            </body>
+        </html>
+    })
+}
+
+#[shard("/galaxy/create")]
+async fn create_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let tick = signal(cx, || 0u64);
+    let title = signal(cx, || "RS27 spike ticket".to_string());
+    let _ = tick.get();
+    let title_val = title.get();
+    let create_click = {
+        let title_val = title_val.clone();
+        expr!(async |_e: Event| {
+            ticket_create(
+                title_val.to_owned(),
+                "created from Topcoat spike".to_owned(),
+                "gsv".to_owned(),
+            )
+            .await;
+            tick.increment();
+        })
+    };
+    Ok(view! {
+        <section class="card" data-card="create" data-group="ops">
+            <h2>"Create ticket " <span class="hint">"Topcoat signal -> procedure arg spike"</span></h2>
+            <div class="body">
+                <p>"title signal: " <code>(title_val)</code></p>
+                <p><button type="button" @click=(create_click)>"create from signal"</button></p>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>

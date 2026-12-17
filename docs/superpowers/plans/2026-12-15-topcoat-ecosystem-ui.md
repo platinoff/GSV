@@ -265,13 +265,15 @@ Evidence: `cargo fmt --all` OK; `cargo check --features topcoat-ui` OK;
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0
 failed (full rerun green).
 
-**GSV-UI-3 next (blocked on pattern confirmation):** remaining parameterized
-actions (create/hook/settings/terminal/ide/walk-scenario) need a verified
-Topcoat 0.12.1 text-input binding pattern (`input` -> signal -> procedure arg).
-`topcoat-runtime 0.12.1` exposes `Expr::dynamic()` / `BindAttribute`
-(`data-topcoat-bind:*`) and signal declarations, but this repo has no confirmed
-text-input example; do a 1-field spike before wiring forms. `update apply`
-remains intentionally separate (process-exit).
+**GSV-UI-3 batch 23 result 2026-12-16 (spike):** added `/galaxy-create` page+shard
+proving the server-side path `signal<String> -> guarded ticket_create procedure
+arg` (button passes `title.get()` into procedure). This confirms signal->procedure
+arg works; **browser text-input -> signal binding remains unconfirmed** (no
+`bind:value`/input example in this repo; `Expr::dynamic()`/BindAttribute exist in
+topcoat-runtime 0.12.1). `update apply` remains intentionally separate
+(process-exit). Evidence: `cargo fmt` OK; `cargo check --features topcoat-ui` OK;
+`cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0
+failed (full rerun green after transient parallel FS race).
 
 ## E0 (GSV host, this band)
 
