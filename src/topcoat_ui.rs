@@ -1182,8 +1182,17 @@ async fn galaxy_products(cx: &Cx) -> topcoat::Result<impl View + '_> {
 #[shard("/galaxy/products")]
 async fn products_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let tick = signal(cx, || 0u64);
+    let product_id = signal(cx, String::new);
     let state = try_context::<crate::AppState>(cx).cloned();
     let _ = tick.get();
+    let product_val = product_id.get();
+    let product_bind = expr!(product_id.get());
+    let on_product = {
+        let product_id = product_id.clone();
+        expr!(move |e: Event| {
+            product_id.set(e.target.value);
+        })
+    };
     let selected = state
         .as_ref()
         .and_then(|s| s.product_selected.lock().ok().and_then(|g| g.clone()));
@@ -1220,6 +1229,19 @@ async fn products_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
             rows.push((label, select, open));
         }
     }
+    let select_manual = {
+        let product_id = product_id.clone();
+        expr!(async move |_e: Event| {
+            product_select(product_id.get()).await;
+            tick.increment();
+        })
+    };
+    let open_manual = {
+        let product_id = product_id.clone();
+        expr!(async move |_e: Event| {
+            product_open(product_id.get()).await;
+        })
+    };
     Ok(view! {
         <section class="card" data-card="products" data-group="ops">
             <h2>"Products " <span class="hint">"select/open via Topcoat procedures"</span></h2>
@@ -1229,6 +1251,12 @@ async fn products_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                         <li>(r.0) " " <button type="button" @click=(r.1)>"select"</button> " " <button type="button" @click=(r.2)>"open"</button></li>
                     }
                 </ul>
+                <p>
+                    "product id: " <input type="text" :value=(product_bind) @input=(on_product) />
+                    " " <button type="button" @click=(select_manual)>"select"</button>
+                    " " <button type="button" @click=(open_manual)>"open"</button>
+                </p>
+                <p class="dim">"product signal: " <code>(product_val.clone())</code></p>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>

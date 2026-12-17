@@ -333,6 +333,12 @@ change. Evidence: `cargo fmt --all -- --check` OK; `cargo check --features topco
 Evidence: `cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK;
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0 failed.
 
+**GSV-UI-3 batch 31 result 2026-12-16 (products manual id form):** `/galaxy-products` gained a
+`product_id` signal with two-way bind and manual `select/open` actions calling guarded
+procedures with the live value. No default/CI change. Evidence: `cargo fmt --all -- --check`
+OK; `cargo check --features topcoat-ui` OK; `cargo test --features topcoat-ui --test
+gsv_topcoat_contracts` = 11 passed, 0 failed.
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
