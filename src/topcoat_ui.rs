@@ -62,6 +62,8 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(vision_sync)
                 .route(ticket_walk)
                 .route(ticket_bench)
+                .route(ticket_create)
+                .route(ticket_from_scenario)
                 .route(product_select)
                 .route(product_open)
                 .route(ide_select)
@@ -822,6 +824,57 @@ async fn ticket_bench(cx: &Cx) -> topcoat::Result<String> {
         .get("line")
         .and_then(|v| v.as_str())
         .unwrap_or("bench ok")
+        .to_string())
+}
+
+/// Create a ticket (guarded; same as POST /api/tickets).
+#[procedure("/api/topcoat/tickets/create")]
+async fn ticket_create(
+    cx: &Cx,
+    title: String,
+    body: String,
+    product: String,
+) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let req = serde_json::json!({ "title": title, "body": body, "product": product });
+    let wire = crate::boxes::tickets::wire_create(
+        &state.repo_root,
+        &state.data_dir,
+        &req,
+        Some(&state.ticket_presence),
+    )
+    .map_err(|e| topcoat::Error::msg(e.to_string()))?;
+    Ok(wire
+        .get("ticket")
+        .and_then(|t| t.get("id"))
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string())
+}
+
+/// Create ticket(s) from scenario (guarded; same as POST /api/tickets with scenario_id).
+#[procedure("/api/topcoat/tickets/from-scenario")]
+async fn ticket_from_scenario(cx: &Cx, id: String) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    let req = serde_json::json!({ "scenario_id": id });
+    let wire = crate::boxes::tickets::wire_create(
+        &state.repo_root,
+        &state.data_dir,
+        &req,
+        Some(&state.ticket_presence),
+    )
+    .map_err(|e| topcoat::Error::msg(e.to_string()))?;
+    Ok(wire
+        .get("ticket")
+        .and_then(|t| t.get("id"))
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
         .to_string())
 }
 

@@ -210,6 +210,13 @@ IdeSelection/state/SSE emit as HTTP handler). No default/CI change. Evidence:
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 11 passed, 0
 failed (full rerun green).
 
+**GSV-UI-3 batch 15 result 2026-12-16:** `ticket create` and `from-scenario`
+moved behind guarded Topcoat procedures (`/api/topcoat/tickets/create`,
+`/api/topcoat/tickets/from-scenario`; `require_mutation` + `wire_create`).
+No default/CI change. Evidence: `cargo fmt --all -- --check` OK; `cargo check
+--features topcoat-ui` OK; `cargo test --features topcoat-ui --test
+gsv_topcoat_contracts` = 11 passed, 0 failed.
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
