@@ -1686,3 +1686,98 @@ async fn preview_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         </section>
     })
 }
+
+fn esc_html(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn render_doc_preview_html(wire: &serde_json::Value) -> String {
+    if wire.get("ok").and_then(|v| v.as_bool()) != Some(true) {
+        let err = wire
+            .get("error")
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown");
+        return format!("<span class='err'>{}</span>", esc_html(err));
+    }
+    let node = wire.get("node").cloned().unwrap_or_default();
+    let id = node.get("id").and_then(|v| v.as_str()).unwrap_or("");
+    let label = node.get("label").and_then(|v| v.as_str()).unwrap_or("");
+    let layer = node.get("layer").and_then(|v| v.as_str()).unwrap_or("");
+    let path = node.get("path").and_then(|v| v.as_str()).unwrap_or("");
+    let out_n = wire
+        .get("links_out")
+        .and_then(|v| v.as_array())
+        .map(|a| a.len())
+        .unwrap_or(0);
+    let in_n = wire
+        .get("links_in")
+        .and_then(|v| v.as_array())
+        .map(|a| a.len())
+        .unwrap_or(0);
+    format!(
+        "<p><b>{}</b> <span class='dim'>{}</span></p><p class='dim'>layer: {} · path: {}</p><p class='dim'>links out: {} · in: {}</p>",
+        esc_html(label),
+        esc_html(id),
+        esc_html(layer),
+        esc_html(path),
+        out_n,
+        in_n
+    )
+}
+
+#[page("/galaxy-doc-preview")]
+async fn galaxy_doc_preview(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="vision">
+                topcoat::runtime::script()
+                doc_preview_live()
+            </body>
+        </html>
+    })
+}
+
+#[shard("/galaxy/doc-preview")]
+async fn doc_preview_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let node_id = signal(cx, || "galaxy_grid".to_string());
+    let tick = signal(cx, || 0u64);
+    let _ = tick.get();
+    let id_val = node_id.get();
+    let id_bind = expr!(node_id.get());
+    let on_id = {
+        let node_id = node_id.clone();
+        expr!(move |e: Event| {
+            node_id.set(e.target.value);
+        })
+    };
+    let show_click = expr!(|_e: Event| tick.increment());
+    let state = try_context::<crate::AppState>(cx).cloned();
+    let html = state
+        .as_ref()
+        .map(|s| {
+            let wire = crate::boxes::vision::wire_doc_preview(&s.repo_root, &s.data_dir, &id_val);
+            render_doc_preview_html(&wire)
+        })
+        .unwrap_or_else(|| "<span class='dim'>no state</span>".to_string());
+    Ok(view! {
+        <section class="card" data-card="doc-preview" data-group="vision">
+            <h2>"Doc Preview " <span class="hint">"server-rendered"</span></h2>
+            <div class="body">
+                <p>
+                    "node id: " <input type="text" :value=(id_bind) @input=(on_id) />
+                    " " <button type="button" @click=(show_click)>"show"</button>
+                </p>
+                <p class="dim">"id signal: " <code>(id_val.clone())</code></p>
+                <div>(RawHtml(html))</div>
+                <span class="dim">"renders " $(tick.get())</span>
+            </div>
+        </section>
+    })
+}
