@@ -57,6 +57,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(ticket_presence)
                 .route(ticket_next)
                 .route(ranks_review)
+                .route(update_notify)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -730,6 +731,20 @@ async fn ranks_review(cx: &Cx) -> topcoat::Result<String> {
         .and_then(|v| v.as_bool())
         .unwrap_or(false)
         .to_string())
+}
+
+/// Mark update available (guarded; same as POST /api/update/notify).
+#[procedure("/api/topcoat/update/notify")]
+async fn update_notify(cx: &Cx) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    state
+        .update_flag
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    state.emit("event: update_available\ndata: true".to_string());
+    Ok("ok".to_string())
 }
 
 #[page("/galaxy-tickets")]
