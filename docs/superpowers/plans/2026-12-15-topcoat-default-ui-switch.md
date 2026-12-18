@@ -126,3 +126,13 @@ hook stay single-sourced. Tests: 401, Viewer -> 403, Operator -> Submitted to Sc
 applied (`job_patch_guards_write_and_updates`); the module is 9/9 with `topcoat-ui,test-utils`.
 Gates: fmt, `cargo check -p poolai --lib -j1` default + feature, clippy `-D warnings`,
 `poolai-vision-sync --check` ok (rev 514).
+
+**TC-9b write-page batch 9 result 2026-12-18 (poolAI `fba4feeb5`):** tenth guarded write
+procedure `/api/topcoat/raid/artifact/create`. The API route is auth-only today, so the
+procedure keeps exactly that bar through a new `require_auth` helper (`require_write` now
+builds on it) - no invented permission; the missing server-side checks stay with
+UIX-8.1/8.2. Same validations and `RaidService::put_artifact` call as the axum handler; the
+test attaches a `RaidManager` on a tempdir base path and covers 401 / any authenticated
+role (documented gap) / artifact stored (`raid_artifact_create_requires_auth_and_stores`);
+the module is 10/10 with `topcoat-ui,test-utils`. Gates: fmt, `cargo check -p poolai --lib
+-j1` default + feature, clippy `-D warnings`, `poolai-vision-sync --check` ok (rev 514).
