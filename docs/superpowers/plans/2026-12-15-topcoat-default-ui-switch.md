@@ -50,3 +50,17 @@ feature-gated fallback until the switch is verified.
 ## Rollback
 
 `topcoat-ui` off (one feature flag) restores the axum UI; `/api` is untouched throughout.
+
+## Results
+
+**TC-9b write-page batch 1 result 2026-12-18 (poolAI `d4243dc19`):** first guarded write
+procedure `/api/topcoat/memory/register` in `src/ui/topcoat_ui.rs` behind `require_write`
+(Bearer JWT via `network::auth::validate_token` + `has_any_permission`, fail-closed
+401/403 via `topcoat::router::error::{unauthorized, forbidden}`), with the memory register
+form on `/ui/memory`. Reuses the global `MemoryShardStore` and the validation of
+`POST /api/v1/memory/shards` (the axum handler keeps its own coverage until TC-9d). Tests:
+no header -> 401, Viewer -> 403, Operator -> stored (`memory_register_guards_write_and_mutates`),
+the parity test stays green (2/2 in `ui::topcoat_ui`). Gates: fmt, `cargo check -p poolai --lib
+-j1 --features topcoat-ui`, clippy `-D warnings`, `poolai-vision-sync --check` ok (rev 514).
+Remaining TC-9b: workers/libs/raid/vm/admin write pages; TC-9c flip needs the CI verdict;
+TC-9d deletes the old UI.
