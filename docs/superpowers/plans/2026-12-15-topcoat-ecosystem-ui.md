@@ -526,3 +526,17 @@ Remaining inline-JS behaviors and why they cannot be a server shard as-is:
 Acceptance for GSV-UI-4 is unchanged: `topcoat-ui` default on, `/` serves the Topcoat shell,
 inline JS deleted, wasm UI surface retired (mesh wasm stays for compute), full `cargo test` +
 stand smoke + loc-audit ratio, AGENTS/ratio canon updated.
+
+**Owner decision 2026-12-17: flip option A** - keep a small retained chrome JS; Topcoat owns
+all data and actions.
+
+**GSV-UI-3 batch 46 result 2026-12-17 (retained chrome JS):** added `ui/assets/chrome.js`
+(client-only chrome: text size + localStorage, tooltips, card collapse/dock/fullscreen,
+toast/offline badge, SSE link status; every hook guarded) served at `/chrome.js`
+(`server::CHROME_JS` + `api_chrome_js`) and loaded by `/galaxy-shell`. Group switching, GPU
+mode, power actions, ticket actions and card refresh stay server shards and are not
+duplicated; group persistence and the SSE ready-resync return with the flip wiring. No
+default/CI change. Evidence: `cargo fmt --all -- --check` OK; `cargo check --features
+topcoat-ui` OK; `cargo clippy --features topcoat-ui --all-targets` clean; `cargo test
+--features topcoat-ui --test gsv_topcoat_contracts` = 22 passed, 0 failed (new: shell loads
+/chrome.js and the route serves it as text/javascript).

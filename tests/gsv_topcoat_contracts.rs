@@ -798,4 +798,26 @@ async fn topcoat_shell_composes_the_migrated_pieces() {
         !page.contains("data-card=\"health\""),
         "the sprint group stays out of the ops cards"
     );
+    assert!(
+        page.contains("src=\"/chrome.js\""),
+        "the shell loads the retained chrome JS: {page}"
+    );
+}
+
+/// GSV-UI-4 option A: the retained chrome JS is served from the hub.
+#[tokio::test]
+async fn chrome_js_is_served() {
+    let (app, _state) = app();
+    let (status, headers, js) = get_full(&app, "/chrome.js").await;
+    assert_eq!(status, StatusCode::OK);
+    let content_type = headers
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(
+        content_type.starts_with("text/javascript"),
+        "{content_type}"
+    );
+    assert!(js.contains("data-gsv-chrome"), "chrome marker: {js}");
+    assert!(js.contains("localStorage"), "text size persistence");
 }

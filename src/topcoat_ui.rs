@@ -2379,6 +2379,7 @@ async fn galaxy_shell(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 header_live()
                 chrome_live()
                 grid_live(group: String::from("sprint"))
+                <script src="/chrome.js"></script>
             </body>
         </html>
     })

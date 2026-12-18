@@ -37,6 +37,10 @@ pub const INDEX_HTML: &str = include_str!("../../ui/index.html");
 /// Ported vision diagram (`GSV/ui/vision.svg`), ratio-safe: `.svg` is audit-ignored.
 pub const VISION_SVG: &str = include_str!("../../ui/vision.svg");
 
+/// Client-only Galaxy chrome (GSV-UI-4 option A): the inline JS pieces that
+/// stay in the browser after the Topcoat flip. Served at `/chrome.js`.
+pub const CHROME_JS: &str = include_str!("../../ui/assets/chrome.js");
+
 /// Browser WASM SIMD128 math kernels (matmul/matvec/softmax/layernorm/mlpblock)
 /// built from `crates/mesh-wasm` (Rust, ~26 KB). Committed artifact — rebuilt
 /// with `cargo build --release -p mesh-wasm --target wasm32-unknown-unknown`
@@ -125,6 +129,7 @@ pub fn router(state: AppState) -> Router {
     let pages = Router::new()
         .route("/", get(index))
         .route("/sw.js", get(api_sw_js))
+        .route("/chrome.js", get(api_chrome_js))
         .route("/api/sw", get(api_sw))
         .route("/api", get(api_index))
         .route("/api/", get(api_index))
@@ -438,6 +443,19 @@ async fn api_sw_js() -> Response {
             ("Service-Worker-Allowed", "/"),
         ],
         crate::boxes::sw::script(),
+    )
+        .into_response()
+}
+
+/// Client-only Galaxy chrome (GSV-UI-4 option A), served for `/chrome.js`.
+async fn api_chrome_js() -> Response {
+    (
+        StatusCode::OK,
+        [
+            ("Content-Type", "text/javascript; charset=utf-8"),
+            ("Cache-Control", "no-store"),
+        ],
+        CHROME_JS,
     )
         .into_response()
 }
