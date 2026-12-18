@@ -100,3 +100,12 @@ semantics) reusing the scheduler tick through one shared entrypoint with the axu
 Tests: no header -> 401, Viewer -> 403, Operator -> the tick runs
 (`job_schedule_guards_write`); the module is 6/6. Gates: fmt, `cargo check -p poolai --lib
 -j1` default + feature, clippy `-D warnings`, `poolai-vision-sync --check` ok (rev 514).
+
+**TC-9b write-page batch 6 result 2026-12-18 (poolAI `afcd154bf`):** sixth guarded write
+procedure `/api/topcoat/vm/create` (`write:all` or `write:vm`, the same permissions the axum
+handler checks) calling the same `VmService` path. The test attaches a `VmManager` through
+the `test-utils` helper (`create_instance` is bookkeeping only, no process spawn) and covers
+401 / 403 (operator lacks `write:vm`) / admin stores the instance
+(`vm_create_guards_write_and_stores`); the module is 7/7 with `topcoat-ui,test-utils`.
+Gates: fmt, `cargo check -p poolai --lib -j1` default + feature, clippy `-D warnings`,
+`poolai-vision-sync --check` ok (rev 514).
