@@ -118,3 +118,11 @@ single-sourced. Tests: 401, Viewer -> 403, Operator -> lease acquired and renewe
 stored epoch (`job_lease_procedures_guard_and_drive_store`); the module is 8/8 with
 `topcoat-ui,test-utils`. Gates: fmt, `cargo check -p poolai --lib -j1` default + feature,
 clippy `-D warnings`, `poolai-vision-sync --check` ok (rev 514).
+
+**TC-9b write-page batch 8 result 2026-12-18 (poolAI `fe78a75db`):** ninth guarded write
+procedure `/api/topcoat/jobs/patch` (`write:jobs` or `write:all`) reusing the axum handler via
+`patch_job_impl`, so the lease CAS, the status transition checks and the migrate prefetch
+hook stay single-sourced. Tests: 401, Viewer -> 403, Operator -> Submitted to Scheduled
+applied (`job_patch_guards_write_and_updates`); the module is 9/9 with `topcoat-ui,test-utils`.
+Gates: fmt, `cargo check -p poolai --lib -j1` default + feature, clippy `-D warnings`,
+`poolai-vision-sync --check` ok (rev 514).
