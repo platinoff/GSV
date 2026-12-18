@@ -560,4 +560,5 @@ served at `/chrome.js`. The pilot page moved to `/pilot`. GSV's wasm is compute-
 the Galaxy UI. Contracts updated to the new homes (`/galaxy` keeps the monolith DOM,
 `/chrome.js` owns the retained client glue, Topcoat procedures own the actions).
 Full `cargo test` green; loc-audit **99.40%** (chrome.js is the only new non-Rust product
-file). Stand smoke runs after the owner deploys the flipped binary to `target/live`.
+file). Stand smoke **87/87** against the flipped `target/live` hub (2026-12-18); GSV-UI-4
+closed on the board.
