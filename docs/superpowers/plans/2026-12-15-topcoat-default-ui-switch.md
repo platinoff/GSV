@@ -84,3 +84,12 @@ single-sourced; the payload is the same JSON body `POST /api/v1/jobs` takes. Tes
 -> 401, Viewer -> 403, Operator -> job stored (`job_create_guards_write_and_stores`); the
 module is 4/4. Gates: fmt, `cargo check -p poolai --lib -j1` default + feature, clippy
 `-D warnings`, `poolai-vision-sync --check` ok (rev 514).
+
+**TC-9b write-page batch 4 result 2026-12-18 (poolAI `3cb232aa6`, push pending network):**
+fourth guarded write procedure `/api/topcoat/users/create` (`admin:all`, the same permission
+the axum handler checks) on one shared create path - `user_create` is split into
+`create_user_impl` plus a positional entrypoint for the procedure, so manager init and error
+mapping stay single-sourced. Tests: no header -> 401, Operator -> 403, Admin -> user created
+and stored (`user_create_requires_admin_and_creates`); the module is 5/5. Gates: fmt,
+`cargo check -p poolai --lib -j1` default + feature, clippy `-D warnings`,
+`poolai-vision-sync --check` ok (rev 514).
