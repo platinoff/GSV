@@ -136,3 +136,13 @@ test attaches a `RaidManager` on a tempdir base path and covers 401 / any authen
 role (documented gap) / artifact stored (`raid_artifact_create_requires_auth_and_stores`);
 the module is 10/10 with `topcoat-ui,test-utils`. Gates: fmt, `cargo check -p poolai --lib
 -j1` default + feature, clippy `-D warnings`, `poolai-vision-sync --check` ok (rev 514).
+
+**TC-9b remaining-write inventory 2026-12-18:** a read-only inventory of the legacy UI found
+62 browser write calls across the `/ui` pages. 17 lack a server-side permission guard today:
+4 are fully unauthenticated (`POST /api/v1/memory/shards`, `PUT /api/v1/grid/network-profiles/{id}`,
+`POST /api/v1/raid/distributed/artifacts/sync`, `POST /api/enterprise/tenants/{id}/quota`), 10
+accept any authenticated role (workers POST/DELETE, libraries install, instance POST/DELETE,
+raid artifacts POST/DELETE, tenants create/delete) and 3 are session endpoints unguarded by
+design (login, refresh x2). The 10 Topcoat procedures above cover the locally testable
+writes; the remaining pages need manager-backed integration tests (pool, library with real
+archives, instance, enterprise) and the unguarded API rows feed UIX-8.1/8.2.
