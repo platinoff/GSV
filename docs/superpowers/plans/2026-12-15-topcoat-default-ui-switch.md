@@ -154,3 +154,11 @@ test attaches an `InstanceManager` and covers 401 / any authenticated role (docu
 instance stored (`instance_create_requires_auth_and_stores`); the module is 11/11 with
 `topcoat-ui,test-utils`. Gates: fmt, `cargo check -p poolai --lib -j1` default + feature,
 clippy `-D warnings`, `poolai-vision-sync --check` ok (rev 514).
+
+**TC-9b write-page batch 11 result 2026-12-18 (poolAI `aa7e16ded`):** twelfth guarded write
+procedure `/api/topcoat/vm/delete` (`delete:all` or `write:vm`, the same permissions the axum
+handler checks) calling the same `VmService` path; the test creates the instance on the
+attached manager and covers 401 / 403 (operator) / admin removes it
+(`vm_delete_guards_write_and_removes`); the module is 12/12 with `topcoat-ui,test-utils`.
+Gates: fmt, `cargo check -p poolai --lib -j1` default + feature, clippy `-D warnings`,
+`poolai-vision-sync --check` ok (rev 514).
