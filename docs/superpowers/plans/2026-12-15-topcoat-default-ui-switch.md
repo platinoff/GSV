@@ -109,3 +109,12 @@ the `test-utils` helper (`create_instance` is bookkeeping only, no process spawn
 (`vm_create_guards_write_and_stores`); the module is 7/7 with `topcoat-ui,test-utils`.
 Gates: fmt, `cargo check -p poolai --lib -j1` default + feature, clippy `-D warnings`,
 `poolai-vision-sync --check` ok (rev 514).
+
+**TC-9b write-page batch 7 result 2026-12-18 (poolAI `0ebc89b42`):** seventh and eighth
+guarded write procedures `/api/topcoat/jobs/lease` and `/api/topcoat/jobs/lease/renew`
+(`write:jobs` or `write:all`) reusing the axum handlers' business logic through shared impl
+fns (`acquire_lease_impl`, `renew_lease_impl`), so the conflict mapping stays
+single-sourced. Tests: 401, Viewer -> 403, Operator -> lease acquired and renewed with the
+stored epoch (`job_lease_procedures_guard_and_drive_store`); the module is 8/8 with
+`topcoat-ui,test-utils`. Gates: fmt, `cargo check -p poolai --lib -j1` default + feature,
+clippy `-D warnings`, `poolai-vision-sync --check` ok (rev 514).
