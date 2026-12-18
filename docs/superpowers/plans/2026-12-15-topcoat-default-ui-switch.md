@@ -93,3 +93,10 @@ mapping stay single-sourced. Tests: no header -> 401, Operator -> 403, Admin -> 
 and stored (`user_create_requires_admin_and_creates`); the module is 5/5. Gates: fmt,
 `cargo check -p poolai --lib -j1` default + feature, clippy `-D warnings`,
 `poolai-vision-sync --check` ok (rev 514).
+
+**TC-9b write-page batch 5 result 2026-12-18 (poolAI `8d8a5c4e9`):** fifth guarded write
+procedure `/api/topcoat/jobs/schedule` (`write:jobs` or `write:all`, `RequireWriteJobs`
+semantics) reusing the scheduler tick through one shared entrypoint with the axum handler.
+Tests: no header -> 401, Viewer -> 403, Operator -> the tick runs
+(`job_schedule_guards_write`); the module is 6/6. Gates: fmt, `cargo check -p poolai --lib
+-j1` default + feature, clippy `-D warnings`, `poolai-vision-sync --check` ok (rev 514).
