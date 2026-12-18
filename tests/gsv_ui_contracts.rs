@@ -464,7 +464,9 @@ async fn ui_index_resync_offline_follows_results() {
         "SSE open marks online"
     );
     assert!(
-        !get_galaxy_html(&app).await.contains("resync({silent:true})"),
+        !get_galaxy_html(&app)
+            .await
+            .contains("resync({silent:true})"),
         "no client resync loop in the monolith"
     );
 }
