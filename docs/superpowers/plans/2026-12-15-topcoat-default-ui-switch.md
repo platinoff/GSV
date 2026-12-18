@@ -64,3 +64,14 @@ the parity test stays green (2/2 in `ui::topcoat_ui`). Gates: fmt, `cargo check 
 -j1 --features topcoat-ui`, clippy `-D warnings`, `poolai-vision-sync --check` ok (rev 514).
 Remaining TC-9b: workers/libs/raid/vm/admin write pages; TC-9c flip needs the CI verdict;
 TC-9d deletes the old UI.
+
+**TC-9b write-page batch 2 result 2026-12-18 (poolAI `fe5d49d36`):** second guarded write
+procedure `/api/topcoat/rewards/create` (`write:all`, same `RewardsService` engine as
+`POST /api/v1/rewards`) and `ApiContext` registration in the Topcoat request context
+(`topcoat_router(app, Some(ctx))` in `network/mod.rs`; the plain-axum serve path is unchanged).
+Procedure args stay strings and are parsed inside the procedure (`base_amount`,
+`metadata_json`, `reward_type`, `level`). Tests: no header -> 401, Operator -> 403
+(`write:jobs` is not `write:all`), Admin -> reward created and listed
+(`reward_create_requires_admin_and_creates`); the module is 3/3. Gates: fmt,
+`cargo check -p poolai --lib -j1` default + feature, clippy `-D warnings`,
+`poolai-vision-sync --check` ok (rev 514).
