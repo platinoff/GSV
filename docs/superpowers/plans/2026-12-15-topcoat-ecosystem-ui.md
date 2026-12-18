@@ -540,3 +540,11 @@ default/CI change. Evidence: `cargo fmt --all -- --check` OK; `cargo check --fea
 topcoat-ui` OK; `cargo clippy --features topcoat-ui --all-targets` clean; `cargo test
 --features topcoat-ui --test gsv_topcoat_contracts` = 22 passed, 0 failed (new: shell loads
 /chrome.js and the route serves it as text/javascript).
+
+**GSV-UI-3 batch 47 result 2026-12-17 (group from query):** `/galaxy-grid` and
+`/galaxy-shell` seed the grid group from `?group=` (`group_from_query`; unknown values fall
+back to sprint), so the active group persists in the URL without client storage - the
+server-side half of the group-persistence item in the option A list. No default/CI change.
+Evidence: `cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK; `cargo
+clippy --features topcoat-ui --all-targets` clean; `cargo test --features topcoat-ui --test
+gsv_topcoat_contracts` = 23 passed, 0 failed (new: grid reads ?group=, unknown falls back).

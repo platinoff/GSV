@@ -234,6 +234,29 @@ fn split_doc(html: &str) -> (&str, &str) {
     (&html[head_open..head_close], &html[body_open..body_close])
 }
 
+/// `?group=` on the grid/shell pages.
+#[derive(serde::Deserialize)]
+struct GroupQuery {
+    group: Option<String>,
+}
+
+/// The group from `?group=` when it is one of the shell groups, else
+/// `default`. Server-side group persistence without client storage.
+fn group_from_query(cx: &Cx, default: &str) -> String {
+    let wanted = topcoat::router::parse_query_params::<GroupQuery>(cx)
+        .ok()
+        .and_then(|q| q.group)
+        .unwrap_or_default();
+    if matches!(
+        wanted.as_str(),
+        "ops" | "vision" | "sprint" | "studio" | "all"
+    ) {
+        wanted
+    } else {
+        default.to_string()
+    }
+}
+
 async fn hub_metrics() -> serde_json::Value {
     match reqwest::get(HUB_METRICS).await {
         Ok(resp) => resp.json().await.unwrap_or(serde_json::Value::Null),
@@ -509,15 +532,15 @@ async fn rss_ticker_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
 /// `setGroup` + `visibleRustCards` + `getText` loop) run on the server.
 #[page("/galaxy-grid")]
 async fn galaxy_grid(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
+    let group = group_from_query(cx, "sprint");
     let (head, _) = split_doc(INDEX_HTML);
     Ok(view! {
         <!DOCTYPE html>
         <html lang="en">
             <head>(RawHtml(head.to_string()))</head>
-            <body data-group="sprint">
+            <body data-group=(group.clone())>
                 topcoat::runtime::script()
-                grid_live(group: String::from("sprint"))
+                grid_live(group: group)
             </body>
         </html>
     })
@@ -2367,18 +2390,18 @@ async fn header_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
 
 #[page("/galaxy-shell")]
 async fn galaxy_shell(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
+    let group = group_from_query(cx, "sprint");
     let (head, _) = split_doc(INDEX_HTML);
     Ok(view! {
         <!DOCTYPE html>
         <html lang="en">
             <head>(RawHtml(head.to_string()))</head>
-            <body data-group="sprint">
+            <body data-group=(group.clone())>
                 topcoat::runtime::script()
                 rss_ticker_live()
                 header_live()
                 chrome_live()
-                grid_live(group: String::from("sprint"))
+                grid_live(group: group)
                 <script src="/chrome.js"></script>
             </body>
         </html>

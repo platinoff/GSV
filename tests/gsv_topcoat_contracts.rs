@@ -473,6 +473,23 @@ async fn topcoat_rss_ticker_shard_matches_card_wire() {
     }
 }
 
+/// Batch 47: `?group=` seeds the grid page group (server-side persistence),
+/// and unknown values fall back to the default group.
+#[tokio::test]
+async fn topcoat_grid_reads_group_query_param() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/galaxy-grid?group=vision").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("data-card=\"vision-map\""), "{page}");
+    assert!(!page.contains("data-card=\"sprint-board\""), "{page}");
+    let (status, page) = get_text(&app, "/galaxy-grid?group=bogus").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        page.contains("data-card=\"sprint-board\""),
+        "unknown group falls back to sprint: {page}"
+    );
+}
+
 /// Isolated board + data dir so a mutation never touches the real board.
 ///
 /// The directory name carries a process-wide sequence number: pid + clock
