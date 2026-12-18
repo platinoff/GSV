@@ -484,3 +484,45 @@ clean; `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 21 pass
 | telenetis | TCX-TELENETIS done | `/board` via RawHtml; RemoteAddr -> ConnectInfo bridge | compile + unit test | runtime parity (avoid the live bot), port remaining templates |
 | rebook | TCX-REBOOK blocked | - | - | owner WIP commit first |
 | rusty-engine | TCX-RUSTY blocked | - | - | upstream embeddable router |
+
+## GSV-UI-4 readiness inventory (2026-12-17)
+
+After batches 0-45 the Topcoat hub (`topcoat-ui`, default off) covers:
+
+| Area | Topcoat equivalent |
+|---|---|
+| Shell | `/galaxy` serves `ui/index.html` verbatim, `/galaxy2` the card table, `/galaxy-shell` the assembled migrated shell |
+| Cards | `/galaxy/card` shard for any card wire; `/galaxy/grid` group shard with the group switch (`all` included) |
+| Header chrome | `/galaxy/header` (meta, vision trail, update badge); `/galaxy/chrome` (gpu mode, power menu soft sync/reload) |
+| Ticker | `/galaxy/rss-ticker` composed into the dashboard and the shell |
+| Ticket actions | claim/done/error/reclaim/reopen/presence/next/walk/walk-scenario/bench/create/from-scenario/hook |
+| Other actions | ranks review, update notify/apply, telegram poll, vision sync, terminal run, settings save, product select/open, IDE select, Omni provider test |
+| Pages | tickets, products, ops, create, dashboard, preview, doc-preview (seeded from `?node=`), vision-map, sprint-focus, omni, update, chrome, header, shell |
+| Navigation | node-search rows link to the doc-preview page instead of client state |
+
+Remaining inline-JS behaviors and why they cannot be a server shard as-is:
+
+| Behavior | Why client-only | Option |
+|---|---|---|
+| Type scale (`applyUi`, `uiSize`, localStorage) | DOM + localStorage state | server setting or small retained JS |
+| Auto-refresh timer (`toggleAuto`) | client timer | drop (shards refresh on events) or meta refresh |
+| Card collapse/dock/fullscreen (`collapseCard`, `syncDock`, `placeFullscreen`) | DOM classes | drop or URL/page state |
+| Tooltips (`bindTips`) | pointer events | native `title` attribute |
+| SSE reconnect (`connectSse`) | EventSource | small retained JS or polling shard |
+| Group restore from hash/localStorage | client persistence | group path per URL or small retained JS |
+| Offline toggle / transport badge | client-only view state | drop or small retained JS |
+| Update badge live toggle | SSE event | badge renders from the health wire on refresh |
+
+**Flip options for GSV-UI-4 (owner decision):**
+
+- **A (recommended) small retained chrome JS:** Topcoat owns all data and actions; a ~2-3 KB
+  `ui/chrome.js` keeps type scale, tooltips, SSE and group persistence. Delete the rest of the
+  inline JS and the wasm UI surface. Smallest UX risk.
+- **B zero JS:** cut the client-only features (auto-refresh, type-scale persistence,
+  collapse/dock/fullscreen, SSE, hash restore). Simplest, visible UX loss.
+- **C settings-backed:** move type scale and auto-refresh into server settings (new guarded
+  procedures), drop the DOM-only ones. More work, keeps the persistent features.
+
+Acceptance for GSV-UI-4 is unchanged: `topcoat-ui` default on, `/` serves the Topcoat shell,
+inline JS deleted, wasm UI surface retired (mesh wasm stays for compute), full `cargo test` +
+stand smoke + loc-audit ratio, AGENTS/ratio canon updated.
