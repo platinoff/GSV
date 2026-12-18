@@ -75,3 +75,12 @@ Procedure args stay strings and are parsed inside the procedure (`base_amount`,
 (`reward_create_requires_admin_and_creates`); the module is 3/3. Gates: fmt,
 `cargo check -p poolai --lib -j1` default + feature, clippy `-D warnings`,
 `poolai-vision-sync --check` ok (rev 514).
+
+**TC-9b write-page batch 3 result 2026-12-18 (poolAI `24522f361`):** third guarded write
+procedure `/api/topcoat/jobs/create` (`write:jobs` or `write:all`, `RequireWriteJobs`
+semantics) on one shared create path - `create_job` is split into `create_job_impl` plus a
+JSON-string entrypoint for the procedure, so store, validation and scheduler stay
+single-sourced; the payload is the same JSON body `POST /api/v1/jobs` takes. Tests: no header
+-> 401, Viewer -> 403, Operator -> job stored (`job_create_guards_write_and_stores`); the
+module is 4/4. Gates: fmt, `cargo check -p poolai --lib -j1` default + feature, clippy
+`-D warnings`, `poolai-vision-sync --check` ok (rev 514).
