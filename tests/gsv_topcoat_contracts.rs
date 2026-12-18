@@ -777,3 +777,25 @@ async fn topcoat_header_shard_renders_meta_and_trail() {
         "vision trail carries the next sprint: {page}"
     );
 }
+
+/// Batch 45: the assembled Topcoat shell composes the migrated chrome,
+/// header, ticker and the group-driven Galaxy grid on one page.
+#[tokio::test]
+async fn topcoat_shell_composes_the_migrated_pieces() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/galaxy-shell").await;
+    assert_eq!(status, StatusCode::OK);
+    for marker in [
+        "rss-ticker-track",
+        "Galaxy StarWalker Vision",
+        "topcoat-chrome",
+        "group-switch",
+        "data-card=\"sprint-board\"",
+    ] {
+        assert!(page.contains(marker), "shell carries {marker}: {page}");
+    }
+    assert!(
+        !page.contains("data-card=\"health\""),
+        "the sprint group stays out of the ops cards"
+    );
+}

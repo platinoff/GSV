@@ -58,6 +58,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .page(galaxy_update)
                 .page(galaxy_chrome)
                 .page(galaxy_header)
+                .page(galaxy_shell)
                 .route(card_live)
                 .route(grid_live)
                 .route(tickets_live)
@@ -2361,5 +2362,24 @@ async fn header_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
             <button type="button" @click=(refresh)>"resync"</button>
             <span class="dim">"renders " $(tick.get())</span>
         </header>
+    })
+}
+
+#[page("/galaxy-shell")]
+async fn galaxy_shell(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="sprint">
+                topcoat::runtime::script()
+                rss_ticker_live()
+                header_live()
+                chrome_live()
+                grid_live(group: String::from("sprint"))
+            </body>
+        </html>
     })
 }

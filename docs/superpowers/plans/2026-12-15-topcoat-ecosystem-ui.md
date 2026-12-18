@@ -448,6 +448,14 @@ render on the server from the same `server::health` and `vision::wire_summary` w
 clean; `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 20 passed, 0 failed
 (new: header shard matches `/api/health` version and `/api/vision` next sprint).
 
+**GSV-UI-3 batch 45 result 2026-12-17 (assembled shell):** added `/galaxy-shell`, the first
+page that composes the migrated pieces end to end: RSS ticker, header meta/trail, chrome
+controls (gpu/power) and the group-driven Galaxy grid in one Topcoat document (the candidate
+for the GSV-UI-4 flip). No default/CI change. Evidence: `cargo fmt --all -- --check` OK;
+`cargo check --features topcoat-ui` OK; `cargo clippy --features topcoat-ui --all-targets`
+clean; `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 21 passed, 0 failed
+(new: the shell carries every migrated marker and stays on the sprint group).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only
