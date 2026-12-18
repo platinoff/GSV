@@ -439,6 +439,15 @@ state. No default/CI change. Evidence: `cargo fmt --all -- --check` OK; `cargo c
 `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 19 passed, 0 failed
 (updated batch-37 contract for the link form; new: doc-preview seeds from the query param).
 
+**GSV-UI-3 batch 44 result 2026-12-17 (header meta/trail):** added `/galaxy-header` page +
+`header_live` shard migrating `refreshMeta` + `refreshTrail`: the meta line (name, version,
+uptime, fingerprint), the vision trail (revision, next sprint, git head) and the update badge
+render on the server from the same `server::health` and `vision::wire_summary` wires
+(`health` is now `pub(crate)`). No default/CI change. Evidence: `cargo fmt --all -- --check` OK;
+`cargo check --features topcoat-ui` OK; `cargo clippy --features topcoat-ui --all-targets`
+clean; `cargo test --features topcoat-ui --test gsv_topcoat_contracts` = 20 passed, 0 failed
+(new: header shard matches `/api/health` version and `/api/vision` next sprint).
+
 ## E0 (GSV host, this band)
 
 - Add the optional `topcoat-ui` feature to GSV and a loopback-only bin that renders one read-only

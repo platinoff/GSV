@@ -753,3 +753,27 @@ async fn topcoat_chrome_shard_follows_signals() {
     assert!(html.contains("power-menu open"), "power signal applied");
     assert!(html.contains("aria-expanded=\"true\""), "{html}");
 }
+
+/// Batch 44: the header shard renders the health meta and the vision trail
+/// from the same wires as /api/health and /api/vision.
+#[tokio::test]
+async fn topcoat_header_shard_renders_meta_and_trail() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/galaxy-header").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("Galaxy StarWalker Vision"), "{page}");
+    let (status, health) = common::get(&app, "/api/health").await;
+    assert_eq!(status, StatusCode::OK);
+    let version = health["version"].as_str().expect("version");
+    assert!(
+        page.contains(&format!("gsv v{version}")),
+        "version from the health wire: {page}"
+    );
+    let (status, vision) = common::get(&app, "/api/vision").await;
+    assert_eq!(status, StatusCode::OK);
+    let next = vision["next_sprint"].as_str().expect("next sprint");
+    assert!(
+        page.contains(next),
+        "vision trail carries the next sprint: {page}"
+    );
+}

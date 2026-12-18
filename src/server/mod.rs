@@ -58,7 +58,7 @@ fn err_json(status: StatusCode, msg: impl Into<String>) -> Response {
 }
 
 /// `/api/health` payload — `keep_live` is additive, never makes `ok:false` (band 181 `disk_ok` pattern).
-fn health(state: &AppState) -> Value {
+pub(crate) fn health(state: &AppState) -> Value {
     let fp = crate::boxes::fingerprint::latest(
         &crate::boxes::fingerprint::jsonl_path(&state.repo_root),
         1,

@@ -57,6 +57,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .page(galaxy_omni)
                 .page(galaxy_update)
                 .page(galaxy_chrome)
+                .page(galaxy_header)
                 .route(card_live)
                 .route(grid_live)
                 .route(tickets_live)
@@ -71,6 +72,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(omni_live)
                 .route(update_live)
                 .route(chrome_live)
+                .route(header_live)
                 .route(ticket_claim)
                 .route(ticket_done)
                 .route(ticket_error)
@@ -2281,6 +2283,82 @@ async fn chrome_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
             </div>
             <div class="dim">(RawHtml(gpu_html))</div>
             <div class="dim">(RawHtml(power_html))</div>
+            <span class="dim">"renders " $(tick.get())</span>
+        </header>
+    })
+}
+
+#[page("/galaxy-header")]
+async fn galaxy_header(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let _ = cx;
+    let (head, _) = split_doc(INDEX_HTML);
+    Ok(view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>(RawHtml(head.to_string()))</head>
+            <body data-group="ops">
+                topcoat::runtime::script()
+                header_live()
+            </body>
+        </html>
+    })
+}
+
+/// Batch 44: the header meta line, the vision trail and the update badge
+/// (`refreshMeta` + `refreshTrail` inline JS) render on the server from the
+/// same health and vision wires the axum routes use.
+#[shard("/galaxy/header")]
+async fn header_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    let tick = signal(cx, || 0u64);
+    let _ = tick.get();
+    let refresh = expr!(|_e: Event| tick.increment());
+    let state = try_context::<crate::AppState>(cx).cloned();
+    let (meta, trail, update_style) = match &state {
+        Some(s) => {
+            let h = crate::server::health(s);
+            let v = crate::boxes::vision::wire_summary(&s.repo_root, &s.data_dir);
+            let mut meta = format!(
+                "{} · gsv v{} · uptime {}s",
+                h["name"].as_str().unwrap_or("gsv"),
+                h["version"].as_str().unwrap_or(""),
+                h["uptime_secs"].as_u64().unwrap_or(0),
+            );
+            let extra: Vec<&str> = [
+                "fingerprint_product",
+                "fingerprint_ide",
+                "fingerprint_model",
+                "fingerprint_actor",
+            ]
+            .iter()
+            .filter_map(|k| h[*k].as_str())
+            .collect();
+            if !extra.is_empty() {
+                meta.push_str(" · ");
+                meta.push_str(&extra.join(" · "));
+            }
+            let trail = format!(
+                "rev {} · next {} · {}",
+                v["revision"].as_u64().unwrap_or(0),
+                v["next_sprint"].as_str().unwrap_or("—"),
+                v["git_head"].as_str().unwrap_or(""),
+            );
+            let update_style = if h["update_available"].as_bool().unwrap_or(false) {
+                ""
+            } else {
+                "display:none"
+            };
+            (meta, trail, update_style)
+        }
+        None => ("no state".to_string(), String::new(), "display:none"),
+    };
+    Ok(view! {
+        <header class="topcoat-header">
+            <h1>"Galaxy StarWalker Vision"</h1>
+            <span class="meta" role="status" aria-live="polite">(meta)</span>
+            <span class="meta" role="status" aria-live="polite">(trail)</span>
+            <span id="status" class="badge online" role="status">"online"</span>
+            <span id="updateBadge" class="badge update" style=(update_style)>"Update"</span>
+            <button type="button" @click=(refresh)>"resync"</button>
             <span class="dim">"renders " $(tick.get())</span>
         </header>
     })
