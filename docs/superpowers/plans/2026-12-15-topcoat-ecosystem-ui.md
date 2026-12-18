@@ -548,3 +548,16 @@ server-side half of the group-persistence item in the option A list. No default/
 Evidence: `cargo fmt --all -- --check` OK; `cargo check --features topcoat-ui` OK; `cargo
 clippy --features topcoat-ui --all-targets` clean; `cargo test --features topcoat-ui --test
 gsv_topcoat_contracts` = 23 passed, 0 failed (new: grid reads ?group=, unknown falls back).
+
+**GSV-UI-4 result 2026-12-17 (flip, owner option A):** `topcoat-ui` is the default
+feature (`default = ["topcoat-ui"]`); the hub root `/` is the assembled Topcoat shell
+(`home` = `shell_page`, `?group=` seeded) and the axum `/` monolith route remains only under
+`--no-default-features`. The monolith inline JS is deleted from `ui/index.html` (now a
+single `<script src="/chrome.js"></script>`); `ui/assets/chrome.js` gained the SW registration
+and the UI error beacon (the two client-only pieces the inline script still owned) and is
+served at `/chrome.js`. The pilot page moved to `/pilot`. GSV's wasm is compute-only
+(mesh kernels; `ui/newyear` is an unwired static toy), so no UI wasm surface is loaded by
+the Galaxy UI. Contracts updated to the new homes (`/galaxy` keeps the monolith DOM,
+`/chrome.js` owns the retained client glue, Topcoat procedures own the actions).
+Full `cargo test` green; loc-audit **99.40%** (chrome.js is the only new non-Rust product
+file). Stand smoke runs after the owner deploys the flipped binary to `target/live`.

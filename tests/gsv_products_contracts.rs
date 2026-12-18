@@ -208,9 +208,11 @@ fn render_products_has_select_and_open_actions() {
 
 #[test]
 fn galaxy_glue_defines_select_product() {
+    // GSV-UI-4: the action glue moved from the index inline JS to Topcoat.
+    let src = include_str!("../src/topcoat_ui.rs");
     assert!(
-        gsv::server::INDEX_HTML.contains("async function selectProduct"),
-        "product-select button must have glue"
+        src.contains("#[procedure(\"/api/topcoat/products/select\")]"),
+        "product-select button must have a procedure"
     );
 }
 

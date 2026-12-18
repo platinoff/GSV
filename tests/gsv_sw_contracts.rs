@@ -117,9 +117,16 @@ async fn index_registers_sw_js() {
     assert_eq!(status, StatusCode::OK);
     let html = String::from_utf8(body).expect("utf8");
     assert!(
-        html.contains("serviceWorker.register(\"/sw.js\")")
-            || html.contains("serviceWorker.register('/sw.js')"),
-        "thin glue must register /sw.js: missing in index"
+        html.contains("/chrome.js"),
+        "the root loads the retained chrome file"
+    );
+    let (status, _headers, chrome) = get(&app, "/chrome.js").await;
+    assert_eq!(status, StatusCode::OK);
+    let js = String::from_utf8(chrome).expect("utf8");
+    assert!(
+        js.contains("serviceWorker.register(\"/sw.js\")")
+            || js.contains("serviceWorker.register('/sw.js')"),
+        "retained chrome must register /sw.js"
     );
 }
 

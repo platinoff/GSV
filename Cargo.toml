@@ -16,10 +16,13 @@ default-run = "gsv-server"
 publish = false
 
 [features]
+# GSV-UI-4 (owner decision A, 2026-12-17): the Topcoat hub is the default UI;
+# `--no-default-features` still builds the legacy axum monolith.
+default = ["topcoat-ui"]
 # A1 (owner 2026-11-17): "manual" gate — contract tests under `gsv_stand_smoke_contracts.rs`
 # only run with `cargo test --features stand_smoke`. Default `cargo test` excludes them.
 stand_smoke = []
-# E0 Topcoat UI pilot (2026-12-15): optional server-rendered UI shell, default off.
+# E0 Topcoat UI pilot (2026-12-15): server-rendered UI shell; default on since GSV-UI-4.
 topcoat-ui = ["dep:topcoat"]
 # RS27-2 (2026-12-16): Moka measured-comparison lane for the chunk cache, default off.
 chunk-cache-moka = ["dep:moka"]

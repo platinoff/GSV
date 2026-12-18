@@ -127,7 +127,6 @@ pub fn router(state: AppState) -> Router {
         // POST route keeps the band-134 defense-in-depth cap).
         .layer(DefaultBodyLimit::max(16 * 1024 * 1024));
     let pages = Router::new()
-        .route("/", get(index))
         .route("/sw.js", get(api_sw_js))
         .route("/chrome.js", get(api_chrome_js))
         .route("/api/sw", get(api_sw))
@@ -343,15 +342,18 @@ pub fn router(state: AppState) -> Router {
                 )),
         );
     let app = Router::new().merge(pages).merge(uploads);
-    // Topcoat (feature `topcoat-ui`, default off) answers only paths axum
-    // does not own: it is the root-level fallback, mounted as a tower service
-    // so the hub keeps its hand-rolled accept loop and the `/api/wgpu/ws`
-    // push channel (those never reach this router). Fallback goes in before
-    // the layers so the security gate and body cap still wrap it.
+    // Topcoat (default UI since GSV-UI-4) answers the hub root and every path
+    // axum does not own: it is the root-level fallback, mounted as a tower
+    // service so the hub keeps its hand-rolled accept loop and the
+    // `/api/wgpu/ws` push channel (those never reach this router). Fallback
+    // goes in before the layers so the security gate and body cap still wrap
+    // it.
     #[cfg(feature = "topcoat-ui")]
     let app = app.fallback_service(topcoat::router::tower::TowerService::new(
         crate::topcoat_ui::router(Some(state.clone())),
     ));
+    #[cfg(not(feature = "topcoat-ui"))]
+    let app = app.route("/", get(index));
     app.layer(DefaultBodyLimit::max(crate::security::MAX_BODY_BYTES))
         .layer(middleware::from_fn(security_gate))
         .with_state(state)
@@ -431,6 +433,7 @@ async fn security_gate(req: Request, next: Next) -> Response {
     res
 }
 
+#[cfg(not(feature = "topcoat-ui"))]
 async fn index() -> Html<&'static str> {
     Html(INDEX_HTML)
 }

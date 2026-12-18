@@ -38,7 +38,11 @@ const INDEX_HTML: &str = include_str!("../ui/index.html");
 /// in the hub the axum `/` route wins and the fallback never sees it (covered
 /// by a contract test).
 pub fn router(state: Option<crate::AppState>) -> Router {
-    let mut builder = Router::builder().page(home).page(galaxy).page(galaxy2);
+    let mut builder = Router::builder()
+        .page(home)
+        .page(pilot)
+        .page(galaxy)
+        .page(galaxy2);
     if let Some(assets) = runtime_assets() {
         builder = builder.assets(assets);
         if let Some(state) = state {
@@ -409,8 +413,8 @@ async fn galaxy(cx: &Cx) -> topcoat::Result<impl View + '_> {
     })
 }
 
-#[page("/")]
-async fn home(cx: &Cx) -> topcoat::Result<impl View + '_> {
+#[page("/pilot")]
+async fn pilot(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let _ = cx;
     let hub = hub_metrics().await;
     let vision: serde_json::Value = std::fs::read_to_string("docs/vision/manifest.json")
@@ -2388,8 +2392,20 @@ async fn header_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     })
 }
 
+/// The hub root: the assembled Topcoat shell (GSV-UI-4).
+#[page("/")]
+async fn home(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    shell_page(cx).await
+}
+
 #[page("/galaxy-shell")]
 async fn galaxy_shell(cx: &Cx) -> topcoat::Result<impl View + '_> {
+    shell_page(cx).await
+}
+
+/// One assembled shell shared by `/` and `/galaxy-shell`: ticker, header,
+/// chrome controls and the group-driven grid; `?group=` seeds the group.
+async fn shell_page(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let group = group_from_query(cx, "sprint");
     let (head, _) = split_doc(INDEX_HTML);
     Ok(view! {

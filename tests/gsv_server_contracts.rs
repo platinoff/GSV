@@ -66,7 +66,9 @@ async fn index_serves_gsv_ui() {
         .expect("body");
     let html = String::from_utf8_lossy(&bytes);
     assert!(html.contains("Galaxy StarWalker Vision"));
-    assert!(html.contains("api/health"));
+    // GSV-UI-4: the root is the assembled Topcoat shell, not the monolith.
+    assert!(html.contains("group-switch"), "Topcoat grid shard");
+    assert!(html.contains("/chrome.js"), "retained chrome");
 }
 
 #[tokio::test]

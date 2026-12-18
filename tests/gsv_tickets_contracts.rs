@@ -1068,19 +1068,17 @@ fn card_shows_lease_and_reclaim() {
 
 #[test]
 fn galaxy_glue_defines_reclaim_ticket() {
+    // GSV-UI-4: the action glue moved from the index inline JS to Topcoat.
+    let src = include_str!("../src/topcoat_ui.rs");
     assert!(
-        gsv::server::INDEX_HTML.contains("async function reclaimTicket"),
-        "tickets-reclaim button must have glue"
+        src.contains("#[procedure(\"/api/topcoat/tickets/reclaim\")]"),
+        "tickets-reclaim button must have a procedure"
     );
 }
 
 #[test]
 fn galaxy_glue_walk_refreshes_telegram_and_vision_sync_is_data_action() {
     let html = gsv::server::INDEX_HTML;
-    assert!(
-        html.contains("async function syncVision"),
-        "vision remirror must be one glue function"
-    );
     assert!(
         html.contains("data-action=\"vision-sync\""),
         "vision-sync button must use data-action"
@@ -1089,20 +1087,20 @@ fn galaxy_glue_walk_refreshes_telegram_and_vision_sync_is_data_action() {
         !html.contains("onclick=\"resyncVision()\""),
         "vision-sync must not duplicate onclick"
     );
-    assert!(
-        html.contains("await getText(\"telegram\")"),
-        "walk/hook/bench must refresh the Telegram MCP signal"
-    );
-    assert!(
-        html.contains("async function nextTicket"),
-        "tickets-next button must have glue"
-    );
-    assert!(
-        html.contains("data-action='tickets-next'")
-            || html.contains("data-action=\"tickets-next\"")
-            || html.contains("tickets-next"),
-        "click router must dispatch tickets-next"
-    );
+    // GSV-UI-4: walk/hook/bench/next/poll glue is Topcoat procedures now.
+    let src = include_str!("../src/topcoat_ui.rs");
+    for proc in [
+        "/api/topcoat/vision/sync",
+        "/api/topcoat/telegram/poll",
+        "/api/topcoat/tickets/walk",
+        "/api/topcoat/tickets/bench",
+        "/api/topcoat/tickets/next",
+    ] {
+        assert!(
+            src.contains(&format!("#[procedure(\"{proc}\")]")),
+            "missing procedure {proc}"
+        );
+    }
 }
 
 fn enable_claim_relay(data: &Path) {
@@ -1564,33 +1562,24 @@ fn join_env_and_presence_honor_squad_cap() {
 
 #[test]
 fn galaxy_glue_saves_jail_and_squad_cap() {
+    // GSV-UI-4: the settings form renders server-side (ui.rs) and the save
+    // goes through the guarded Topcoat procedure.
+    let ui = include_str!("../src/boxes/ui.rs");
+    for needle in [
+        "setJail",
+        "setSquadCap",
+        "setMemberCount",
+        "setMode",
+        "setRole",
+        "setWf",
+        "data-hook-source",
+    ] {
+        assert!(ui.contains(needle), "settings/hook glue {needle}");
+    }
+    let src = include_str!("../src/topcoat_ui.rs");
     assert!(
-        gsv::server::INDEX_HTML.contains("setJail"),
-        "settings jail input glue"
-    );
-    assert!(
-        gsv::server::INDEX_HTML.contains("setSquadCap"),
-        "settings squad cap glue"
-    );
-    assert!(
-        gsv::server::INDEX_HTML.contains("setMemberCount"),
-        "settings member count glue"
-    );
-    assert!(
-        gsv::server::INDEX_HTML.contains("setMode"),
-        "settings mode glue"
-    );
-    assert!(
-        gsv::server::INDEX_HTML.contains("setRole"),
-        "settings channel role glue"
-    );
-    assert!(
-        gsv::server::INDEX_HTML.contains("data-hook-source"),
-        "Galaxy hook GitHub glue"
-    );
-    assert!(
-        gsv::server::INDEX_HTML.contains("setWf"),
-        "settings workflow chips glue"
+        src.contains("#[procedure(\"/api/topcoat/settings/save\")]"),
+        "settings save procedure"
     );
     assert!(
         gsv::server::INDEX_HTML.contains("color-scheme:dark"),

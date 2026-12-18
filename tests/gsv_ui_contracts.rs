@@ -38,24 +38,40 @@ async fn get_card(app: &axum::Router, name: &str) -> (StatusCode, Value) {
     (status, json)
 }
 
-/// Fetch the served single-page UI HTML (`/`) as text.
-async fn get_index_html(app: &axum::Router) -> String {
+/// Fetch one served page as text.
+async fn get_page_html(app: &axum::Router, path: &str) -> String {
     let res = app
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/")
+                .uri(path)
                 .method(Method::GET)
                 .body(Body::empty())
                 .expect("request"),
         )
         .await
         .expect("response");
-    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.status(), StatusCode::OK, "{path}");
     let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
         .await
         .expect("body");
     String::from_utf8(bytes.to_vec()).expect("utf8")
+}
+
+/// The hub root: the Topcoat shell since GSV-UI-4.
+async fn get_index_html(app: &axum::Router) -> String {
+    get_page_html(app, "/").await
+}
+
+/// The monolith page served verbatim by the Topcoat fallback (DOM only:
+/// its inline JS moved to `/chrome.js` and the Topcoat shards).
+async fn get_galaxy_html(app: &axum::Router) -> String {
+    get_page_html(app, "/galaxy").await
+}
+
+/// The retained client chrome script.
+async fn get_chrome_js(app: &axum::Router) -> String {
+    get_page_html(app, "/chrome.js").await
 }
 
 #[tokio::test]
@@ -347,24 +363,24 @@ fn card_renderers_empty_state_contract() {
     assert!(tickets.contains("tickets — no data"), "{tickets}");
 }
 
-/// Band 235 PH-S2990: served UI carries the transport badge, the tunnel
-/// mutation guard, and health wiring (`transport_mode` from `/api/health`).
+/// Band 235 PH-S2990 → GSV-UI-4: the client transport badge is gone; the
+/// mutation guard lives server-side in every Topcoat procedure (Host class +
+/// CSRF gate), and the axum POST gate stays in front of the legacy API.
 #[tokio::test]
 async fn ui_index_transport_mode_markers_present() {
     let (app, _state) = app();
     let html = get_index_html(&app).await;
-    assert!(html.contains("function setTransport"), "transport badge fn");
-    assert!(html.contains("view-only · tunnel"), "tunnel badge copy");
-    assert!(html.contains("TRANSPORT_MUTATE"), "mutation guard list");
-    assert!(
-        html.contains("setTransport(d.transport_mode"),
-        "health wiring"
-    );
-    assert!(html.contains("TM===\"tunnel\""), "guard + poll economy");
+    assert!(html.contains("group-switch"), "the shell is served");
+    let src = include_str!("../src/topcoat_ui.rs");
+    assert!(src.contains("fn require_mutation"), "guard fn");
+    assert!(src.contains("transport_mode(host)"), "transport class");
+    assert!(src.contains("gate_post(site, origin)"), "CSRF gate");
 }
 
-/// A11y contract: the served UI HTML carries axe-friendly markers — lang,
-/// `role="status"` live regions, `aria-live`, `aria-label`s, image `alt`.
+/// A11y contract: the shell keeps axe-friendly markers (lang, live regions,
+/// menu roles, focus-visible); the JS-created card buttons carry their
+/// aria-labels in the retained chrome file, and the monolith page keeps the
+/// image alts.
 #[tokio::test]
 async fn ui_index_a11y_markers_present() {
     let (app, _state) = app();
@@ -372,153 +388,105 @@ async fn ui_index_a11y_markers_present() {
     assert!(html.contains("lang=\"en\""), "html lang");
     assert!(html.contains("role=\"status\""), "live status regions");
     assert!(html.contains("aria-live=\"polite\""), "aria-live polite");
-    assert!(html.contains("aria-haspopup=\"true\""), "power menu popup");
     assert!(html.contains("role=\"menu\""), "power menu role");
+    assert!(html.contains(":focus-visible"), "focus-visible");
+    let chrome = get_chrome_js(&app).await;
     assert!(
-        html.contains("aria-label=\"Vision controls\""),
-        "controls label"
-    );
-    assert!(html.contains("aria-label=\"GPU mode"), "gpu aria-label");
-    // JS-created card action buttons carry aria-labels in the script source.
-    assert!(
-        html.contains("setAttribute(\"aria-label\", \"Minimize / Restore card\")"),
+        chrome.contains("setAttribute(\"aria-label\", \"Minimize / Restore card\")"),
         "min btn label"
     );
     assert!(
-        html.contains("setAttribute(\"aria-label\", \"Fullscreen toggle card\")"),
+        chrome.contains("setAttribute(\"aria-label\", \"Fullscreen toggle card\")"),
         "max btn label"
     );
-    // Every decorative/visual `<img>` has an `alt` attribute.
+    let galaxy = get_galaxy_html(&app).await;
     assert!(
-        html.contains("alt=\"\"") || html.contains("alt=''"),
+        galaxy.contains("alt=\"\"") || galaxy.contains("alt=''"),
         "empty alt for decorative images"
     );
     assert!(
-        html.contains("alt=\"cargo test duration line chart"),
+        galaxy.contains("alt=\"cargo test duration line chart"),
         "speed chart alt"
     );
-    assert!(html.contains("alt=\"clippy stacked bars"), "diag chart alt");
-    assert!(html.contains("alt=\"sprint focus map"), "focus map alt");
-    assert!(html.contains("href=\"#grid\""), "skip link");
-    assert!(html.contains("data-group=\"sprint\""), "grouped cards");
-    assert!(html.contains("id=\"shellNav\""), "sidebar nav");
-    assert!(html.contains(":focus-visible"), "focus-visible");
+    assert!(
+        galaxy.contains("alt=\"clippy stacked bars"),
+        "diag chart alt"
+    );
+    assert!(galaxy.contains("alt=\"sprint focus map"), "focus map alt");
+    assert!(galaxy.contains("href=\"#grid\""), "skip link");
+    assert!(galaxy.contains("data-group=\"sprint\""), "grouped cards");
+    assert!(galaxy.contains("id=\"shellNav\""), "sidebar nav");
 }
 
-/// A11y contract: cards expose `aria-live` region so updates announce.
+/// A11y contract: the vision-sync card keeps its `aria-live` status region.
 #[tokio::test]
 async fn ui_index_vision_sync_status_is_live() {
     let (app, _state) = app();
-    let html = get_index_html(&app).await;
+    let html = get_galaxy_html(&app).await;
     assert!(html.contains(
         "id=\"b-vision-sync-status\" class=\"dim\" role=\"status\" aria-live=\"polite\""
     ));
 }
 
-/// Offline-stability contract: every rustCard has a `data-card` hook and the
-/// `getText` glue keeps the last-good render on fetch failure (badge, no wipe).
+/// GSV-UI-4: cards are server-rendered by the Topcoat grid shard; the "all"
+/// group carries every rustCard's `data-card` hook.
 #[tokio::test]
 async fn ui_index_cards_are_offline_stable() {
     let (app, _state) = app();
-    let html = get_index_html(&app).await;
+    let html = get_page_html(&app, "/galaxy-grid?group=all").await;
     for name in RUST_CARDS {
         assert!(
             html.contains(&format!("data-card=\"{name}\"")),
             "{name} data-card hook"
         );
     }
-    // Badge element + keep-last-good path exist in the served script.
-    assert!(html.contains(".card-status"), "card-status css");
-    assert!(html.contains("markStatus"), "status badge helper");
-    assert!(
-        html.contains("keep the last-good render"),
-        "offline-stable path in getText"
-    );
-    assert!(html.contains("innerHTML === \"…\""), "no-wipe guard");
-    assert!(
-        html.contains("\"preview\"")
-            && html.contains("\"terminal\"")
-            && html.contains("\"sprint-focus\"")
-            && html.contains("\"mcp\"")
-            && html.contains("\"sw\"")
-            && html.contains("\"watchdog\"")
-            && html.contains("\"settings\"")
-            && html.contains("\"telegram\"")
-            && html.contains("\"tickets\"")
-            && html.contains("\"about\""),
-        "rustCards includes layout ops/sprint cards"
-    );
-    assert!(
-        html.contains("data-card-jump"),
-        "sidebar chips jump to cards"
-    );
-    assert!(
-        html.contains("api/ui/card/rss-ticker"),
-        "rss ticker uses rust chrome card"
-    );
-    assert!(
-        html.contains("href=\"/api/ui/load-palette\""),
-        "live palette stylesheet"
-    );
-    assert!(
-        html.contains("href=\"/api/ui/load-theme\""),
-        "live sprint theme stylesheet"
-    );
-    assert!(
-        html.contains("d.html") && html.contains("shellNav"),
-        "layout nav HTML from layout_wire"
-    );
-    assert!(
-        html.contains("d.header") && html.contains("headerActions"),
-        "layout header HTML from layout_wire"
-    );
-    assert!(
-        html.contains("api/ui/card/node-search"),
-        "node search uses rust chrome card"
-    );
+    // The retained chrome keeps client-only state; the shard keeps the
+    // server-rendered cards (no client fetch loop to fail).
+    let shell = get_index_html(&app).await;
+    assert!(shell.contains("/chrome.js"), "retained chrome loaded");
+    let chrome = get_chrome_js(&app).await;
+    assert!(chrome.contains("localStorage"), "text size persistence");
+    assert!(chrome.contains("EventSource"), "SSE link status");
 }
 
-/// Logic-audit X (band 206): the offline badge follows real outcomes —
-/// `refreshMeta`/`getText` resolve `true` on success and `false` on failure,
-/// and `resync` counts explicit `false` results, not just rejected promises.
-/// Before the fix every wrapper swallowed errors, so `failed` was always 0
-/// and each silent resync forced the badge back to «online».
+/// GSV-UI-4: the client resync loop is gone; the offline badge follows the
+/// SSE link in the retained chrome (`onerror` offline, `onopen` online).
 #[tokio::test]
 async fn ui_index_resync_offline_follows_results() {
     let (app, _state) = app();
-    let html = get_index_html(&app).await;
+    let chrome = get_chrome_js(&app).await;
     assert!(
-        html.contains("r.status===\"rejected\"||r.value===false"),
-        "failed counts false results, not just rejections"
+        chrome.contains("es.onerror = () => setOffline(true)"),
+        "SSE error marks offline"
     );
     assert!(
-        html.contains("setOffline(true);return false;}}"),
-        "health probe reports failure instead of swallowing"
+        chrome.contains("es.onopen = () => setOffline(false)"),
+        "SSE open marks online"
     );
     assert!(
-        html.contains("markStatus(e.message||\"offline\");return false;}}"),
-        "card load reports failure instead of swallowing"
-    );
-    assert!(
-        !html.contains(".catch(()=>setOffline(true)),30000"),
-        "30s health timer has no dead rejection path"
+        !get_galaxy_html(&app).await.contains("resync({silent:true})"),
+        "no client resync loop in the monolith"
     );
 }
 
-/// Logic-audit X (band 206): a hook click with no scenario id, no source and
-/// an empty phrase guides the owner instead of silently placing band-177
-/// tickets (the old blind `{source:"band",id:"177"}` fallback).
+/// Band 177 → GSV-UI-4: the hook glue is the Topcoat procedure now and the
+/// blind closed-band fallback must not exist in any served source.
 #[tokio::test]
 async fn ui_index_hook_requires_input() {
     let (app, _state) = app();
-    let html = get_index_html(&app).await;
+    let html = get_galaxy_html(&app).await;
     assert!(
         !html.contains("{source:\"band\",id:\"177\",from:\"solo\"}"),
-        "no blind closed-band fallback in hookTickets"
+        "no blind closed-band fallback in the monolith"
+    );
+    let src = include_str!("../src/topcoat_ui.rs");
+    assert!(
+        src.contains("#[procedure(\"/api/topcoat/tickets/hook\")]"),
+        "hook procedure"
     );
     assert!(
-        html.contains("hook needs a scenario id, band id, plan stem, or phrase"),
-        "guidance toast on empty hook click"
+        !src.contains("id: \"177\""),
+        "no blind closed-band fallback in the procedure"
     );
 }
 
@@ -542,31 +510,29 @@ async fn ui_index_power_menu_stacks_above_workspace() {
     );
 }
 
-/// Band 143: exclusive fullscreen + named Esc target (P3/P4).
+/// Band 143: exclusive fullscreen + named Esc target (P3/P4) → GSV-UI-4: the
+/// client glue lives in the retained chrome file.
 #[tokio::test]
 async fn ui_index_card_actions_use_data_action() {
     let (app, _state) = app();
     let html = get_index_html(&app).await;
-    assert!(
-        html.contains("data-action=\"card-fs\"")
-            || html.contains("data-action='card-fs'")
-            || html.contains("setAttribute(\"data-action\", \"card-fs\")"),
-        "card-fs data-action missing"
-    );
-    assert!(
-        html.contains("data-action=\"card-min\"")
-            || html.contains("data-action='card-min'")
-            || html.contains("setAttribute(\"data-action\", \"card-min\")"),
-        "card-min data-action missing"
-    );
-    assert!(html.contains("function exitFullscreen"));
-    assert!(html.contains("function placeFullscreen"));
-    assert!(html.contains("--fs-top"));
+    assert!(html.contains("--fs-top"), "fullscreen offset variable");
     assert!(
         html.contains("panel-fs-active .workspace")
             || html.contains("panel-fs-active .workspace{z-index:60}"),
         "fullscreen stacking lifts workspace above header trap"
     );
+    let chrome = get_chrome_js(&app).await;
+    assert!(
+        chrome.contains("setAttribute(\"data-action\", \"card-fs\")"),
+        "card-fs data-action missing"
+    );
+    assert!(
+        chrome.contains("setAttribute(\"data-action\", \"card-min\")"),
+        "card-min data-action missing"
+    );
+    assert!(chrome.contains("function exitFullscreen"));
+    assert!(chrome.contains("function placeFullscreen"));
 }
 
 /// Band 143: collapsed cards leave the grid (P2).
@@ -592,7 +558,8 @@ async fn ui_index_fullscreen_chart_img_unclipped() {
     );
 }
 
-/// Band 143: shared type scale CSS variables (P0 typography).
+/// Band 143: shared type scale CSS variables (P0 typography) → GSV-UI-4: the
+/// size control logic lives in the retained chrome file.
 #[tokio::test]
 async fn ui_index_defines_type_scale() {
     let (app, _state) = app();
@@ -602,9 +569,12 @@ async fn ui_index_defines_type_scale() {
     assert!(html.contains("--fs-card:calc(var(--ui)"));
     assert!(html.contains("--fs-meta:calc(var(--ui)"));
     assert!(html.contains("--fs-chart:calc(var(--ui)"));
+    let chrome = get_chrome_js(&app).await;
+    assert!(chrome.contains("const UI_MIN = 12"), "text size bounds");
+    assert!(chrome.contains("function applyUi(n)"), "text size apply");
     assert!(
-        html.contains("data-action=\"type-up\"") || html.contains("data-action='type-up'"),
-        "text size control"
+        chrome.contains("a === \"type-up\"") && chrome.contains("a === \"type-down\""),
+        "text size controls"
     );
 }
 
@@ -625,49 +595,55 @@ async fn ui_index_readme_density_tokens() {
         html.contains("--header-pad:8px 16px"),
         "denser header padding vs presentation shots"
     );
+    // GSV-UI-4: the ticker is a server shard; its chrome stays hidden until
+    // the shard has feed items.
     assert!(
-        html.contains("loadRssTicker")
-            && (html.contains(".rss-ticker{display:none")
-                || html.contains(".rss-ticker { display: none")),
+        html.contains("rss-ticker-track"),
+        "server-rendered RSS ticker"
+    );
+    assert!(
+        html.contains(".rss-ticker{display:none") || html.contains(".rss-ticker { display: none"),
         "RSS ticker hidden until feed items exist"
     );
 }
 
-/// Auto-resync must not toast, not rewrite identical HTML, and not refresh
-/// hidden groups (those probes spawn git/rustc and flash consoles on Windows).
+/// GSV-UI-4: the client auto-resync loop is gone; the grid shard renders one
+/// group on the server and the group switch replaces it.
 #[tokio::test]
 async fn ui_auto_resync_is_silent_skips_identical_and_visible_only() {
     let (app, _state) = app();
-    let html = get_index_html(&app).await;
+    let html = get_page_html(&app, "/galaxy-grid").await;
     assert!(
-        html.contains("resync({silent:true})"),
-        "60s Auto must silent-resync: {html}"
+        html.contains("data-card=\"sprint-board\""),
+        "the sprint group is rendered"
     );
     assert!(
-        html.contains("el.innerHTML===d.html") || html.contains("el.innerHTML === d.html"),
-        "getText must skip identical HTML (box blink): {html}"
+        !html.contains("data-card=\"health\""),
+        "hidden groups are not rendered at all"
     );
     assert!(
-        html.contains("function visibleRustCards"),
-        "silent auto refreshes the visible group only"
-    );
-    assert!(
-        html.contains("sseOpened"),
-        "first SSE onopen must not double-resync all boxes"
+        !html.contains("resync({silent:true})"),
+        "no client resync loop"
     );
 }
 
-/// Band 144: Update badge POSTs apply and stays offline until SSE reconnects.
+/// Band 144: Update badge POSTs apply → GSV-UI-4: apply is the guarded
+/// Topcoat procedure and the update shard renders both buttons.
 #[tokio::test]
 async fn ui_index_do_update_posts_apply() {
     let (app, _state) = app();
-    let html = get_index_html(&app).await;
+    let page = get_page_html(&app, "/galaxy-update").await;
+    assert!(page.contains("apply update"), "apply button");
+    assert!(page.contains("notify update"), "notify button");
+    let src = include_str!("../src/topcoat_ui.rs");
     assert!(
-        html.contains("api/update/apply"),
-        "doUpdate must POST apply"
+        src.contains("#[procedure(\"/api/topcoat/update/apply\")]"),
+        "doUpdate is a procedure"
     );
-    assert!(html.contains("function doUpdate"));
-    assert!(html.contains("setOffline(true)"));
+    assert!(
+        src.contains("crate::boxes::update::apply_update(&state)"),
+        "same box as the axum handler"
+    );
 }
 
 #[tokio::test]
@@ -688,23 +664,15 @@ async fn ui_card_about_is_english_howto() {
 #[tokio::test]
 async fn ui_index_about_and_hover_tips() {
     let (app, _state) = app();
-    let html = get_index_html(&app).await;
-    assert!(html.contains("data-card=\"about\""), "about card");
-    assert!(html.contains("id=\"gsvTip\""), "hover tip layer");
+    let galaxy = get_galaxy_html(&app).await;
+    assert!(galaxy.contains("data-card=\"about\""), "about card");
+    assert!(galaxy.contains("id=\"gsvTip\""), "hover tip layer");
     assert!(
-        html.contains("function decorateGuide"),
-        "layout applies blurbs"
-    );
-    assert!(html.contains("function bindTips"), "pointer hover tips");
-    assert!(html.contains("\"about\""), "rustCards includes about");
-    assert!(
-        html.contains("data-action=\"about-jump\""),
+        galaxy.contains("data-action=\"about-jump\""),
         "header About before layout"
     );
-    assert!(
-        html.contains("setAttribute(\"data-title\""),
-        "dock uses human titles"
-    );
+    let chrome = get_chrome_js(&app).await;
+    assert!(chrome.contains("function bindTips"), "pointer hover tips");
 }
 
 #[tokio::test]
@@ -793,14 +761,14 @@ async fn post_json(app: &axum::Router, uri: &str, body: &Value) -> (StatusCode, 
 #[tokio::test]
 async fn ui_index_reports_client_errors_to_server() {
     let (app, _state) = app();
-    let html = get_index_html(&app).await;
+    let chrome = get_chrome_js(&app).await;
     assert!(
-        html.contains("api/ui/error"),
-        "index must beacon JS errors to the server"
+        chrome.contains("api/ui/error"),
+        "retained chrome must beacon JS errors to the server"
     );
-    assert!(html.contains("sendBeacon"), "beacon fast path");
+    assert!(chrome.contains("sendBeacon"), "beacon fast path");
     assert!(
-        html.contains("unhandledrejection"),
+        chrome.contains("unhandledrejection"),
         "promise rejections must reach the ring"
     );
 }
@@ -813,35 +781,35 @@ async fn ui_index_action_busy_feedback() {
         html.contains("button[aria-busy=\"true\"]"),
         "busy CSS must exist: {html}"
     );
-    assert!(
-        html.contains("act.setAttribute(\"aria-busy\",\"true\")"),
-        "async clicks must set aria-busy"
-    );
+    // GSV-UI-4: async actions are Topcoat procedures now; the retained chrome
+    // has no async click path left to mark busy.
 }
 
 #[tokio::test]
 async fn ui_index_notify_update_is_targeted() {
     let (app, _state) = app();
-    let html = get_index_html(&app).await;
-    let start = html
-        .find("async function notifyUpdate")
-        .expect("notifyUpdate");
-    let body = &html[start..start + 320];
-    assert!(
-        body.contains("getText(\"update\")") && !body.contains("await resync("),
-        "notify-update must refresh only update surfaces: {body}"
-    );
+    let page = get_page_html(&app, "/galaxy-update").await;
+    assert!(page.contains("notify update"), "notify button rendered");
+    // The shard re-reads only the update card on its tick; the procedure is
+    // the same box the axum route uses.
+    let src = include_str!("../src/topcoat_ui.rs");
+    assert!(src.contains("#[procedure(\"/api/topcoat/update/notify\")]"));
+    assert!(src.contains("update_flag"));
 }
 
 #[tokio::test]
 async fn ui_index_fullscreen_restores_collapsed() {
     let (app, _state) = app();
-    let html = get_index_html(&app).await;
+    let chrome = get_chrome_js(&app).await;
+    let start = chrome
+        .find("const turningOn = !card.classList.contains(\"fullscreen\")")
+        .expect("fullscreen branch");
+    let body = &chrome[start..start + 320];
     assert!(
-        html.contains(
-            "card.classList.remove(\"collapsed\");syncDock();card.classList.add(\"fullscreen\")"
-        ),
-        "fullscreen on a collapsed card must un-collapse first"
+        body.contains("card.classList.remove(\"collapsed\")")
+            && body.contains("syncDock()")
+            && body.contains("card.classList.add(\"fullscreen\")"),
+        "fullscreen on a collapsed card must un-collapse first: {body}"
     );
 }
 

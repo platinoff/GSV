@@ -108,16 +108,23 @@ fn first_diff(got: &str, want: &str) -> String {
     )
 }
 
-/// axum keeps `/`: the Topcoat `/` page is shadowed by the router's own route.
+/// GSV-UI-4: the hub root is the assembled Topcoat shell.
 #[tokio::test]
-async fn hub_root_stays_axum() {
+async fn hub_root_serves_the_topcoat_shell() {
     let (app, _state) = app();
     let (status, body) = get_text(&app, "/").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("id=\"grid\""), "axum Galaxy page");
     assert!(
-        !body.contains("GSV Galaxy (Topcoat pilot)"),
-        "Topcoat home must not win over the axum route"
+        body.contains("group-switch"),
+        "Topcoat grid shard at the root"
+    );
+    assert!(
+        body.contains("src=\"/chrome.js\""),
+        "retained chrome loaded"
+    );
+    assert!(
+        !body.contains("id=\"grid\""),
+        "the monolith main is not the root any more"
     );
 }
 

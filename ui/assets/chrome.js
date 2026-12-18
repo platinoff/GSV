@@ -29,6 +29,35 @@
     el.className = "badge " + (v ? "offline" : "online");
   };
 
+  // --- UI error box -------------------------------------------------------
+  function reportUiError(p) {
+    try {
+      const b = new Blob([JSON.stringify(p)], { type: "application/json" });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon("api/ui/error", b);
+      } else {
+        fetch("api/ui/error", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(p),
+        }).catch(() => {});
+      }
+    } catch (e) {}
+  }
+  window.addEventListener("error", (e) => {
+    if (String(e.message || "").indexOf("ResizeObserver loop") >= 0) return;
+    reportUiError({
+      message: String(e.message || e).slice(0, 400),
+      source: String(e.filename || "").slice(0, 300),
+      line: e.lineno || 0,
+    });
+  });
+  window.addEventListener("unhandledrejection", (e) => {
+    const m = e.reason && e.reason.message ? String(e.reason.message) : String(e.reason);
+    if (m.indexOf("NetworkError") >= 0 || m.indexOf("network-error") >= 0) return;
+    reportUiError({ message: ("promise:" + m).slice(0, 400), source: location.pathname, line: 0 });
+  });
+
   // --- text size -----------------------------------------------------------
   const UI_MIN = 12;
   const UI_MAX = 18;
@@ -200,6 +229,9 @@
     bindTips();
     wireCards();
     connectSse();
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
     window.addEventListener("resize", placeFullscreen);
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") exitFullscreen();
