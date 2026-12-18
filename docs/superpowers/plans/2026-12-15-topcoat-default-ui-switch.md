@@ -146,3 +146,11 @@ raid artifacts POST/DELETE, tenants create/delete) and 3 are session endpoints u
 design (login, refresh x2). The 10 Topcoat procedures above cover the locally testable
 writes; the remaining pages need manager-backed integration tests (pool, library with real
 archives, instance, enterprise) and the unguarded API rows feed UIX-8.1/8.2.
+
+**TC-9b write-page batch 10 result 2026-12-18 (poolAI `a7849a8bb`):** eleventh guarded write
+procedure `/api/topcoat/instances/create` keeping the auth-only bar of the API route
+(`require_auth`, no invented permission) and calling the same `InstanceService` path; the
+test attaches an `InstanceManager` and covers 401 / any authenticated role (documented gap) /
+instance stored (`instance_create_requires_auth_and_stores`); the module is 11/11 with
+`topcoat-ui,test-utils`. Gates: fmt, `cargo check -p poolai --lib -j1` default + feature,
+clippy `-D warnings`, `poolai-vision-sync --check` ok (rev 514).
