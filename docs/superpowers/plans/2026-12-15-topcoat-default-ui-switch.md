@@ -162,3 +162,11 @@ attached manager and covers 401 / 403 (operator) / admin removes it
 (`vm_delete_guards_write_and_removes`); the module is 12/12 with `topcoat-ui,test-utils`.
 Gates: fmt, `cargo check -p poolai --lib -j1` default + feature, clippy `-D warnings`,
 `poolai-vision-sync --check` ok (rev 514).
+
+**TC-9b write-page batch 12 result 2026-12-18 (poolAI `3d2db51b5`):** thirteenth guarded write
+procedure `/api/topcoat/vm/action` (start, stop, restart; `write:all` or `write:vm`) reusing
+the same `VmService` calls as the axum handlers; the test creates the instance on the attached
+manager and covers 401 / 403 (operator) / admin starts it, status Running
+(`vm_action_guards_write_and_starts`); the module is 13/13 with `topcoat-ui,test-utils`.
+Gates: fmt, `cargo check -p poolai --lib -j1` default + feature, clippy `-D warnings`,
+`poolai-vision-sync --check` ok (rev 514).
