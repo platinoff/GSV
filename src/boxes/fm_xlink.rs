@@ -78,7 +78,9 @@ pub fn fm_ids_from_text(text: &str) -> BTreeSet<String> {
 }
 
 fn rfc3339_now() -> String {
-    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+    jiff::Timestamp::now()
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+        .to_string()
 }
 
 /// Collect the cross-link report (read-only; never writes).

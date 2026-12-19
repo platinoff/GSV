@@ -12,6 +12,7 @@ IPv4 (UDP-trick) → `127.0.0.1`.
 | Порт | Сервіс | Bind після band 233 | Хто кличе → маршрут |
 |------|--------|---------------------|---------------------|
 | **9999** | `gsv-server` (live UI, `/mcp`, `/api/omni`, `/api/ingest`) | `0.0.0.0` (`--allow-lan` авто у live/watchdog-спавна) | Cursor `.cursor/mcp.json` → `http://127.0.0.1:9999/mcp` (той самий listener); телефон/VM → `http://<lan>:9999/`; llama_rs `GSV_LIVE=1` → `POST /api/ingest` (`GSV_LIVE_URL`, дефолт локальна); `gsv-watchdog` → `/api/health` + `/api/update/apply` (probe-хост = локальна, не `0.0.0.0`) |
+| **9443** | `gsv-server` HTTPS (той самий роутер, `--tls-port`) | той самий хост, що й 9999; тільки коли власник дав сертифікат (`GSV_TLS_*`) | телефон → `https://<lan>:9443/wgpu` (secure context для `navigator.gpu`; по http WebGPU нема). Рецепт сертифіката — `SECURITY.md` |
 | **9800** | `telenetis` (Telegram webhook + Mini App) | `0.0.0.0` (був) | GSV keep_live → `/health`; Telegram cloud → `/webhook` (тунель або LAN); сам кличе GSV `TELENETIS_GSV_URL` і poolAI `TELENETIS_POOLAI_URL` — дефолти тепер локальна адреса |
 | **8091** | `poolAI` coordinator (edge-воркери) | `0.0.0.0` | `llama_edge --coordinator` (дефолт `http://<lan>:8091`, remote edge — явний URL); telenetis `/vm`-view |
 | **8080** | `llama_serve` deep tier (`bunke-rock` / `lama-2.8`, **band 235: Qwen3-30B-A3B-UD-IQ2_XXS MoE**, tg 0.497; 27B dense reserved) | `0.0.0.0` (дефолт змінено) | GSV omni `catalog::resolved_default_base_url` → `http://<lan>:8080/v1`; llama_edge `serve_url()` (`LLAMA_SERVE_URL` override) |
@@ -52,6 +53,11 @@ curl -s -X POST "http://<lan>:9999/api/omni/v1/chat/completions" \
 | `GSV_LIVE_URL` | куди `GSV_LIVE=1` шле `/api/ingest` (дефолт `http://<local>:9999`) |
 | `GSV_HOST` | bind хост live-супервізора (`cargo xtask live`, `gsv-live`, `gsv-watchdog`); дефолт `0.0.0.0` |
 | `GSV_ALLOW_LAN=1` | env-форма `--allow-lan` для ручного запуску `gsv-server` |
+| `GSV_HUB_TOKEN` | identity-guard: токен для потужних/мутаційних роутів з LAN (`x-gsv-hub-token` / Bearer); без нього вони loopback-only (403 з LAN), читання + кластерний lane відкриті |
+| `GSV_ALLOW_LAN_UNAUTHENTICATED=1` | явний opt-out guard-а (стара довірена-LAN поведінка, гучний warning на старті) |
+| `GSV_TLS_CERT`/`GSV_TLS_KEY` | PEM сертифікат+ключ HTTPS-лістенера поза Windows (rustls) |
+| `GSV_TLS_PKCS12`/`GSV_TLS_PKCS12_PASSWORD` | PKCS#12 для Windows/schannel |
+| `GSV_TLS_PORT` | порт HTTPS (дефолт 9443) |
 | `OMNIROUTE_URL` / `GSV_OMNIROUTE_URL` | base OmniRoute (keep_live + usage) |
 | `TELENETIS_GSV_URL` / `TELENETIS_POOLAI_URL` | перекривають LAN-дефолти telenetis |
 | `LLAMA_SERVE_URL` / `LLAMA_SERVE_FAST_URL` | перекривають llama-rs тієри |

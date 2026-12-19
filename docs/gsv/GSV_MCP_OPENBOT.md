@@ -11,7 +11,7 @@ GSV exposes one MCP server named **`gsv_mcp_openbot`**. OpenCode, Cursor, Grok C
 |-------|--------|
 | Stdio JSON-RPC (NDJSON) | `src/bin/gsv_mcp.rs` + `src/mcp.rs` · **`target/live/gsv-mcp.exe`** (`cargo xtask live` copies it; do **not** `cargo run --bin gsv-mcp`) |
 | Discovery JSON | `GET /mcp` includes `version` + `crate_version` + `version_lag` + `http_url` + **band 185** `catalog_stale` / `catalog_hint` + **band 184** `catalog_notify` / `listed_tool_count` / `session_listed` + **band 226** `keep_live_summary` (always-on kit, 15s cache from `keep_live_cache`). Sessionless `Accept: text/event-stream` still finite-flush. **GET with `Mcp-Session-Id` + SSE holds** the Streamable HTTP stream (Cursor) and queues `notifications/tools/list_changed`. JSON `POST /mcp` **keeps** the notification queue. `POST /mcp` JSON-RPC; **skips browser CSRF**; `initialize` issues `Mcp-Session-Id` and queues `list_changed`; `DELETE /mcp` ends the session; loopback unless `--allow-lan` |
-| Auto-register | `.mcp.json` · `opencode.json` `mcp.gsv_mcp_openbot` · `.grok/config.toml` spawn **stdio** `target/live/gsv-mcp.exe`. **Cursor** `.cursor/mcp.json` uses **HTTP** `url: http://127.0.0.1:9999/mcp` (same live `gsv-server`, no second AppState) |
+| Auto-register | `.mcp.json` · `opencode.json` `mcp.servers.gsv_mcp_openbot` (native V2 shape) · `.grok/config.toml` spawn **stdio** `target/live/gsv-mcp.exe`. **Cursor** `.cursor/mcp.json` uses **HTTP** `url: http://127.0.0.1:9999/mcp` (same live `gsv-server`, no second AppState) |
 | Galaxy card | `GET /api/ui/card/mcp` (`render_mcp`, ops group, `CARD_NAMES` 32) |
 | Tools (62; live `tool_count`/`listed_tool_count`; do not restate by hand) | health / tracker / ratio / **ranks** (merit ladder; award on ticket done, demote on error) / sli / toolchain / vision (summary) / vision_{manifest,feed,queue,map,board,progress,speeds,rust,sprint_map,doc_preview,node_search,sync,extensions} / omni_chat (dry-run default) / **omni_route** / ide_sessions / terminal (HTTP allowlist) / hooks_{tests,bench} / update / preview (repo-relative, same confine as HTTP) / products / products_scan / products_select / watchdog / **grid** (ALLBGP poolAI fleet mirror) / sw / fingerprints / xtask / disk / usage / **settings** (redacted read) / **keep_live** (aggregation-only kit supervision; band **226**: hint + latency/uptime per peer, wires `keep_live_summary` into `GET /mcp`) / **telenetis_health** (Telenetis :9800 keep-live peer, band **226**) / **telegram** (Godfather bind status) / **telegram_bus_send** / **telegram_bus_poll** (requires `telegram-relay`; dry-run queue; no webhook) / **telegram_ticket** (`/ticket` ingest; solo MCP auto-claim; requires `telegram-relay` + `ticket-claim`) / **telegram_poll** (one inbound `getUpdates` pass; `gsv-server` loop) / **telegram_decode** (parse Godfather envelope) / **tickets** (list + mode/online/scenarios/next/env jail) / **tickets_claim** `{id}` / **tickets_create** / **tickets_done** / **tickets_error** / **tickets_presence** / **tickets_reclaim** / **tickets_reopen** / **tickets_walk** (solo claim/done + Telegram `kind:sync`; scenario `memory-disk-speed`) / **tickets_hook** (`run mcp bot hook up scenario`) / **tickets_bench** (`abrakadabra-session` Instant timings) / **tickets_next** (A2A-style inbox: hint → tool) / **mds** (light memory/disk/speed report) |
 | Resources (16) | `gsv://vision/{manifest,feed,extensions}` · `gsv://docs/{mcp-openbot,handoff,next,fingerprints,post-always-on,rust-dev,omni-catalog,settings-telegram,solo-squad-jail,ranks,rules-check,vdc,agi-path}` — allowlist + `preview::resolve`; unknown / `file://` / `..` → JSON-RPC `-32602` |
@@ -34,7 +34,7 @@ Grok Bot tunnel of `/mcp` to the public internet remains an **owner opt-in**. Do
 
 | Client | What it is | How it talks MCP | Fit for GSV |
 |--------|------------|------------------|-------------|
-| **OpenCode** | Local coding agent already in this repo (`opencode.json`, `.opencode/`) | `opencode.json` → `mcp.<name>` `type: local` (stdio command) or `type: remote` (URL) | **Client.** Already used for VDT. Wire `gsv_mcp_openbot` as a local stdio server. |
+| **OpenCode** | Local coding agent already in this repo (`opencode.json`, `.opencode/`) | `opencode.json` → `mcp.servers.<name>` (native V2 shape) `type: local` (stdio command) or `type: remote` (URL) | **Client.** Already used for VDT. Wire `gsv_mcp_openbot` as a local stdio server. |
 | **Cursor** | IDE agent (this window) | `.cursor/mcp.json` `url` → live `http://127.0.0.1:9999/mcp` | **Client.** HTTP to always-on Galaxy. Stdio is the OpenCode/Grok path. |
 | **Grok CLI** | xAI Grok in the terminal | `grok mcp add`; `~/.grok/config.toml`; project `.grok/config.toml`; also **loads** `.cursor/mcp.json` and project `.mcp.json` | **Client.** Ship `.mcp.json` in this repo so `grok inspect` sees `gsv_mcp_openbot`. |
 | **Grok Bot** (SpaceXAI, 2026-08-11, beta) | Cloud teammate with **its own computer**; Cursor Ultra / SuperGrok Heavy | Follows **Cursor MCP policy**. Plugins + MCP. Cloud bot cannot reach `127.0.0.1` unless you tunnel. Can also run commands on the **member’s local computer** after consent. | **Client, not a library.** Do not try to “install Grok Bot into GSV”. Give it the same MCP server. Local stdio via the member’s machine is the safe default; public HTTP is a later opt-in. |
@@ -68,7 +68,7 @@ When band 135 lands, `gsv_mcp_openbot` should appear **without** the owner pasti
 |------|--------|
 | `.mcp.json` (repo root) | Grok CLI + anything that reads project MCP (stdio live copy) |
 | `.cursor/mcp.json` | Cursor folder **GSV** — HTTP `http://127.0.0.1:9999/mcp`. **Do not** copy into `%USERPROFILE%/.cursor/mcp.json` (User scope leaks into PoolAI windows). |
-| `opencode.json` → `mcp.gsv_mcp_openbot` | OpenCode local stdio |
+| `opencode.json` → `mcp.servers.gsv_mcp_openbot` | OpenCode local stdio (native V2 shape; user-scope template: `templates/opencode.global.jsonc`) |
 | `.grok/config.toml` | Grok CLI project overlay (`[mcp_servers.gsv_mcp_openbot]`) stdio |
 
 Cursor (band **160**: folder GSV only, never User MCP):
@@ -98,7 +98,25 @@ Stdio clients (OpenCode / Grok — live copy, `cargo xtask live` must have run o
 }
 ```
 
-OpenCode equivalent: `"type": "local", "command": ["S:/rust/GSV/target/live/gsv-mcp.exe", "--repo-root", "S:/rust/GSV"]`.
+OpenCode equivalent (native V2 shape — servers nest under `mcp.servers`,
+not directly under `mcp`):
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "gsv_mcp_openbot": {
+        "type": "local",
+        "command": ["S:/rust/GSV/target/live/gsv-mcp.exe", "--repo-root", "S:/rust/GSV"],
+        "cwd": "S:/rust/GSV"
+      }
+    }
+  }
+}
+```
+
+Unknown `gsv-mcp` CLI arguments are a hard error (usage on stderr, exit 2),
+never a silent fall-back to the default repo root.
 
 Do **not** `cargo run --bin gsv-mcp` from the client: it is slow, takes the cargo file lock, and is a second `AppState` that dies on every drain `cargo test`.
 

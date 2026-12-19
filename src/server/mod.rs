@@ -21,7 +21,7 @@ use tower_http::compression::{CompressionLayer, Predicate as _};
 
 use crate::boxes::ide::IdeSelection;
 use crate::boxes::preview::{resolve as preview_resolve, PreviewParams};
-use crate::boxes::terminal::{run as terminal_run, TerminalRequest, TerminalResponse};
+use crate::boxes::terminal::{TerminalRequest, TerminalResponse};
 use crate::boxes::update::UpdateCheckParams;
 use crate::boxes::{hooks, sli, toolchain};
 use crate::state::AppState;
@@ -29,7 +29,9 @@ use crate::tracker::{TrackerRecord, TrackerStore};
 use crate::vision;
 
 mod serve;
-pub use serve::serve;
+pub mod tls;
+pub use serve::{serve, PeerAddr};
+pub use tls::{serve_tls, HubTlsAcceptor, TlsConfig};
 
 /// Embedded single-page UI (canon file: `GSV/ui/index.html`).
 pub const INDEX_HTML: &str = include_str!("../../ui/index.html");
@@ -98,6 +100,7 @@ pub(crate) fn health(state: &AppState) -> Value {
             "fingerprint_version": latest.map(|f| f.version.as_str()),
             "client_errors": crate::boxes::ui_errors::count(&state.data_dir),
             "edge_proxy": crate::boxes::edge::status_wire(&state.data_dir),
+            "hub_guard": crate::security::hub_guard_wire(),
             "apk": crate::boxes::apk::health_wire(&state.repo_root),
         }),
         &state.repo_root,
@@ -375,14 +378,39 @@ fn secured(mut res: Response) -> Response {
     res
 }
 
-/// CSRF POST gate, POST body cap, then CSP / nosniff / no-store on every reply.
+/// Identity gate, CSRF POST gate, POST body cap, then CSP / nosniff /
+/// no-store on every reply.
 ///
-/// `/mcp` skips the Origin / Sec-Fetch-Site gate: Cursor / OpenCode / Grok Bot
-/// JSON-RPC clients are not the Galaxy UI (they send `vscode-file:` /
-/// `cursor:` origins or `cross-site`). Body cap still applies. Bind stays
-/// loopback unless `--allow-lan`.
+/// Identity (2026-12-18): powerful/mutating routes from a non-self TCP
+/// peer require the hub token (fail-closed from LAN when no token is
+/// configured; `--allow-lan-unauthenticated` is the explicit opt-out).
+/// Reads and the phone cluster lane stay LAN-open. `/mcp` skips the
+/// Origin / Sec-Fetch-Site gate: Cursor / OpenCode / Grok Bot JSON-RPC
+/// clients are not the Galaxy UI (they send `vscode-file:` / `cursor:`
+/// origins or `cross-site`) — but it does not skip the identity gate.
+/// Body cap still applies. Bind stays loopback unless `--allow-lan`.
 async fn security_gate(req: Request, next: Next) -> Response {
     let mcp = req.uri().path() == "/mcp";
+    {
+        let peer = req.extensions().get::<PeerAddr>().map(|p| p.0.ip());
+        let presented = crate::security::presented_hub_token(
+            req.headers()
+                .get(header::AUTHORIZATION)
+                .and_then(|v| v.to_str().ok()),
+            req.headers()
+                .get(crate::security::HUB_TOKEN_HEADER)
+                .and_then(|v| v.to_str().ok()),
+        );
+        if let Err((status, msg)) = crate::security::gate_identity_live(
+            peer,
+            req.method().as_str(),
+            req.uri().path(),
+            &presented,
+        ) {
+            let status = StatusCode::from_u16(status).unwrap_or(StatusCode::FORBIDDEN);
+            return secured(err_json(status, msg));
+        }
+    }
     // Mesh weight chunks are trusted, LAN-only content from the mesh's own
     // weight store; this one path gets a bounded 16 MiB carve-out (all other
     // POSTs keep the universal 256 KiB band-134 cap).
@@ -1665,24 +1693,23 @@ async fn api_terminal(
     State(state): State<AppState>,
     Json(body): Json<TerminalRequest>,
 ) -> Json<TerminalResponse> {
-    let resp = terminal_run(&body.command);
-    let mut tracker = TrackerStore::load(&state.repo_root, &state.data_dir).unwrap_or_default();
-    let status = if resp.allowed && resp.exit_code == Some(0) {
-        "closed"
-    } else if resp.allowed {
-        "error"
-    } else {
-        "blocked"
-    };
-    let _ = tracker.push(
-        &state.data_dir,
-        TrackerRecord::new(
-            "command",
-            body.command,
-            format!("exit={:?} ms={}", resp.exit_code, resp.duration_ms),
-            status,
-        ),
-    );
+    // spawn_blocking: a whitelisted `cargo test` runs for minutes and must
+    // not park a tokio worker (execution itself is timeout-capped in the box).
+    let command = body.command;
+    let repo_root = state.repo_root.clone();
+    let data_dir = state.data_dir.clone();
+    let resp = tokio::task::spawn_blocking(move || {
+        crate::boxes::terminal::run_and_audit(&command, &repo_root, &data_dir)
+    })
+    .await
+    .unwrap_or_else(|e| TerminalResponse {
+        command: String::new(),
+        allowed: false,
+        stdout: String::new(),
+        stderr: format!("terminal task failed: {e}"),
+        exit_code: None,
+        duration_ms: 0,
+    });
     state.emit("event: terminal\ndata: done".to_string());
     Json(resp)
 }
@@ -1952,6 +1979,9 @@ async fn card_wire(state: &AppState, name: &str, q: &CardQuery) -> Result<Value,
             q.layer.as_deref().filter(|s| !s.is_empty()),
         ),
         "about" => json!({ "ok": true, "locale": "en" }),
+        "wgpu-cluster" => crate::boxes::wgpu::mesh_wire(&state.data_dir),
+        "sysmon" => crate::boxes::sysmon::wire(&state.repo_root, &state.data_dir, 500),
+        "mds" => crate::boxes::mds::wire(&state.repo_root),
         "vdc" => {
             state.grid.refresh().await;
             let mut w = state.grid.wire().await;

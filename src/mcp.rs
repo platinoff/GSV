@@ -1511,7 +1511,7 @@ async fn call_tool(state: &AppState, params: &Value, session: Option<&str>) -> V
             let sel = state.ide_selection_snapshot();
             tool_ok(to_json(ide::wire(sel.as_ref())))
         }
-        "gsv_terminal" => tool_terminal(state, &args),
+        "gsv_terminal" => tool_terminal(state, &args).await,
         "gsv_omni_chat" => tool_omni(state, &args, session).await,
         "gsv_omni_route" => tool_omni_route(state, &args).await,
         "gsv_vision_map" => tool_ok(crate::boxes::vision::wire_map(
@@ -2045,7 +2045,7 @@ fn tool_preview(state: &AppState, args: &Value) -> Value {
     }
 }
 
-fn tool_terminal(state: &AppState, args: &Value) -> Value {
+async fn tool_terminal(state: &AppState, args: &Value) -> Value {
     let command = args
         .get("command")
         .and_then(Value::as_str)
@@ -2054,8 +2054,19 @@ fn tool_terminal(state: &AppState, args: &Value) -> Value {
     if command.is_empty() {
         return tool_err("command required");
     }
-    let resp = terminal::run(&command);
-    terminal::audit(&resp, &state.data_dir);
+    // spawn_blocking: same rule as POST /api/terminal — a long whitelisted
+    // command must not park a tokio worker (the box caps execution time).
+    let data_dir = state.data_dir.clone();
+    let resp = match tokio::task::spawn_blocking(move || {
+        let resp = terminal::run(&command);
+        terminal::audit(&resp, &data_dir);
+        resp
+    })
+    .await
+    {
+        Ok(resp) => resp,
+        Err(e) => return tool_err(format!("terminal task failed: {e}")),
+    };
     let is_error = !resp.allowed || resp.exit_code.unwrap_or(-1) != 0;
     tool_result(to_json(resp), is_error)
 }

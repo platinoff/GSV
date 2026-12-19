@@ -399,7 +399,7 @@ impl fmt::Display for TicketError {
 }
 
 fn now_rfc3339() -> String {
-    chrono::Utc::now().to_rfc3339()
+    jiff::Timestamp::now().to_string()
 }
 
 /// Serializes board read-modify-write cycles (whole-file JSONL rewrite).

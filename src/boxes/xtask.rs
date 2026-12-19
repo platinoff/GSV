@@ -32,6 +32,10 @@ pub const MCP_TASKS: &[&str] = &[
 pub const TASKS: &[(&str, &str)] = &[
     ("catalog", "List xtask names (this help)"),
     (
+        "gate",
+        "One-command drain gate: fmt --check → ratio (--stretch-96) → cargo-deny both graphs (SKIP if absent) → clippy --all-targets -D warnings → test; timed PASS/FAIL/SKIP summary, fail-fast (`--quick` = fmt+ratio+clippy, `--keep-going`, `--skip-deny`)",
+    ),
+    (
         "products",
         "Discover VDT products (TSV; abracadabra / agi Step 0). `--state` adds HEAD/dirty/ahead-behind/last-commit age per repo; `--json` for raw JSON",
     ),
@@ -729,6 +733,11 @@ fn watchdog_task_tr(win_wscript: &str, win_vbs: &str) -> String {
 /// Persist watchdog across reboot (current user). Prefers the live copy.
 /// Boot path is a style-0 VBS so logon does not flash a console window.
 pub fn install_watchdog(repo_root: &Path) -> Result<String, String> {
+    if !cfg!(windows) {
+        return Err("gsv-watchdog-install is windows-only (schtasks/HKCU Run); \
+             on Linux run gsv-watchdog under a systemd user unit instead"
+            .into());
+    }
     let exe = watchdog_spawn_exe(repo_root)?;
     let win_exe = native_path(&exe);
     let win_root = native_path(repo_root);
@@ -754,6 +763,13 @@ pub fn install_watchdog(repo_root: &Path) -> Result<String, String> {
 /// The task command loops forever (`--every 300 --count 0`), so a single
 /// registration covers recurring watches; thresholds are defaults.
 pub fn install_cycle_watch(repo_root: &Path) -> Result<String, String> {
+    if !cfg!(windows) {
+        return Err(
+            "gsv-cycle-watch-install is windows-only (schtasks/HKCU Run); \
+             on Linux run `cargo xtask cycle-watch` under a systemd user unit instead"
+                .into(),
+        );
+    }
     let exe = debug_bin(repo_root, "gsv-xtask");
     let win_exe = native_path(&exe);
     let win_root = native_path(repo_root);
@@ -1824,7 +1840,7 @@ pub fn vault_note(
         Some(b) => format!("Band {b} {}", vault_title_case(title)),
         None => vault_title_case(title),
     };
-    let date = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let date = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
     let head = git_cli(
         repo_root,
         &["rev-parse".into(), "--short".into(), "HEAD".into()],

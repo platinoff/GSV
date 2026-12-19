@@ -164,7 +164,7 @@ fn ui_helpers_match_js_semantics() {
     assert!(tab(&["a"], Vec::new()).contains("<span class='dim'>—</span>"));
     assert!(bar(50.0).contains("width:50%"));
     assert!(bar(120.0).contains("width:100%"));
-    assert_eq!(CARD_NAMES.len(), 45);
+    assert_eq!(CARD_NAMES.len(), 48);
 }
 
 #[tokio::test]
@@ -539,13 +539,18 @@ async fn ui_index_card_actions_use_data_action() {
 
 /// Band 143: collapsed cards leave the grid (P2).
 #[tokio::test]
-async fn ui_index_collapsed_card_leaves_grid() {
+async fn ui_index_collapsed_box_folds_body_in_place() {
+    // Owner 2026-12-19: boxes expand/collapse in place like before — the
+    // header stays in the grid, only the body folds (no dock disappearance).
     let (app, _state) = app();
     let html = get_index_html(&app).await;
     assert!(
-        html.contains(".card.collapsed{display:none")
-            || html.contains(".card.collapsed { display: none"),
-        "collapsed cards must leave the grid"
+        html.contains(".card.collapsed .body{display:none"),
+        "collapsed box folds its body"
+    );
+    assert!(
+        !html.contains(".card.collapsed{display:none"),
+        "collapsed box header must stay visible"
     );
 }
 

@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -65,22 +65,22 @@ impl QuotaStore {
         std::fs::write(data_dir.join(STORE_FILE), raw).map_err(|e| format!("write: {e}"))
     }
 
-    pub fn remaining_secs(&self, id: &str, now: DateTime<Utc>) -> u64 {
+    pub fn remaining_secs(&self, id: &str, now: Timestamp) -> u64 {
         let Some(row) = self.providers.get(id) else {
             return 0;
         };
-        let Ok(until) = DateTime::parse_from_rfc3339(&row.cooldown_until) else {
+        let Ok(until) = row.cooldown_until.parse::<Timestamp>() else {
             return 0;
         };
-        let delta = until.with_timezone(&Utc) - now;
-        if delta <= Duration::zero() {
+        let delta = until.duration_since(now);
+        if delta <= SignedDuration::ZERO {
             0
         } else {
-            delta.num_seconds().max(0) as u64
+            delta.as_secs().max(0) as u64
         }
     }
 
-    pub fn is_cooling(&self, id: &str, now: DateTime<Utc>) -> bool {
+    pub fn is_cooling(&self, id: &str, now: Timestamp) -> bool {
         self.remaining_secs(id, now) > 0
     }
 
@@ -88,7 +88,7 @@ impl QuotaStore {
     /// Starts a short cooldown of `secs` (or the catalog `reset_secs`) so
     /// the next route skips the dead host instead of burning a full client
     /// timeout on it again. `last_status` 0 marks a network failure.
-    pub fn record_unreachable(&mut self, id: &str, secs: Option<u32>, now: DateTime<Utc>) {
+    pub fn record_unreachable(&mut self, id: &str, secs: Option<u32>, now: Timestamp) {
         let reset = catalog::provider(id)
             .map(|p| p.quota.reset_secs)
             .unwrap_or(60)
@@ -101,7 +101,7 @@ impl QuotaStore {
     /// Record an upstream status. 429 starts a cooldown of `retry_after` (or
     /// the catalog `reset_secs`). A successful call increments the minute window
     /// and cools the host if RPM is exhausted.
-    pub fn record(&mut self, id: &str, status: u16, retry_after: Option<u32>, now: DateTime<Utc>) {
+    pub fn record(&mut self, id: &str, status: u16, retry_after: Option<u32>, now: Timestamp) {
         let spec = catalog::provider(id).map(|p| p.quota);
         let reset = spec.map(|q| q.reset_secs).unwrap_or(60).max(1);
         let rpm = spec.and_then(|q| q.rpm);
@@ -116,12 +116,14 @@ impl QuotaStore {
             return;
         }
         let window_stale = entry.window_start.is_empty()
-            || DateTime::parse_from_rfc3339(&entry.window_start)
+            || entry
+                .window_start
+                .parse::<Timestamp>()
                 .ok()
-                .map(|t| now - t.with_timezone(&Utc) >= Duration::seconds(i64::from(reset)))
+                .map(|t| now.duration_since(t) >= SignedDuration::from_secs(i64::from(reset)))
                 .unwrap_or(true);
         if window_stale {
-            entry.window_start = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+            entry.window_start = now.strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
             entry.requests = 0;
         }
         entry.requests = entry.requests.saturating_add(1);
@@ -133,12 +135,14 @@ impl QuotaStore {
     }
 }
 
-fn rfc_plus(now: DateTime<Utc>, secs: u32) -> String {
-    (now + Duration::seconds(i64::from(secs))).to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+fn rfc_plus(now: Timestamp, secs: u32) -> String {
+    (now + SignedDuration::from_secs(i64::from(secs)))
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+        .to_string()
 }
 
 /// Live quota row for the `/api/omni` wire (no secrets).
-pub fn quota_wire(spec: QuotaSpec, store: &QuotaStore, id: &str, now: DateTime<Utc>) -> Value {
+pub fn quota_wire(spec: QuotaSpec, store: &QuotaStore, id: &str, now: Timestamp) -> Value {
     json!({
         "rpm": spec.rpm,
         "rpd": spec.rpd,
@@ -168,7 +172,7 @@ pub fn pick_route(
     store: &QuotaStore,
     task: &str,
     prefer_free: bool,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<RoutePick, String> {
     let task = task.trim().to_ascii_lowercase();
     let mut candidates: Vec<&catalog::ModelSpec> = catalog::models()
@@ -215,7 +219,7 @@ fn resolve_host(
     cfg: &OmniConfig,
     store: &QuotaStore,
     prefer_free: bool,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<String, String> {
     let available = |id: &str| {
         cfg.enabled(id)
@@ -275,8 +279,8 @@ pub fn retry_after_secs(headers: &reqwest::header::HeaderMap, fallback: u32) -> 
         .max(1)
 }
 
-pub fn now_utc() -> DateTime<Utc> {
-    Utc::now()
+pub fn now_utc() -> Timestamp {
+    Timestamp::now()
 }
 
 #[cfg(test)]
@@ -294,22 +298,18 @@ mod tests {
     #[test]
     fn cooldown_skips_provider_until_reset() {
         let mut store = QuotaStore::default();
-        let t0 = DateTime::parse_from_rfc3339("2026-08-18T12:00:00Z")
-            .expect("t0")
-            .with_timezone(&Utc);
+        let t0 = "2026-08-18T12:00:00Z".parse::<Timestamp>().expect("t0");
         store.record("groq", 429, Some(60), t0);
         assert!(store.is_cooling("groq", t0));
         assert_eq!(store.remaining_secs("groq", t0), 60);
-        let t1 = t0 + Duration::seconds(61);
+        let t1 = t0 + SignedDuration::from_secs(61);
         assert!(!store.is_cooling("groq", t1));
     }
 
     #[test]
     fn rpm_cap_cools_after_burst() {
         let mut store = QuotaStore::default();
-        let t0 = DateTime::parse_from_rfc3339("2026-08-18T12:00:00Z")
-            .expect("t0")
-            .with_timezone(&Utc);
+        let t0 = "2026-08-18T12:00:00Z".parse::<Timestamp>().expect("t0");
         let rpm = catalog::provider("groq").unwrap().quota.rpm.unwrap_or(30);
         for _ in 0..rpm {
             store.record("groq", 200, None, t0);
@@ -337,9 +337,7 @@ mod tests {
         }))
         .expect("apply");
         let store = QuotaStore::default();
-        let now = DateTime::parse_from_rfc3339("2026-08-18T12:00:00Z")
-            .expect("now")
-            .with_timezone(&Utc);
+        let now = "2026-08-18T12:00:00Z".parse::<Timestamp>().expect("now");
         match pick_route(&cfg, &store, "rust", true, now) {
             Ok(pick) => {
                 if catalog::host_ready("bunke-rock") {
@@ -364,15 +362,13 @@ mod tests {
     #[test]
     fn unreachable_cools_and_recovers() {
         let mut store = QuotaStore::default();
-        let t0 = DateTime::parse_from_rfc3339("2026-08-18T12:00:00Z")
-            .expect("t0")
-            .with_timezone(&Utc);
+        let t0 = "2026-08-18T12:00:00Z".parse::<Timestamp>().expect("t0");
         assert!(!store.is_cooling("groq", t0));
         store.record_unreachable("groq", Some(60), t0);
         assert!(store.is_cooling("groq", t0), "dead host must cool");
         let row = &store.providers["groq"];
         assert_eq!(row.last_status, 0);
-        let later = t0 + chrono::Duration::seconds(61);
+        let later = t0 + SignedDuration::from_secs(61);
         assert!(!store.is_cooling("groq", later), "cooldown must lapse");
     }
 
@@ -387,9 +383,7 @@ mod tests {
         }))
         .expect("apply");
         let mut store = QuotaStore::default();
-        let now = DateTime::parse_from_rfc3339("2026-08-18T12:00:00Z")
-            .expect("now")
-            .with_timezone(&Utc);
+        let now = "2026-08-18T12:00:00Z".parse::<Timestamp>().expect("now");
         store.record_unreachable("groq", Some(60), now);
         let pick = pick_route(&cfg, &store, "rust", true, now).expect("pick");
         assert_ne!(pick.provider, "groq");
@@ -406,9 +400,7 @@ mod tests {
         }))
         .expect("apply");
         let mut store = QuotaStore::default();
-        let now = DateTime::parse_from_rfc3339("2026-08-18T12:00:00Z")
-            .expect("now")
-            .with_timezone(&Utc);
+        let now = "2026-08-18T12:00:00Z".parse::<Timestamp>().expect("now");
         store.record("groq", 429, Some(60), now);
         let pick = pick_route(&cfg, &store, "rust", true, now).expect("pick");
         assert_ne!(pick.provider, "groq");
@@ -446,9 +438,7 @@ mod tests {
     fn pick_route_unknown_task_equals_any() {
         let cfg = OmniConfig::default();
         let store = QuotaStore::default();
-        let now = DateTime::parse_from_rfc3339("2026-08-18T12:00:00Z")
-            .expect("now")
-            .with_timezone(&Utc);
+        let now = "2026-08-18T12:00:00Z".parse::<Timestamp>().expect("now");
         let any = pick_route(&cfg, &store, "any", true, now).expect("any pick");
         let unknown = pick_route(&cfg, &store, "code", true, now).expect("unknown-task pick");
         // Same lane semantics (reason intentionally echoes the raw task).
@@ -462,7 +452,7 @@ mod tests {
     fn save_roundtrip() {
         let dir = tmp();
         let mut store = QuotaStore::default();
-        store.record("nvidia", 429, Some(30), Utc::now());
+        store.record("nvidia", 429, Some(30), Timestamp::now());
         store.save(&dir).expect("save");
         let loaded = QuotaStore::load(&dir);
         assert!(loaded.providers.contains_key("nvidia"));

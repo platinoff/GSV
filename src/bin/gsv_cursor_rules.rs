@@ -15,7 +15,21 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+const USAGE: &str = "Usage: gsv-cursor-rules [--help]\n\
+Cursor sessionStart user hook: reads hook JSON on stdin and prints \
+{\"additional_context\": ...} with the GSV hub AGENTS.md plus only the \
+alwaysApply: true .cursor/rules/*.mdc, for windows inside the rust \
+environment whose roots do not include the hub itself. Other windows \
+get {}. --help prints this text and exits 0 without reading stdin.";
+
 fn main() {
+    if std::env::args()
+        .skip(1)
+        .any(|arg| arg == "--help" || arg == "-h")
+    {
+        println!("{USAGE}");
+        return;
+    }
     let mut raw = String::new();
     let _ = io::stdin().read_to_string(&mut raw);
     let roots = workspace_roots(&raw);
@@ -82,7 +96,12 @@ fn in_rust_env(path: &str, hub: &Path) -> bool {
 }
 
 fn hook_output(roots: &[String], hub: &Path) -> Value {
-    if roots.is_empty() || roots.iter().any(|root| is_gsv_root(root)) {
+    let hub_norm = norm_path(&hub.to_string_lossy());
+    if roots.is_empty()
+        || roots
+            .iter()
+            .any(|root| is_gsv_root(root) || norm_path(root) == hub_norm)
+    {
         return serde_json::json!({});
     }
     if !roots.iter().any(|root| in_rust_env(root, hub)) {
@@ -97,8 +116,11 @@ fn hook_output(roots: &[String], hub: &Path) -> Value {
 }
 
 fn collect(hub: &Path) -> String {
+    // Header names no absolute hub path: the rust environment is wherever
+    // the hub's parent folder is on this machine.
     let mut out = String::from(
-        "GSV hub global rules for a window inside the rust environment (S:/rust). \
+        "GSV hub global rules for a window inside the rust environment \
+(the hub's parent folder). \
 The hub folder itself is not open, so these rules are attached here. \
 Product rules in the open folder still cover that product only. \
 Do not install User-scope MCP.\n",
@@ -120,7 +142,7 @@ Do not install User-scope MCP.\n",
             .and_then(|name| name.to_str())
             .unwrap_or("rule.mdc");
         let owned = label.to_string();
-        push_file(&mut out, &path, &owned);
+        push_rule_file(&mut out, &path, &owned);
     }
     if out.lines().count() <= 1 {
         String::new()
@@ -129,11 +151,50 @@ Do not install User-scope MCP.\n",
     }
 }
 
+/// True when the `.mdc` frontmatter declares `alwaysApply: true`.
+/// Glob-scoped rules (`alwaysApply: false`) and files without frontmatter
+/// are not global: inlining them into every sibling window would leak
+/// product/glob rules hub-wide, so the hook skips them.
+fn always_apply(raw: &str) -> bool {
+    let raw = raw.trim_start_matches('\u{feff}');
+    let Some(after_open) = raw
+        .strip_prefix("---\r\n")
+        .or_else(|| raw.strip_prefix("---\n"))
+    else {
+        return false;
+    };
+    for line in after_open.lines() {
+        if line.trim() == "---" {
+            break;
+        }
+        if let Some((key, value)) = line.split_once(':') {
+            if key.trim() == "alwaysApply" {
+                return value.trim().trim_matches(['"', '\'']) == "true";
+            }
+        }
+    }
+    false
+}
+
+fn push_rule_file(out: &mut String, path: &Path, label: &str) {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return;
+    };
+    if !always_apply(&raw) {
+        return;
+    }
+    push_body(out, &raw, label);
+}
+
 fn push_file(out: &mut String, path: &Path, label: &str) {
     let Ok(raw) = fs::read_to_string(path) else {
         return;
     };
-    let body = strip_frontmatter(&raw);
+    push_body(out, &raw, label);
+}
+
+fn push_body(out: &mut String, raw: &str, label: &str) {
+    let body = strip_frontmatter(raw);
     if body.trim().is_empty() {
         return;
     }
@@ -185,18 +246,76 @@ mod tests {
     }
 
     #[test]
+    fn always_apply_reads_only_true_frontmatter() {
+        assert!(always_apply("---\nalwaysApply: true\n---\n# A\n"));
+        assert!(always_apply(
+            "---\ndescription: x\nalwaysApply: true\n---\n# A\n"
+        ));
+        assert!(!always_apply("---\nalwaysApply: false\n---\n# A\n"));
+        assert!(!always_apply("---\nglobs: \"**/*.rs\"\n---\n# A\n"));
+        assert!(!always_apply("# bare, alwaysApply: true in prose\n"));
+        // A body mention after the frontmatter must not flip the verdict.
+        assert!(!always_apply(
+            "---\nalwaysApply: false\n---\nalwaysApply: true\n"
+        ));
+    }
+
+    #[test]
+    fn collect_inlines_only_always_apply_rules() {
+        let hub = std::env::temp_dir().join(format!("gsv-cursor-rules-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&hub);
+        let rules = hub.join(".cursor").join("rules");
+        fs::create_dir_all(&rules).expect("mkdir rules");
+        fs::write(hub.join("AGENTS.md"), "# Hub agents\n").expect("agents");
+        fs::write(
+            rules.join("global.mdc"),
+            "---\nalwaysApply: true\n---\nGLOBAL-RULE-BODY\n",
+        )
+        .expect("global rule");
+        fs::write(
+            rules.join("globbed.mdc"),
+            "---\nglobs: \"**/*.rs\"\nalwaysApply: false\n---\nGLOBBED-RULE-BODY\n",
+        )
+        .expect("globbed rule");
+        fs::write(rules.join("bare.mdc"), "BARE-RULE-BODY\n").expect("bare rule");
+        let text = collect(&hub);
+        assert!(text.contains("Hub agents"), "{text}");
+        assert!(text.contains("GLOBAL-RULE-BODY"), "{text}");
+        assert!(!text.contains("GLOBBED-RULE-BODY"), "{text}");
+        assert!(!text.contains("BARE-RULE-BODY"), "{text}");
+        assert!(
+            !text.contains("S:/rust"),
+            "header must not hardcode: {text}"
+        );
+        let _ = fs::remove_dir_all(&hub);
+    }
+
+    #[test]
     fn hub_window_stays_empty_and_other_windows_get_agents() {
         let hub = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let quiet = hook_output(&[r"S:\rust\GSV".to_string()], &hub);
+        // Hermetic: derive sibling roots from the actual hub location instead
+        // of assuming the hub lives at S:/rust/GSV on this machine.
+        let parent = hub.parent().expect("hub parent").to_path_buf();
+        let sibling = |name: &str| parent.join(name).to_string_lossy().into_owned();
+        let quiet = hook_output(&[hub.to_string_lossy().into_owned()], &hub);
         assert!(quiet.get("additional_context").is_none());
-        let injected = hook_output(&[r"S:\rust\rusty-engine".to_string()], &hub);
+        let quiet_win = hook_output(&[r"S:\rust\GSV".to_string()], &hub);
+        assert!(quiet_win.get("additional_context").is_none());
+        let injected = hook_output(&[sibling("rusty-engine")], &hub);
         let text = injected["additional_context"].as_str().unwrap_or("");
         assert!(text.contains("Rust folder is the host"));
         assert!(text.contains("MSYS2"));
         assert!(!text.contains("alwaysApply:"));
-        let msys = hook_output(&["/s/rust/poolAI".to_string()], &hub);
-        assert!(msys.get("additional_context").is_some());
-        let outside = hook_output(&[r"C:\Users\plati\notes".to_string()], &hub);
+        let other = hook_output(&[sibling("poolAI")], &hub);
+        assert!(other.get("additional_context").is_some());
+        // MSYS2 spelling of a sibling root (`/s/rust/…`) must stay in-env on
+        // the owner box, where the hub parent really is `S:/rust`.
+        #[cfg(windows)]
+        {
+            let msys = hook_output(&["/s/rust/poolAI".to_string()], &hub);
+            assert!(msys.get("additional_context").is_some());
+        }
+        let outside = hook_output(&["/definitely/outside/the/env".to_string()], &hub);
         assert!(outside.get("additional_context").is_none());
         let unknown = hook_output(&[], &hub);
         assert!(unknown.get("additional_context").is_none());

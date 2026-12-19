@@ -137,12 +137,8 @@ pub fn load(data_dir: &Path) -> Option<HygieneReport> {
 
 /// Days since `generated_at` (None when unparseable).
 pub fn age_days(generated_at: &str) -> Option<i64> {
-    let t = chrono::DateTime::parse_from_rfc3339(generated_at).ok()?;
-    Some(
-        chrono::Utc::now()
-            .signed_duration_since(t.with_timezone(&chrono::Utc))
-            .num_days(),
-    )
+    let t: jiff::Timestamp = generated_at.parse().ok()?;
+    Some(jiff::Timestamp::now().duration_since(t).as_secs() / 86_400)
 }
 
 /// Whether the cached report is within [`REPORT_FRESH_DAYS`].
@@ -213,7 +209,7 @@ mod tests {
         let r = HygieneReport {
             ok: true,
             source: "machete".into(),
-            generated_at: chrono::Utc::now().to_rfc3339(),
+            generated_at: jiff::Timestamp::now().to_string(),
             findings: vec![HygieneFinding {
                 crate_name: "tower-http".into(),
                 reason: String::new(),
@@ -225,7 +221,8 @@ mod tests {
         assert_eq!(back, r);
         assert!(is_fresh(&back));
         let old = HygieneReport {
-            generated_at: (chrono::Utc::now() - chrono::Duration::days(9)).to_rfc3339(),
+            generated_at: (jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 9))
+                .to_string(),
             ..r.clone()
         };
         assert!(!is_fresh(&old));

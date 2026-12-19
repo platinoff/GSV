@@ -155,7 +155,7 @@ pub fn map_probe_error(msg: &str, token: &str) -> Value {
 }
 
 fn now_rfc3339() -> String {
-    chrono::Utc::now().to_rfc3339()
+    jiff::Timestamp::now().to_string()
 }
 
 fn stub_ok(channel_id: &str, polling: bool) -> Value {

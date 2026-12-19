@@ -8,6 +8,7 @@
 //! compute — matmul-level smoke of the GSV-WGPU browser lane (G4) + mesh (G5) +
 //! provider row (G6) envelope path.
 
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::Path;
@@ -343,6 +344,14 @@ const MAX_PEERS: usize = 50;
 // every poll/mesh re-parse stalled the hub. 32 tasks is plenty for the
 // proof-gate's recent-done window.
 const MAX_TASKS: usize = 32;
+/// Hard cap on rows in the mesh task store, published on the wire so a
+/// producer can see the backpressure bound before it enqueues.
+pub const QUEUE_CAP: usize = MAX_TASKS;
+/// Requeues (holder died / claim went stuck) a task may survive before it is
+/// dead-lettered as `failed`. Without a cap a poison shard cycles weak
+/// phones forever and its group never completes; with one the failure is
+/// explicit on the mesh wire instead of an eternal `queued`.
+pub const MAX_REQUEUE_ATTEMPTS: u64 = 5;
 /// Rows whose lease expired more than this long ago are dropped on the next
 /// join (auto-prune): stale, unproven peers never accumulate.
 const MESH_STALE_PRUNE_SECS: u64 = 86_400;
@@ -426,7 +435,101 @@ pub fn quotas_wire() -> Value {
         "max_flops_per_task": max_flops_per_task(),
         "max_concurrent_per_peer": max_concurrent_per_peer(),
         "route_sticky_secs": route_sticky_secs(),
+        "queue_cap": QUEUE_CAP,
+        "max_requeue_attempts": MAX_REQUEUE_ATTEMPTS,
+        "peer_lease_secs": PEER_LEASE_SECS,
+        "poll_secs": POLL_SECS,
     })
+}
+
+/// Lenient optional field: a wrong-typed value reads as absent, exactly as
+/// the old `Value::as_*` probes behaved — an old phone page must not start
+/// failing its poll because one telemetry field changed shape.
+fn lenient<'de, D, T>(de: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(T::deserialize(serde_json::Value::deserialize(de)?).ok())
+}
+
+/// Serde head of `POST /api/wgpu/peer/poll` (RS27 Serde protocol step).
+/// `peer_id` stays strict (a float/string id is a coded error, as before);
+/// device-loss telemetry is lenient.
+#[derive(Debug, Default, Deserialize)]
+pub struct PeerPollRequest {
+    #[serde(default)]
+    pub peer_id: Option<u64>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub device_lost_count: Option<u64>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub device_lost_reason: Option<String>,
+}
+
+impl PeerPollRequest {
+    pub fn from_wire(body: &Value) -> Result<Self, String> {
+        serde_json::from_value(body.clone())
+            .map_err(|_| "field `peer_id` must be a number".to_string())
+    }
+}
+
+/// Serde head of `POST /api/wgpu/task/result`. The numeric payload
+/// (`elapsed_ms`, `partial`, …) keeps its existing finite/bounds checks;
+/// the identity head is typed so a malformed envelope fails at one gate.
+#[derive(Debug, Default, Deserialize)]
+pub struct TaskResultHead {
+    #[serde(default)]
+    pub peer_id: Option<u64>,
+    #[serde(default)]
+    pub task_id: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub ok: Option<bool>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub op: Option<String>,
+}
+
+impl TaskResultHead {
+    pub fn from_wire(body: &Value) -> Result<Self, String> {
+        serde_json::from_value(body.clone()).map_err(|_| {
+            if body.get("peer_id").and_then(Value::as_u64).is_none() {
+                "field `peer_id` must be a number".to_string()
+            } else {
+                "field `task_id` must be a non-empty string".to_string()
+            }
+        })
+    }
+}
+
+/// Live work = still owed a result. Terminal rows are evidence/history and
+/// are the only rows an enqueue may prune to make room.
+fn is_live_task(t: &Value) -> bool {
+    matches!(
+        t.get("status").and_then(Value::as_str),
+        Some("queued" | "claimed")
+    )
+}
+
+/// Backpressure gate for both enqueue paths: make room for `incoming` rows
+/// by pruning the oldest terminal rows only. Live work is never silently
+/// evicted (the old `drain(..keep)` dropped queued/claimed shards, so an
+/// enqueue could report success while destroying an earlier group); when
+/// the store is full of live work the enqueue fails fast instead.
+fn make_queue_room(tasks: &mut Vec<Value>, incoming: usize) -> Result<(), String> {
+    while tasks.len() + incoming > MAX_TASKS {
+        match tasks.iter().position(|t| !is_live_task(t)) {
+            Some(i) => {
+                tasks.remove(i);
+            }
+            None => {
+                let live = tasks.iter().filter(|t| is_live_task(t)).count();
+                return Err(format!(
+                    "mesh queue full: {live} live tasks at cap {MAX_TASKS} — \
+                     wait for peers to drain before enqueueing {incoming} more"
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Append one quota event to the audit trail (`data/wgpu_quota_audit.jsonl`).
@@ -1356,10 +1459,8 @@ fn row_alive(row: &Value, now: u64) -> bool {
 
 /// Peer long-poll: refresh the lease, requeue stale claims, hand out one task.
 pub fn peer_poll(data_dir: &Path, body: &Value) -> Result<Value, String> {
-    let peer_id = body
-        .get("peer_id")
-        .and_then(Value::as_u64)
-        .ok_or("field `peer_id` must be a number")?;
+    let req = PeerPollRequest::from_wire(body)?;
+    let peer_id = req.peer_id.ok_or("field `peer_id` must be a number")?;
     let _g = mesh_lock();
     let now = now_secs();
     let peers_path = data_dir.join(PEERS_FILE);
@@ -1386,10 +1487,7 @@ pub fn peer_poll(data_dir: &Path, body: &Value) -> Result<Value, String> {
         peers[i]["last_seen_ts"] = json!(now);
         peers[i]["lease_until"] = json!(now + PEER_LEASE_SECS);
         // FW-2: peer-reported WebGPU device losses (FF-PC-class ghosts become visible).
-        let lost = body
-            .get("device_lost_count")
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
+        let lost = req.device_lost_count.unwrap_or(0);
         if lost > 0 {
             let cur = peers[i]
                 .get("device_lost_count")
@@ -1399,9 +1497,9 @@ pub fn peer_poll(data_dir: &Path, body: &Value) -> Result<Value, String> {
                 peers[i]["device_lost_count"] = json!(lost);
             }
         }
-        if let Some(r) = body
-            .get("device_lost_reason")
-            .and_then(Value::as_str)
+        if let Some(r) = req
+            .device_lost_reason
+            .as_deref()
             .map(|s| s.chars().take(120).collect::<String>())
         {
             if !r.is_empty() {
@@ -1445,9 +1543,27 @@ pub fn peer_poll(data_dir: &Path, body: &Value) -> Result<Value, String> {
                 .map(|ts| now.saturating_sub(ts) > claim_ttl(t))
                 .unwrap_or(false);
             if !holder_alive || stuck {
-                t["status"] = json!("queued");
+                let attempts = t.get("attempts").and_then(Value::as_u64).unwrap_or(0) + 1;
+                t["attempts"] = json!(attempts);
                 t["requeued_ts"] = json!(now);
                 t["requeued_reason"] = json!(if stuck { "stuck-claim" } else { "holder-dead" });
+                // The old holder no longer owns the row: clear it so the
+                // wire never shows a queued task as held by a dead peer.
+                t["peer_id"] = Value::Null;
+                t["claimed_ts"] = Value::Null;
+                if attempts >= MAX_REQUEUE_ATTEMPTS {
+                    // Dead-letter: bounded degradation. A shard that lost
+                    // its holder this many times fails explicitly (group
+                    // completes as failed) instead of cycling phones forever.
+                    t["status"] = json!("failed");
+                    t["done_ts"] = json!(now);
+                    t["error"] = json!(format!(
+                        "dead-lettered after {attempts} requeues (last: {})",
+                        if stuck { "stuck-claim" } else { "holder-dead" }
+                    ));
+                } else {
+                    t["status"] = json!("queued");
+                }
             }
         }
     }
@@ -1543,22 +1659,20 @@ pub fn peer_poll(data_dir: &Path, body: &Value) -> Result<Value, String> {
 
 /// Peer reports a task result (done/failed envelope).
 pub fn task_result(data_dir: &Path, body: &Value) -> Result<Value, String> {
-    let peer_id = body
-        .get("peer_id")
-        .and_then(Value::as_u64)
-        .ok_or("field `peer_id` must be a number")?;
-    let task_id = body
-        .get("task_id")
-        .and_then(Value::as_str)
+    let head = TaskResultHead::from_wire(body)?;
+    let peer_id = head.peer_id.ok_or("field `peer_id` must be a number")?;
+    let task_id = head
+        .task_id
+        .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty() && s.len() <= 64)
         .ok_or("field `task_id` must be a non-empty string")?
         .to_string();
-    let ok = body.get("ok").and_then(Value::as_bool).unwrap_or(false);
+    let ok = head.ok.unwrap_or(false);
     // Band I hardening: optional op echo from the peer (checked against the task).
-    let reported_op = body
-        .get("op")
-        .and_then(Value::as_str)
+    let reported_op = head
+        .op
+        .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty() && s.len() <= 64)
         .map(|s| s.to_string());
@@ -2013,6 +2127,16 @@ fn enqueue_weights_matvec_block(data_dir: &Path, body: &Value) -> Result<Value, 
             "no ready peer alive — MiniCPM block queued until a proven device polls".to_string(),
         );
     }
+    // Backpressure: never evict live work to fit this block (see
+    // `make_queue_room`); a full queue fails fast with an audit row.
+    if let Err(e) = make_queue_room(&mut tasks, shards) {
+        audit_quota(
+            data_dir,
+            "enqueue_queue_full",
+            json!({"op": "weights_matvec_block", "shards": shards, "queue_cap": QUEUE_CAP}),
+        );
+        return Err(e);
+    }
     // Each shard task carries ALL items for its own row slice of each item.
     for shard_id in 0..shards {
         let route = ranked.get(shard_id % ranked.len()).copied();
@@ -2053,10 +2177,6 @@ fn enqueue_weights_matvec_block(data_dir: &Path, body: &Value) -> Result<Value, 
             })
         };
         tasks.push(row);
-    }
-    if tasks.len() > MAX_TASKS {
-        let keep = tasks.len() - MAX_TASKS;
-        tasks.drain(..keep);
     }
     write_jsonl(&path, &tasks)?;
     Ok(json!({
@@ -2240,6 +2360,16 @@ pub fn task_enqueue(data_dir: &Path, body: &Value) -> Result<Value, String> {
         .as_ref()
         .map(|(r, _, _, _, _)| r / shards)
         .unwrap_or(0);
+    // Backpressure: prune terminal history only; a store full of live work
+    // rejects the enqueue instead of evicting queued/claimed shards.
+    if let Err(e) = make_queue_room(&mut tasks, shards) {
+        audit_quota(
+            data_dir,
+            "enqueue_queue_full",
+            json!({"op": op, "shards": shards, "queue_cap": QUEUE_CAP}),
+        );
+        return Err(e);
+    }
     let mut task_ids: Vec<String> = Vec::new();
     for shard_id in 0..shards {
         let id = if shards > 1 {
@@ -2286,10 +2416,6 @@ pub fn task_enqueue(data_dir: &Path, body: &Value) -> Result<Value, String> {
             row["shards"] = json!(shards);
         }
         tasks.push(row);
-    }
-    if tasks.len() > MAX_TASKS {
-        let keep = tasks.len() - MAX_TASKS;
-        tasks.drain(..keep);
     }
     // Band J: route the new tasks to the best alive peers. A group spreads its
     // shards over the ranked peers; a single task goes to the fastest peer that
@@ -2798,7 +2924,9 @@ pub fn mesh_wire(data_dir: &Path) -> Value {
                 "proofs_fresh": fresh_proofs(&tasks, pid, now, PROOF_FRESH_SECS),
                 "proofs_total": task_proofs(&tasks, pid),
                 "latency_ms": ewma_elapsed_ms(&tasks, pid).map(|(e, _)| round_ms(e)),
-                "age_secs": now - p.get("last_seen_ts").and_then(Value::as_u64).unwrap_or(now),
+                // Saturating: a future-stamped row (clock skew) must not
+                // underflow the status wire.
+                "age_secs": now.saturating_sub(p.get("last_seen_ts").and_then(Value::as_u64).unwrap_or(now)),
                 "lease_until": p.get("lease_until").cloned().unwrap_or(Value::Null),
             })
         })
@@ -2844,6 +2972,14 @@ pub fn mesh_wire(data_dir: &Path) -> Value {
         "peers": peer_rows,
         "queued": count_status("queued"),
         "claimed": count_status("claimed"),
+        // Backpressure surface: producers see the bound and the headroom
+        // instead of discovering a full queue by a rejected enqueue.
+        "queue": {
+            "cap": QUEUE_CAP,
+            "live": count_status("queued") + count_status("claimed"),
+            "headroom": QUEUE_CAP.saturating_sub(count_status("queued") + count_status("claimed")),
+            "max_requeue_attempts": MAX_REQUEUE_ATTEMPTS,
+        },
         "done": count_status("done"),
         "failed": count_status("failed"),
         "lease_secs": PEER_LEASE_SECS,
@@ -6278,5 +6414,104 @@ mod tests {
             "wire must stay compact, no full x array"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn queue_room_prunes_terminal_only_and_rejects_when_live_full() {
+        // Terminal history makes room; live work is never evicted.
+        let mut tasks: Vec<Value> = (0..MAX_TASKS)
+            .map(|i| json!({"task_id": format!("mt-{i}"), "status": "done"}))
+            .collect();
+        make_queue_room(&mut tasks, 2).expect("terminal rows prune");
+        assert_eq!(tasks.len(), MAX_TASKS - 2);
+        let mut live: Vec<Value> = (0..MAX_TASKS)
+            .map(|i| {
+                json!({"task_id": format!("mt-{i}"),
+                       "status": if i % 2 == 0 { "queued" } else { "claimed" }})
+            })
+            .collect();
+        let err = make_queue_room(&mut live, 1).expect_err("live-full queue rejects");
+        assert!(err.contains("mesh queue full"), "{err}");
+        assert_eq!(live.len(), MAX_TASKS, "no live row was evicted");
+    }
+
+    #[test]
+    fn enqueue_into_live_full_queue_fails_instead_of_evicting() {
+        let dir = temp_dir("mesh_queue_full");
+        std::fs::create_dir_all(&dir).unwrap();
+        let rows: Vec<Value> = (0..MAX_TASKS)
+            .map(|i| json!({"task_id": format!("mt-{i}"), "op": "matvec", "status": "queued"}))
+            .collect();
+        write_jsonl(&dir.join(TASKS_FILE), &rows).unwrap();
+        let err = task_enqueue(&dir, &json!({"op": "matvec"})).expect_err("queue full");
+        assert!(err.contains("mesh queue full"), "{err}");
+        assert_eq!(read_jsonl(&dir.join(TASKS_FILE)).len(), MAX_TASKS);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn requeue_attempts_dead_letter_after_cap() {
+        let dir = temp_dir("mesh_dead_letter");
+        let a = peer_join(&dir, &json!({"adapter":"a","ua":"u1"})).expect("join a");
+        let pid_a = a["peer_id"].as_u64().unwrap();
+        let e = task_enqueue(&dir, &json!({"op":"matvec"})).expect("enqueue");
+        let task_id = e["task_id"].as_str().unwrap().to_string();
+        let _ = peer_poll(&dir, &json!({"peer_id": pid_a})).expect("claim");
+        // One attempt short of the cap, claim long stuck: the next poll
+        // dead-letters instead of requeueing forever.
+        {
+            let _g = mesh_lock();
+            let path = dir.join(TASKS_FILE);
+            let mut tasks = read_jsonl(&path);
+            for t in tasks.iter_mut() {
+                if t.get("task_id").and_then(Value::as_str) == Some(task_id.as_str()) {
+                    t["attempts"] = json!(MAX_REQUEUE_ATTEMPTS - 1);
+                    t["claimed_ts"] = json!(0);
+                    t["route_ts"] = json!(0);
+                }
+            }
+            write_jsonl(&path, &tasks).unwrap();
+        }
+        let b = peer_join(&dir, &json!({"adapter":"b","ua":"u2"})).expect("join b");
+        let pid_b = b["peer_id"].as_u64().unwrap();
+        let poll = peer_poll(&dir, &json!({"peer_id": pid_b})).expect("poll b");
+        assert!(
+            poll["task"].is_null(),
+            "dead-lettered task is not handed out"
+        );
+        let tasks = read_jsonl(&dir.join(TASKS_FILE));
+        let t = tasks
+            .iter()
+            .find(|t| t.get("task_id").and_then(Value::as_str) == Some(task_id.as_str()))
+            .expect("task present");
+        assert_eq!(t["status"], "failed");
+        assert_eq!(t["attempts"], json!(MAX_REQUEUE_ATTEMPTS));
+        assert!(t["error"].as_str().unwrap().contains("dead-lettered"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn serde_protocol_heads_keep_wire_errors_and_lenient_telemetry() {
+        let req = PeerPollRequest::from_wire(&json!({
+            "peer_id": 7, "device_lost_count": "many", "device_lost_reason": 3
+        }))
+        .expect("lenient telemetry");
+        assert_eq!(req.peer_id, Some(7));
+        assert_eq!(req.device_lost_count, None);
+        assert_eq!(req.device_lost_reason, None);
+        assert_eq!(
+            PeerPollRequest::from_wire(&json!({"peer_id": 1.5})).unwrap_err(),
+            "field `peer_id` must be a number"
+        );
+        let head = TaskResultHead::from_wire(&json!({
+            "peer_id": 7, "task_id": "mt-1", "ok": "yes", "op": 9
+        }))
+        .expect("lenient ok/op");
+        assert_eq!(head.ok, None);
+        assert_eq!(head.op, None);
+        assert_eq!(
+            TaskResultHead::from_wire(&json!({"peer_id": 7, "task_id": 9})).unwrap_err(),
+            "field `task_id` must be a non-empty string"
+        );
     }
 }

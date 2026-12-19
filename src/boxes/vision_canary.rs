@@ -226,7 +226,7 @@ pub async fn report(opts: &CanaryOpts<'_>) -> Result<Value, String> {
         "ok": group["complete"].as_bool() == Some(true)
             && group["ok"].as_bool() == Some(true)
             && max_err < 1e-4,
-        "at": chrono::Utc::now().to_rfc3339(),
+        "at": jiff::Timestamp::now().to_string(),
         "tensor": opts.tensor,
         "label": opts.label,
         "artifact": opts.artifact.to_string_lossy(),

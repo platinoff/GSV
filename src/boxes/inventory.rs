@@ -229,7 +229,10 @@ fn exempt_reason(rel: &str) -> Option<&'static str> {
         "c" | "h" | "inc" | "def" | "modulemap" => Some("native-source (build)"),
         "container" | "volume" | "network" => Some("deploy-config (quadlet)"),
         "tpl" => Some("template-config"),
-        "example" | "sample" | "template" => Some("config-template"),
+        // `*.jsonc` = user-config templates kept in git (e.g.
+        // docs/gsv/templates/opencode.global.jsonc); the installed copy
+        // lives in user scope, the template is the canon.
+        "example" | "sample" | "template" | "jsonc" => Some("config-template"),
         "new" | "bak" | "orig" => Some("editor-backup"),
         "mts" | "cts" | "ts" | "tsx" => Some("typescript-source"),
         _ => None,
@@ -618,6 +621,10 @@ mod tests {
             Class::Exempt("metadata-ring")
         );
         assert_eq!(classify("ui/index.html", true), Class::Exempt("ui-glue"));
+        assert_eq!(
+            classify("docs/gsv/templates/opencode.global.jsonc", true),
+            Class::Exempt("config-template")
+        );
         assert_eq!(
             classify("omniroute/.build/next/chunk.ts", false),
             Class::Deferred("CLN-1 next-build output (untracked)")

@@ -68,6 +68,19 @@ fn main() -> ExitCode {
     let root = repo_root();
     record_xtask(&root, &cmd);
     match cmd.as_str() {
+        "gate" => match gsv::boxes::gate::parse_args(&args) {
+            Ok(opts) => {
+                if gsv::boxes::gate::run(&root, opts) {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::FAILURE
+                }
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::from(2)
+            }
+        },
         "catalog" => {
             println!(
                 "{}",

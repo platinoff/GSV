@@ -122,18 +122,68 @@
     dock.classList.toggle("visible", n > 0);
     placeFullscreen();
   }
+  // Boxes expand/collapse in place (legacy behaviour the owner asked to
+  // restore): the header stays, the body folds, state survives reloads.
+  const COLLAPSED_KEY = "gsv.boxes.collapsed";
+  function collapsedSet() {
+    try {
+      const v = JSON.parse(localStorage.getItem(COLLAPSED_KEY) || "[]");
+      return new Set(Array.isArray(v) ? v : []);
+    } catch (e) {
+      return new Set();
+    }
+  }
+  function saveCollapsed(set) {
+    try {
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...set]));
+    } catch (e) {}
+  }
+  function syncToggle(card) {
+    const open = !card.classList.contains("collapsed");
+    const t = card.querySelector("[data-action='box-toggle']");
+    if (t) {
+      t.textContent = open ? "\u25be" : "\u25b8";
+      t.setAttribute("aria-expanded", String(open));
+    }
+    const b = card.querySelector("[data-action='card-min']");
+    if (b) b.textContent = open ? "_" : "+";
+  }
   function collapseCard(card) {
     exitFullscreen();
     card.classList.add("collapsed");
-    const b = card.querySelector("[data-action='card-min']");
-    if (b) b.textContent = "+";
-    syncDock();
+    const set = collapsedSet();
+    set.add(card.getAttribute("data-card") || "");
+    saveCollapsed(set);
+    syncToggle(card);
   }
   function restoreCard(card) {
     card.classList.remove("collapsed");
-    const b = card.querySelector("[data-action='card-min']");
-    if (b) b.textContent = "_";
-    syncDock();
+    const set = collapsedSet();
+    set.delete(card.getAttribute("data-card") || "");
+    saveCollapsed(set);
+    syncToggle(card);
+  }
+  function applyCollapsed() {
+    const set = collapsedSet();
+    document.querySelectorAll(".card[data-card]").forEach((card) => {
+      card.classList.toggle("collapsed", set.has(card.getAttribute("data-card")));
+      syncToggle(card);
+    });
+  }
+  // Left-nav click anchors the site to the box: expand it, scroll to it,
+  // highlight box + nav button. Cross-group jumps keep their href (the
+  // shell reloads seeded with that group) and land via the hash on load.
+  function jumpToBox(id, pushHash) {
+    const box = document.getElementById("b-" + id);
+    if (!box) return false;
+    restoreCard(box);
+    document.querySelectorAll(".box-active").forEach((el) => el.classList.remove("box-active"));
+    document.querySelectorAll("[data-card-jump].active").forEach((el) => el.classList.remove("active"));
+    box.classList.add("box-active");
+    document.querySelectorAll("[data-card-jump='" + id + "']").forEach((el) => el.classList.add("active"));
+    box.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (pushHash) history.replaceState(null, "", "#b-" + id);
+    return true;
   }
   function wireCards() {
     document.querySelectorAll(".card").forEach((card) => {
@@ -239,12 +289,36 @@
     // Text-size controls are pure client state; everything else in the
     // header is a Topcoat shard handler.
     document.addEventListener("click", (e) => {
+      const jump = e.target.closest("[data-card-jump]");
+      if (jump && jumpToBox(jump.getAttribute("data-card-jump"), true)) {
+        e.preventDefault();
+        return;
+      }
       const act = e.target.closest("[data-action]");
       if (!act) return;
       const a = act.getAttribute("data-action");
       if (a === "type-down") bumpUi(-1);
       else if (a === "type-up") bumpUi(1);
+      else if (a === "box-toggle") {
+        const card = act.closest(".card");
+        if (!card) return;
+        if (card.classList.contains("collapsed")) restoreCard(card);
+        else collapseCard(card);
+      }
     });
+    applyCollapsed();
+    if (location.hash.indexOf("#b-") === 0) {
+      jumpToBox(location.hash.slice(3), false);
+    }
+    // Topcoat shard re-renders replace the grid: re-wire legacy actions and
+    // re-apply the persisted collapsed set on the fresh boxes.
+    const grid = $("grid");
+    if (grid && window.MutationObserver) {
+      new MutationObserver(() => {
+        wireCards();
+        applyCollapsed();
+      }).observe(grid, { childList: true });
+    }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();

@@ -246,8 +246,8 @@ fn debug_newer_than_live_when_debug_mtime_greater() {
     let live_dir = dir.join("target/live");
     std::fs::create_dir_all(&debug_dir).expect("debug dir");
     std::fs::create_dir_all(&live_dir).expect("live dir");
-    let debug = debug_dir.join("gsv-server.exe");
-    let live = live_dir.join("gsv-server.exe");
+    let debug = debug_dir.join(watchdog::server_exe_name());
+    let live = live_dir.join(watchdog::server_exe_name());
     std::fs::write(&live, b"old").expect("live");
     std::thread::sleep(std::time::Duration::from_millis(1100));
     std::fs::write(&debug, b"new").expect("debug");
@@ -433,10 +433,10 @@ fn copy_debug_to_live_makes_live_exe() {
     let debug_dir = dir.join("target/debug");
     let live_dir = dir.join("target/live");
     std::fs::create_dir_all(&debug_dir).expect("debug dir");
-    let debug = debug_dir.join("gsv-server.exe");
+    let debug = debug_dir.join(watchdog::server_exe_name());
     std::fs::write(&debug, b"fake").expect("debug exe");
     let live = watchdog::copy_debug_to_live(&dir).expect("copy");
-    assert_eq!(live, live_dir.join("gsv-server.exe"));
+    assert_eq!(live, live_dir.join(watchdog::server_exe_name()));
     assert_eq!(std::fs::read(&live).expect("read live"), b"fake");
 }
 
@@ -445,8 +445,8 @@ fn copy_debug_to_live_copies_mcp_when_present() {
     let dir = std::env::temp_dir().join(format!("gsv-wd-mcp-{}", std::process::id()));
     let debug_dir = dir.join("target/debug");
     std::fs::create_dir_all(&debug_dir).expect("debug dir");
-    std::fs::write(debug_dir.join("gsv-server.exe"), b"server").expect("server");
-    std::fs::write(debug_dir.join("gsv-mcp.exe"), b"mcp").expect("mcp");
+    std::fs::write(debug_dir.join(watchdog::server_exe_name()), b"server").expect("server");
+    std::fs::write(debug_dir.join(watchdog::mcp_exe_name()), b"mcp").expect("mcp");
     let live = watchdog::copy_debug_to_live(&dir).expect("copy");
     assert_eq!(std::fs::read(&live).expect("read server"), b"server");
     let mcp_live = dir.join("target/live").join(watchdog::mcp_exe_name());
@@ -458,8 +458,8 @@ fn copy_debug_to_live_copies_watchdog_when_present() {
     let dir = std::env::temp_dir().join(format!("gsv-wd-wdog-{}", std::process::id()));
     let debug_dir = dir.join("target/debug");
     std::fs::create_dir_all(&debug_dir).expect("debug dir");
-    std::fs::write(debug_dir.join("gsv-server.exe"), b"server").expect("server");
-    std::fs::write(debug_dir.join("gsv-watchdog.exe"), b"wdog").expect("watchdog");
+    std::fs::write(debug_dir.join(watchdog::server_exe_name()), b"server").expect("server");
+    std::fs::write(debug_dir.join(watchdog::watchdog_exe_name()), b"wdog").expect("watchdog");
     let _ = watchdog::copy_debug_to_live(&dir).expect("copy");
     let wd_live = dir.join("target/live").join(watchdog::watchdog_exe_name());
     assert_eq!(std::fs::read(&wd_live).expect("read watchdog"), b"wdog");
@@ -642,7 +642,7 @@ fn render_watchdog_empty_and_error() {
 #[test]
 fn card_names_include_watchdog() {
     assert!(CARD_NAMES.contains(&"watchdog"));
-    assert_eq!(CARD_NAMES.len(), 45);
+    assert_eq!(CARD_NAMES.len(), 48);
 }
 
 #[test]
@@ -651,16 +651,16 @@ fn refresh_sidecar_swaps_newer_mcp_copy_only_when_stale() {
     let _ = std::fs::remove_dir_all(&dir);
     let debug_dir = dir.join("target/debug");
     std::fs::create_dir_all(&debug_dir).expect("debug dir");
-    std::fs::write(debug_dir.join("gsv-mcp.exe"), b"mcp-v1").expect("mcp");
+    std::fs::write(debug_dir.join(watchdog::mcp_exe_name()), b"mcp-v1").expect("mcp");
     // missing live copy -> first refresh swaps it in.
     let done = watchdog::refresh_sidecar_live_copies(&dir);
-    assert_eq!(done, vec!["gsv-mcp.exe".to_string()], "{done:?}");
-    let live = dir.join("target/live").join("gsv-mcp.exe");
+    assert_eq!(done, vec![watchdog::mcp_exe_name().to_string()], "{done:?}");
+    let live = dir.join("target/live").join(watchdog::mcp_exe_name());
     assert_eq!(std::fs::read(&live).expect("read live"), b"mcp-v1");
     // fresh live (copy mtime >= debug) -> second refresh is a no-op.
     assert!(watchdog::refresh_sidecar_live_copies(&dir).is_empty());
     // debug grows newer than live -> refreshed again with new bytes.
-    std::fs::write(debug_dir.join("gsv-mcp.exe"), b"mcp-v2").expect("mcp v2");
+    std::fs::write(debug_dir.join(watchdog::mcp_exe_name()), b"mcp-v2").expect("mcp v2");
     let old = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
     let f = std::fs::OpenOptions::new()
         .write(true)
@@ -669,7 +669,7 @@ fn refresh_sidecar_swaps_newer_mcp_copy_only_when_stale() {
     f.set_modified(old).expect("age live");
     drop(f);
     let done = watchdog::refresh_sidecar_live_copies(&dir);
-    assert_eq!(done, vec!["gsv-mcp.exe".to_string()], "{done:?}");
+    assert_eq!(done, vec![watchdog::mcp_exe_name().to_string()], "{done:?}");
     assert_eq!(std::fs::read(&live).expect("read live v2"), b"mcp-v2");
     let _ = std::fs::remove_dir_all(&dir);
 }

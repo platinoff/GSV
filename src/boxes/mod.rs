@@ -30,6 +30,7 @@
 //! | Rules drift | `rules` | MCP `rules` (read) · `cargo xtask rules-check` | gates: git HEAD, fingerprint, vision drift, product registry, Rust ratio, SLI pool, bench freshness, live version lockstep |
 //! | RustSec/OSV radar | `rust_intel` | `cargo xtask intel` · `data/gsv_rustsec.json` | OSV `querybatch` over `Cargo.lock` deps → severity-bucketed advisories (cached; soft `rules-check` gate) |
 //! | cargo-deny radar | `deny` | `cargo xtask intel` · `data/gsv_deny.json` | `cargo deny check licenses/bans/advisories` over `deny.toml` → license/ban/advisory counts (cached; HARD `rules-check` gate, escape `GSV_DENY_HARD=off`) |
+//! | Gate | `gate` | `cargo xtask gate [--quick]` | one-command drain gate: fmt → ratio → deny (both graphs) → clippy → test, timed, fail-fast |
 //! | Xtask | `xtask` | `/api/xtask` · `/api/disk` | `cargo xtask` product automation (no `.sh`) |
 //! | Grid (ALLBGP) | `grid` | `/api/grid` | durable mirror of poolAI `:8091` topology/workers/virtual-nodes/seats + history ring (`data/gsv_grid.json`, canon `GSV_VDC.md`) |
 //! | Edge proxy | `edge` | `/api/edge` · `/api/edge/{*path}` | hub single-entry to the poolAI edge plane: token + rate limit + allowlist (canon `GSV_VDC.md` §6) |
@@ -42,6 +43,7 @@ pub mod eco_check;
 pub mod edge;
 pub mod fingerprint;
 pub mod fm_xlink;
+pub mod gate;
 pub mod github;
 pub mod gitkit;
 pub mod grid;

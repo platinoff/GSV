@@ -223,8 +223,22 @@ async fn screenshot(client: &reqwest::Client, args: &Args, base: &str, name: &st
     }
 }
 
+const USAGE: &str =
+    "Usage: gsv-ui-probe [--url URL] [--gd URL] [--firefox PATH] [--kit-root PATH] [--help]\n\
+Firefox click-through audit of the live Galaxy page (hub must be up, \
+default http://127.0.0.1:9999/; geckodriver default http://127.0.0.1:4444). \
+Writes target/live/ui_probe_report.json + screenshots. \
+--help prints this text and exits 0 without probing or writing a report.";
+
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
+    if std::env::args()
+        .skip(1)
+        .any(|arg| arg == "--help" || arg == "-h")
+    {
+        println!("{USAGE}");
+        return std::process::ExitCode::SUCCESS;
+    }
     let args = parse_args();
     let client = reqwest::Client::new();
     let mut driver: Option<Child> = None;

@@ -244,3 +244,118 @@ async fn oversized_post_is_payload_too_large() {
         .unwrap_or_default()
         .contains("too large"));
 }
+
+/// Identity guard (2026-12-18): one sequential scenario because the guard
+/// config is process-wide. LAN peer = stamped `PeerAddr` extension, exactly
+/// what the serve loop inserts for a real socket.
+#[tokio::test]
+async fn lan_identity_guard_scenario() {
+    use std::net::SocketAddr;
+    let app = app();
+    let lan: SocketAddr = "192.168.1.50:51000".parse().unwrap();
+    let own: SocketAddr = "127.0.0.1:51000".parse().unwrap();
+
+    async fn post_peer(
+        app: &axum::Router,
+        peer: std::net::SocketAddr,
+        path: &str,
+        body: Value,
+        token: Option<&str>,
+    ) -> (StatusCode, Value) {
+        let mut builder = Request::builder()
+            .uri(path)
+            .method(Method::POST)
+            .header(header::CONTENT_TYPE, "application/json")
+            .extension(gsv::server::PeerAddr(peer));
+        if let Some(t) = token {
+            builder = builder.header(gsv::security::HUB_TOKEN_HEADER, t);
+        }
+        let res = app
+            .clone()
+            .oneshot(builder.body(Body::from(body.to_string())).expect("request"))
+            .await
+            .expect("response");
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    gsv::security::set_hub_token(None);
+    gsv::security::set_allow_unauthenticated_lan(false);
+
+    // Powerful route from LAN, no token configured: fail closed.
+    let (status, json) = post_peer(
+        &app,
+        lan,
+        "/api/terminal",
+        serde_json::json!({ "command": "echo lan" }),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{json}");
+    assert!(json["error"]
+        .as_str()
+        .unwrap_or_default()
+        .contains("GSV_HUB_TOKEN"));
+
+    // Same route from loopback: owner's scenario unchanged.
+    let (status, json) = post_peer(
+        &app,
+        own,
+        "/api/terminal",
+        serde_json::json!({ "command": "echo own" }),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+
+    // Cluster lane from LAN stays open (identity-wise; handler may 4xx on
+    // the payload, but never with the guard's 401/403).
+    let (status, json) = post_peer(
+        &app,
+        lan,
+        "/api/wgpu/task/poll",
+        serde_json::json!({ "peer_id": 999999 }),
+        None,
+    )
+    .await;
+    assert!(
+        status != StatusCode::FORBIDDEN && status != StatusCode::UNAUTHORIZED,
+        "{status} {json}"
+    );
+
+    // Token configured: wrong/missing -> 401, exact -> passes.
+    gsv::security::set_hub_token(Some("contract-secret".to_string()));
+    let (status, _) = post_peer(
+        &app,
+        lan,
+        "/api/terminal",
+        serde_json::json!({ "command": "echo lan" }),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, json) = post_peer(
+        &app,
+        lan,
+        "/api/terminal",
+        serde_json::json!({ "command": "echo lan" }),
+        Some("contract-secret"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+
+    // Health wire reports the guard redacted.
+    let (status, json) = get(&app, "/api/health").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["hub_guard"]["token_set"], true);
+    assert_eq!(json["hub_guard"]["unauthenticated_lan"], false);
+    assert!(!json.to_string().contains("contract-secret"));
+
+    gsv::security::set_hub_token(None);
+}

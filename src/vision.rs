@@ -37,13 +37,15 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
 
 /// RFC3339 timestamp for the current moment.
 pub fn rfc3339_now() -> String {
-    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+    jiff::Timestamp::now()
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+        .to_string()
 }
 
 /// Convert a `SystemTime` into an RFC3339 string.
 pub fn system_to_rfc3339(t: SystemTime) -> String {
-    let dt: chrono::DateTime<chrono::Utc> = t.into();
-    dt.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+    let dt = jiff::Timestamp::try_from(t).unwrap_or(jiff::Timestamp::UNIX_EPOCH);
+    dt.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
 /// Read short HEAD at `repo_root` (best effort).

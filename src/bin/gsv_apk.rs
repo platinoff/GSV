@@ -80,8 +80,18 @@ fn block_on<F: std::future::Future<Output = T>, T>(fut: F) -> T {
         .block_on(fut)
 }
 
+const USAGE: &str = "Usage: gsv-apk [register|join [--live]|check-hub URL|telegram KIND|service-account|package [--write]|disk|settings|adb|worker|freeze] [--json] [--help]\n\
+Phone APK client contract: prints disk + identity, or the register JSON \
+the native APK posts to hub /api/edge. Never dials :8091, never prints \
+the edge token. --help prints this text and exits 0 without contacting \
+the hub or writing anything.";
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
     let json = want_json(&args);
     let root = repo_root();
     let hub = apk::hub_from_env();

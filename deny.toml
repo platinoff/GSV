@@ -1,22 +1,37 @@
 # cargo-deny policy — GSV kit (#C.3, ticket t-1791988510976871500).
 #
-# Checked by `cargo deny --format json --target x86_64-pc-windows-gnu check
-# licenses bans advisories`, collected by `cargo xtask intel` into
-# `data/gsv_deny.json`, enforced as the HARD `deny` rules-check gate
-# (escape: GSV_DENY_HARD=off). Stream separation:
+# Checked per graph by `cargo deny --format json --target <triple> check
+# licenses bans advisories` for each [graph] target below (the collector in
+# src/boxes/deny.rs runs both triples and merges; a single combined run
+# unifies features across targets and invents phantom openssl ban errors —
+# windows native-tls feature + linux unix edges — while a lone windows
+# --target pin silently never checked the linux graph), collected by
+# `cargo xtask intel` into `data/gsv_deny.json`, enforced as the HARD `deny`
+# rules-check gate (escape: GSV_DENY_HARD=off). Stream separation:
 #   - licenses + bans → the HARD deny gate (supply-chain policy)
 #   - advisories      → warnings here; security blocking stays owned by the
 #                       rustsec rules-check gate (OSV radar, crit+high)
 
+[graph]
+# Both shipping graphs: windows-gnu (owner box, native-tls = schannel) and
+# linux-gnu (rustls + aws-lc). all-features stays OFF (canon): the graphs
+# must match what actually compiles, not every optional dep in the lockfile.
+targets = [
+    "x86_64-pc-windows-gnu",
+    "x86_64-unknown-linux-gnu",
+]
+
 [licenses]
 # MIT / Apache-2.0 / BSD-3-Clause + companions actually present in the
-# windows-gnu dependency graph (cargo deny list --target …): 0BSD (adler2),
-# BSL-1.0 (ryu), Unlicense (memchr), Zlib (miniz_oxide), Unicode-3.0 (icu*
-# family, unicode-ident).
+# windows-gnu / linux-gnu dependency graphs (cargo deny list): 0BSD
+# (adler2), BSL-1.0 (ryu), Unlicense (memchr), Zlib (miniz_oxide),
+# Unicode-3.0 (icu* family, unicode-ident), ISC (linux rustls stack:
+# rustls-webpki, untrusted, aws-lc-rs, aws-lc-sys).
 allow = [
     "MIT",
     "Apache-2.0",
     "BSD-3-Clause",
+    "ISC",
     "0BSD",
     "BSL-1.0",
     "Unlicense",
@@ -29,11 +44,11 @@ allow = [
 # reports them without failing the drain.
 multiple-versions = "warn"
 
-# Kit ban list: the openssl C stack must never compile into GSV. The tree uses
-# native-tls = schannel on windows-gnu; openssl-sys would pull a vendored
-# OpenSSL build (needs perl/NASM on this box). The --target pin already keeps
-# openssl out of the checked graph — the ban is the tripwire if a dep ever
-# hard-depends on it for the windows target.
+# Kit ban list: the openssl C stack must never compile into GSV on either
+# graph. Windows uses native-tls = schannel, Linux uses rustls; openssl-sys
+# would pull a vendored OpenSSL build (needs perl/NASM on the owner box).
+# The [graph] targets keep openssl out of both checked graphs today — the
+# ban is the tripwire if a dep ever hard-depends on it for either target.
 deny = [
     { name = "openssl" },
     { name = "openssl-sys" },

@@ -58,6 +58,13 @@ pub const CARD_GUIDE: &[GuideEntry] = &[
         blurb: "Server version, uptime, disk, watchdog, and last fingerprint.",
     },
     GuideEntry {
+        id: "sysmon",
+        title: "Sysmon",
+        group: "ops",
+        r#use: "host cpu/ram/disk",
+        blurb: "Host CPU, RAM, disk and top-RSS processes from /api/sys/metrics; full panel at /sys.",
+    },
+    GuideEntry {
         id: "products",
         title: "Products",
         group: "ops",
@@ -283,11 +290,39 @@ pub const CARD_GUIDE: &[GuideEntry] = &[
             "Orange bars are warnings, red bars are errors. Latest clippy command in the footer.",
     },
     GuideEntry {
+        id: "keep-live",
+        title: "Keep Live",
+        group: "studio",
+        r#use: "peer services",
+        blurb: "Aggregated keep-live of hub peer services with latency and uptime; a down peer never flips hub health.",
+    },
+    GuideEntry {
+        id: "rust-intel",
+        title: "RustSec",
+        group: "studio",
+        r#use: "Cargo.lock advisories",
+        blurb: "Cached RustSec/OSV advisory report over Cargo.lock dependencies, by severity.",
+    },
+    GuideEntry {
         id: "vdc",
         title: "VDC",
         group: "studio",
         r#use: "device cloud",
         blurb: "poolAI fleet topology, layer tiers, seats, health history, and the hub edge-proxy (token + allowlist) from the grid mirror.",
+    },
+    GuideEntry {
+        id: "wgpu-cluster",
+        title: "WGPU Cluster",
+        group: "studio",
+        r#use: "mesh peers + tasks",
+        blurb: "WebGPU mesh peers alive/ready, task queue headroom and dead-letter count; worker page at /wgpu.",
+    },
+    GuideEntry {
+        id: "mds",
+        title: "MDS",
+        group: "studio",
+        r#use: "memory/disk/speed",
+        blurb: "gsv-mds probe: memory sample, repo disk report, and xor-fold speed from /api/mds.",
     },
     GuideEntry {
         id: "gpu-mode",
@@ -503,8 +538,23 @@ fn icon_inner(id: &str) -> &'static str {
         "node-search" => {
             "<circle cx='7' cy='7' r='4'/><path d='M10.2 10.2 14 14'/>"
         }
+        "keep-live" => {
+            "<path d='M2 8h3l1.5-3 2 6 2-4 1.5 1H14'/><circle cx='13' cy='3' r='1.1' fill='currentColor' stroke='none'/>"
+        }
+        "rust-intel" => {
+            "<path d='M8 2 13 4.5v4c0 3-2.2 4.8-5 5.5C5.2 13.3 3 11.5 3 8.5v-4z'/><path d='M5.8 8.2 7.4 9.8 10.4 6.6'/>"
+        }
         "vdc" => {
             "<rect x='2' y='3' width='12' height='5' rx='1'/><rect x='2' y='9' width='12' height='4' rx='1'/><circle cx='5' cy='5.5' r='0.8' fill='currentColor' stroke='none'/><circle cx='11' cy='11' r='0.8' fill='currentColor' stroke='none'/>"
+        }
+        "wgpu-cluster" => {
+            "<circle cx='8' cy='8' r='1.6'/><circle cx='3' cy='3.5' r='1.3'/><circle cx='13' cy='3.5' r='1.3'/><circle cx='3' cy='12.5' r='1.3'/><circle cx='13' cy='12.5' r='1.3'/><path d='M4 4.4 6.8 6.8M12 4.4 9.2 6.8M4 11.6 6.8 9.2M12 11.6 9.2 9.2'/>"
+        }
+        "sysmon" => {
+            "<rect x='2' y='2.5' width='12' height='11' rx='1.4'/><path d='M4.5 11V8M8 11V5.5M11.5 11V7'/>"
+        }
+        "mds" => {
+            "<circle cx='8' cy='8' r='5.5'/><circle cx='8' cy='8' r='1.2'/><path d='M8 2.5v2M13.5 8h-2'/>"
         }
         _ => "<rect x='3' y='3' width='10' height='10' rx='2'/>",
     }

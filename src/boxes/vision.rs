@@ -1355,6 +1355,8 @@ pub fn chrome_rss_wire(repo_root: &Path, data_dir: &Path) -> Value {
                         "id": id,
                         "title": it.get("title").cloned().unwrap_or(json!("")),
                         "status": it.get("status").cloned().unwrap_or(json!("")),
+                        "summary": it.get("summary").cloned().unwrap_or(json!("")),
+                        "published": it.get("published").cloned().unwrap_or(json!("")),
                         "label": id,
                     })
                 })

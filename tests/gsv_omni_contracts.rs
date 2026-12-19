@@ -274,7 +274,13 @@ async fn omni_chat_tier_header_resolves_local_llama_without_model() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(json["provider"], "bunke-rock-fast", "{json}");
+    // Local lanes are file-gated: without the .gguf on this host the tier
+    // model still resolves, but routing falls back to a live provider.
+    if gsv::boxes::omni::catalog::host_ready("bunke-rock-fast") {
+        assert_eq!(json["provider"], "bunke-rock-fast", "{json}");
+    } else {
+        assert_ne!(json["provider"], "bunke-rock-fast", "{json}");
+    }
     assert_eq!(json["model"], "lama-1.5");
     let (_s, deep) = post_headers(
         &app,
@@ -283,7 +289,11 @@ async fn omni_chat_tier_header_resolves_local_llama_without_model() {
         &[("x-omni-dry-run", "1"), ("x-omni-tier", "deep")],
     )
     .await;
-    assert_eq!(deep["provider"], "bunke-rock", "{deep}");
+    if gsv::boxes::omni::catalog::host_ready("bunke-rock") {
+        assert_eq!(deep["provider"], "bunke-rock", "{deep}");
+    } else {
+        assert_ne!(deep["provider"], "bunke-rock", "{deep}");
+    }
     assert_eq!(deep["model"], "lama-2.8");
     let _ = std::fs::remove_dir_all(&dir);
 }

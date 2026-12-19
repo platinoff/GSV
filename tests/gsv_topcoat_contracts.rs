@@ -123,8 +123,8 @@ async fn hub_root_serves_the_topcoat_shell() {
         "retained chrome loaded"
     );
     assert!(
-        !body.contains("id=\"grid\""),
-        "the monolith main is not the root any more"
+        body.contains("<main id=\"grid\">"),
+        "legacy main grid migrated into the Topcoat shell (e201c66)"
     );
 }
 
@@ -141,7 +141,7 @@ async fn topcoat_fallback_serves_shell_byte_identical() {
     assert_eq!(got_body, want_body, "body inner parity");
 }
 
-/// `/galaxy2` renders the 35 cards from the parsed table: same data-card
+/// `/galaxy2` renders every shell card from the parsed table: same data-card
 /// sequence and the same markup once line breaks between tags are dropped.
 #[tokio::test]
 async fn topcoat_fallback_serves_cards_in_order() {
@@ -815,6 +815,22 @@ async fn topcoat_shell_composes_the_migrated_pieces() {
         "topcoat-chrome",
         "group-switch",
         "data-card=\"sprint-board\"",
+        // Legacy-shell layout migrated to Topcoat (owner screenshot):
+        // sidebar nav with group tabs + card chips, main grid, backdrop,
+        // panel dock and the header actions row.
+        "id=\"shellNav\"",
+        "shell-nav",
+        "nav-chips",
+        "data-group-tab=\"ops\"",
+        "data-group-tab=\"studio\"",
+        "href=\"/?group=studio#b-keep-live\"",
+        "href=\"/?group=studio#b-vdc\"",
+        "<main id=\"grid\">",
+        "galaxy-backdrop",
+        "id=\"panelDock\"",
+        "header-actions",
+        "notify update",
+        "loopback",
     ] {
         assert!(page.contains(marker), "shell carries {marker}: {page}");
     }
@@ -826,6 +842,44 @@ async fn topcoat_shell_composes_the_migrated_pieces() {
         page.contains("src=\"/chrome.js\""),
         "the shell loads the retained chrome JS: {page}"
     );
+}
+
+/// Owner correction 2026-12-19: not cards but boxes as before — every box
+/// expands/collapses, shows its events inside, and the left-nav buttons
+/// anchor the site to the box. Registry == shell, per box.
+#[tokio::test]
+async fn shell_boxes_expand_anchor_and_show_events() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/?group=all").await;
+    assert_eq!(status, StatusCode::OK);
+    for id in gsv::boxes::ui::layout_card_ids() {
+        for marker in [
+            format!("id=\"b-{id}\""),
+            format!("data-box=\"{id}\""),
+            format!("data-box-toggle=\"{id}\""),
+            format!("aria-controls=\"box-body-{id}\""),
+            format!("data-card-jump=\"{id}\""),
+        ] {
+            assert!(page.contains(&marker), "box {id} carries {marker}");
+        }
+    }
+    assert_eq!(
+        page.matches("class='box-events'").count(),
+        gsv::boxes::ui::layout_card_ids().len(),
+        "every box carries an events section (honest empty where no wire rows)"
+    );
+    // The retained chrome JS owns the legacy box behaviour.
+    let (status, js) = get_text(&app, "/chrome.js").await;
+    assert_eq!(status, StatusCode::OK);
+    for marker in [
+        "box-toggle",
+        "jumpToBox",
+        "scrollIntoView",
+        "gsv.boxes.collapsed",
+        "box-active",
+    ] {
+        assert!(js.contains(marker), "chrome.js carries {marker}");
+    }
 }
 
 /// GSV-UI-4 option A: the retained chrome JS is served from the hub.
@@ -844,4 +898,71 @@ async fn chrome_js_is_served() {
     );
     assert!(js.contains("data-gsv-chrome"), "chrome marker: {js}");
     assert!(js.contains("localStorage"), "text size persistence");
+}
+
+/// Every dashboard card in the layout registry has a shell section, so a
+/// box with a render/wire path never silently drops out of the interface
+/// (keep-live and vdc were missing from the shell while in UI_GROUPS).
+#[test]
+fn shell_sections_cover_every_layout_card() {
+    let shell: std::collections::BTreeSet<&str> = data_cards(INDEX_HTML).into_iter().collect();
+    for id in gsv::boxes::ui::layout_card_ids() {
+        assert!(
+            shell.contains(id),
+            "layout card {id} missing from ui/index.html shell"
+        );
+    }
+    assert_eq!(shell.len(), gsv::boxes::ui::layout_card_ids().len());
+}
+
+/// Owner correction 2026-12-19: About had icons + explanations, the left
+/// nav buttons had icons too, and the top feed (RSS-like, PH number +
+/// action, what was last) was missing from the Topcoat shell.
+#[tokio::test]
+async fn shell_icons_about_and_top_feed() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/?group=all").await;
+    assert_eq!(status, StatusCode::OK);
+    // Every box: icon in the left nav chip and in the box heading, with
+    // the guide blurb as the nav tip.
+    for id in gsv::boxes::ui::layout_card_ids() {
+        let entry = gsv::boxes::guide::entry(id).expect("guide entry per box");
+        assert!(
+            page.contains(&format!("data-card-jump=\"{id}\"")),
+            "nav button for {id}"
+        );
+        assert!(
+            page.contains(entry.blurb),
+            "nav/About explanation for {id}: {}",
+            entry.blurb
+        );
+    }
+    assert!(
+        page.matches("class='ico'").count() >= gsv::boxes::ui::layout_card_ids().len() * 2,
+        "icons in nav buttons and box headings (plus About): {}",
+        page.matches("class='ico'").count()
+    );
+    // About box itself: icon legend sheet + per-box icon/explanation items.
+    assert!(page.contains("about-grid"), "About explanations grid");
+    assert!(page.contains("/api/ui/icons.svg"), "About icon legend");
+    assert_eq!(
+        page.matches("class='about-item'").count(),
+        gsv::boxes::ui::layout_card_ids().len(),
+        "About explains every box with its icon"
+    );
+    // Top feed: visible ticker chrome with PH-number + action rows, or an
+    // honest empty line when feed.json has no items.
+    assert!(page.contains("rss-ticker"), "top feed chrome");
+    let (status, json) = common::get(&app, "/api/ui/card/rss-ticker").await;
+    assert_eq!(status, StatusCode::OK);
+    let html = json["html"].as_str().expect("feed html");
+    if html.contains("rss-ticker-item") {
+        assert!(
+            html.contains("PH-"),
+            "feed rows carry the PH number: {html}"
+        );
+        assert!(page.contains("rss-ticker-item"), "feed rows on the shell");
+    } else {
+        assert!(html.contains("no data"), "honest empty feed: {html}");
+    }
 }

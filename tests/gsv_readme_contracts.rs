@@ -9,6 +9,13 @@ use common::kit_root;
 use std::fs;
 
 const PRESENTATIONS: &[&str] = &["gsv-hero.svg", "gsv-install.svg", "gsv-flow.svg"];
+/// Ecosystem-style tiles embedded in the README (docs/assets/, SMIL, no JS).
+const ASSETS: &[&str] = &[
+    "hero.svg",
+    "ecosystem.svg",
+    "quickstart.svg",
+    "architecture.svg",
+];
 
 #[test]
 fn readme_embeds_smil_presentations() {
@@ -18,12 +25,18 @@ fn readme_embeds_smil_presentations() {
         !readme.contains("gsv-hero.png"),
         "README must not reference missing PNG hero"
     );
-    for name in PRESENTATIONS {
+    for name in ASSETS {
         assert!(
-            readme.contains(name),
-            "README.md must embed docs/assets/presentations/{name}"
+            readme.contains(&format!("docs/assets/{name}")),
+            "README.md must embed docs/assets/{name}"
         );
-        let path = root.join("docs/assets/presentations").join(name);
+    }
+    for name in PRESENTATIONS.iter().chain(ASSETS) {
+        let path = if ASSETS.contains(name) {
+            root.join("docs/assets").join(name)
+        } else {
+            root.join("docs/assets/presentations").join(name)
+        };
         let bytes = fs::read(&path).unwrap_or_else(|e| panic!("read {name}: {e}"));
         assert!(
             bytes.starts_with(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>"),

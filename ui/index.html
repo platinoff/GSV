@@ -30,7 +30,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,.nav-tab:focus-visible,
 .shell-nav .nav-tab{display:block;width:100%;text-align:left;margin:0 0 6px;padding:6px 10px;border-radius:8px}
 .shell-nav .nav-tab.active{border-color:var(--accent);color:var(--accent);background:rgba(126,184,255,0.08)}
 .shell-nav .nav-chips{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 14px}
-.shell-nav .nav-chips a{font-size:var(--fs-meta);color:var(--dim);text-decoration:none;padding:1px 6px;border:1px solid var(--line);border-radius:999px}
+.shell-nav .nav-chips a{display:inline-flex;align-items:center;font-size:var(--fs-meta);color:var(--dim);text-decoration:none;padding:1px 6px;border:1px solid var(--line);border-radius:999px}
 .shell-nav .nav-chips a:hover{color:var(--accent);border-color:var(--accent)}
 main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--card-gap);padding:18px 20px;align-items:stretch}
 .card[data-group]{display:none}
@@ -65,8 +65,15 @@ pre.out{background:var(--panel2);border:1px solid var(--line);border-radius:6px;
 .squeue.open .squeue-st{color:var(--sprint)}
 .squeue.next{border-color:var(--sprint-next-border);box-shadow:0 0 0 1px var(--sprint-next-glow)}
 .squeue.closed{opacity:var(--sprint-closed-op)}
-.card.collapsed{display:none!important}
 .card.collapsed .body{display:none!important}
+.box{scroll-margin-top:96px}
+.box.box-active{outline:2px solid var(--accent);outline-offset:2px;box-shadow:0 0 0 1px rgba(126,184,255,0.35),0 14px 40px rgba(0,0,12,0.45),0 0 32px rgba(88,60,180,0.35)}
+.box-toggle{background:rgba(12,18,32,0.7);border:1px solid var(--line);color:var(--rust);cursor:pointer;padding:0;min-width:var(--hit);min-height:var(--hit);border-radius:6px;font:inherit;line-height:1;flex:0 0 auto}
+.box-toggle:hover{color:var(--accent);border-color:var(--accent)}
+.box-events{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.box-events h3{margin:0 0 6px;font-size:var(--fs-meta);color:var(--dim);text-transform:uppercase;letter-spacing:0.06em}
+.box-events ul{margin:0;padding-left:18px}
+.shell-nav .nav-chips a.active{color:var(--accent);border-color:var(--accent);background:rgba(126,184,255,0.1)}
 .card.fullscreen{position:fixed!important;top:var(--fs-top,72px)!important;left:12px!important;right:12px!important;bottom:12px!important;z-index:70!important;max-height:none!important;display:flex;flex-direction:column;box-shadow:0 0 0 1px rgba(126,184,255,0.2),0 24px 80px rgba(0,0,16,0.72),0 0 80px rgba(88,60,180,0.18)}
 .card.fullscreen .body{max-height:none!important;flex:1}
 .card.fullscreen img{max-height:none!important;flex:1;width:100%;object-fit:contain}
@@ -89,6 +96,7 @@ body .card[data-card=about]{display:flex;flex-direction:column}
 .ico{display:inline-block;vertical-align:-3px;margin-right:6px;color:var(--accent);width:1.15em;height:1.15em;flex:0 0 1.15em}
 h2 .ico{color:var(--rust);margin-right:8px}
 #gsvTip{position:fixed;z-index:2000;max-width:280px;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:#1a2233;color:var(--fg);font-size:var(--fs-meta);line-height:1.35;display:none;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,0.45)}
+.about-hero{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}.about-mark .ico{width:34px;height:34px;color:var(--rust)}.about-h{margin:14px 0 6px;font-size:var(--fs-ui);color:var(--accent)}.about-ol{margin:4px 0 8px;padding-left:20px;line-height:1.55}.about-sheet{max-width:100%;height:auto;border:1px solid var(--line);border-radius:8px}.about-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}.about-item{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:var(--fg);background:rgba(12,18,32,0.45)}.about-item:hover{border-color:var(--accent)}.about-item .ico{margin-top:2px;color:var(--rust)}.about-item strong{display:block}.about-item .dim{display:block;font-size:var(--fs-meta);line-height:1.4}
 </style>
 <link rel="stylesheet" href="/api/ui/load-palette">
 <link rel="stylesheet" href="/api/ui/load-theme">
@@ -123,6 +131,7 @@ h2 .ico{color:var(--rust);margin-right:8px}
 <main id="grid">
   <section class="card" data-card="about" data-group="ops"><h2>About <span class="hint">how to use Galaxy</span></h2><div class="body" id="b-about">…</div></section>
   <section class="card" data-card="health" data-group="ops"><h2>Health <span class="hint">process pulse</span></h2><div class="body" id="b-health">…</div></section>
+  <section class="card" data-card="sysmon" data-group="ops"><h2>Sysmon <span class="hint">host cpu/ram/disk</span></h2><div class="body" id="b-sysmon">…</div></section>
   <section class="card" data-card="products" data-group="ops"><h2>Products <span class="hint">pick a repo</span></h2><div class="body" id="b-products">…</div></section>
   <section class="card" data-card="fingerprints" data-group="ops"><h2>Fingerprints <span class="hint">who drained</span></h2><div class="body" id="b-fingerprints">…</div></section>
   <section class="card" data-card="ranks" data-group="ops"><h2>Ranks <span class="hint">merit ladder</span></h2><div class="body" id="b-ranks">…</div></section>
@@ -156,6 +165,10 @@ h2 .ico{color:var(--rust);margin-right:8px}
   <section class="card" data-card="rust-intel" data-group="studio"><h2>RustSec <span class="hint">Cargo.lock advisories</span></h2><div class="body" id="b-rust-intel">…</div></section>
   <section class="card" data-card="omni" data-group="studio"><h2>OmniRouter <span class="hint">AI providers</span></h2><div class="body" id="b-omni">…</div><div style="margin-top:8px;padding:0 12px 12px"><input id="omniTestProvider" type="text" value="openai" placeholder="provider id" style="width:140px" title="Provider id from the catalog, e.g. openai or xai"><button onclick="testOmniProvider()" title="Ping this provider GET /models">Test</button><span id="b-omni-test" class="dim"></span></div></section>
   <section class="card" data-card="usage" data-group="studio"><h2>Usage <span class="hint">token spend</span></h2><div class="body" id="b-usage">…</div></section>
+  <section class="card" data-card="keep-live" data-group="studio"><h2>Keep Live <span class="hint">peer services</span></h2><div class="body" id="b-keep-live">…</div></section>
+  <section class="card" data-card="vdc" data-group="studio"><h2>VDC <span class="hint">device cloud</span></h2><div class="body" id="b-vdc">…</div></section>
+  <section class="card" data-card="wgpu-cluster" data-group="studio"><h2>WGPU Cluster <span class="hint">mesh peers + tasks</span></h2><div class="body" id="b-wgpu-cluster">…</div></section>
+  <section class="card" data-card="mds" data-group="studio"><h2>MDS <span class="hint">memory/disk/speed</span></h2><div class="body" id="b-mds">…</div></section>
 </main>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>

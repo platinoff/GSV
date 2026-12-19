@@ -14,8 +14,7 @@ use axum::body::{to_bytes, Body, Bytes, HttpBody};
 use axum::http::{header, HeaderName, HeaderValue, Method, Request, StatusCode};
 use axum::response::Response;
 use axum::Router;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tower::ServiceExt;
 const MCP_FINITE_MAX: usize = 8 * 1024 * 1024;
 const HEADER_MAX: usize = 64 * 1024;
@@ -32,26 +31,39 @@ pub async fn serve(
     data_dir: Arc<PathBuf>,
 ) -> std::io::Result<()> {
     loop {
-        let (io, _) = listener.accept().await?;
+        let (io, peer) = listener.accept().await?;
         let app = app.clone();
         let data_dir = data_dir.clone();
         tokio::spawn(async move {
-            let _ = handle_conn(io, app, data_dir).await;
+            let _ = handle_conn(io, peer, app, data_dir).await;
         });
     }
 }
 
-async fn handle_conn(
-    mut stream: TcpStream,
+/// TCP peer stamped on every request by the serve loop; the identity
+/// guard reads it from request extensions (absent only in-process).
+#[derive(Debug, Clone, Copy)]
+pub struct PeerAddr(pub std::net::SocketAddr);
+
+/// One connection, plain HTTP or TLS-wrapped (see `super::tls`): the same
+/// framing, SSE, and `/api/wgpu/ws` push run over either stream.
+pub(super) async fn handle_conn<S>(
+    mut stream: S,
+    peer: std::net::SocketAddr,
     app: Router,
     data_dir: Arc<PathBuf>,
-) -> std::io::Result<()> {
+) -> std::io::Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     loop {
-        let req = match read_request(&mut stream).await? {
+        let mut req = match read_request(&mut stream).await? {
             Some(req) => req,
             None => return Ok(()),
         };
+        req.extensions_mut().insert(PeerAddr(peer));
         // `/api/wgpu/ws` owns its handshake + frame codec; it bypasses axum
+        // (read-only metrics push — cluster lane, no identity token)
         // entirely (see `boxes::wspush`). Anything else falls through.
         if req.uri().path() == "/api/wgpu/ws" {
             let key = ws_upgrade_key(&req);
@@ -117,7 +129,10 @@ fn push_copied(head: &mut Vec<u8>, headers: &axum::http::HeaderMap, key: HeaderN
     }
 }
 
-async fn write_length(stream: &mut TcpStream, res: Response) -> std::io::Result<()> {
+async fn write_length<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
+    res: Response,
+) -> std::io::Result<()> {
     let (parts, body) = res.into_parts();
     let bytes = to_bytes(body, MCP_FINITE_MAX)
         .await
@@ -170,7 +185,10 @@ fn chunk_body(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-async fn write_sse(stream: &mut TcpStream, res: Response) -> std::io::Result<()> {
+async fn write_sse<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
+    res: Response,
+) -> std::io::Result<()> {
     let (parts, mut body) = res.into_parts();
     let mut head = Vec::with_capacity(256);
     push_status(&mut head, parts.status);
@@ -223,7 +241,9 @@ fn push_header(head: &mut Vec<u8>, name: &str, value: &[u8]) {
     head.extend_from_slice(b"\r\n");
 }
 
-async fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request<Body>>> {
+async fn read_request<S: AsyncRead + Unpin>(
+    stream: &mut S,
+) -> std::io::Result<Option<Request<Body>>> {
     let mut buf = Vec::with_capacity(1024);
     let mut tmp = [0u8; 2048];
     let header_end = loop {
@@ -355,8 +375,8 @@ fn ws_upgrade_key(req: &Request<Body>) -> Option<String> {
     Some(key)
 }
 
-async fn ws_upgrade(
-    stream: &mut TcpStream,
+async fn ws_upgrade<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
     key: Option<String>,
     data_dir: &std::path::Path,
 ) -> std::io::Result<()> {
@@ -383,8 +403,8 @@ async fn ws_upgrade(
 /// where every extra write is contention; the page's KPI strip does not need
 /// sub-second freshness. Override with env `GSV_WGPU_WS_PUSH_SECS` (clamped to
 /// 1..=30). Client frames are consumed and ignored except ping→pong and close.
-async fn ws_metrics_loop(
-    stream: &mut TcpStream,
+async fn ws_metrics_loop<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
     data_dir: &std::path::Path,
 ) -> std::io::Result<()> {
     use crate::boxes::wspush;

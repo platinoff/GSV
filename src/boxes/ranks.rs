@@ -529,14 +529,14 @@ fn apply(
 /// True when the row's last move was recent enough (within [`GRACE_SECS`]) to
 /// protect a fresh `+1` from an immediate `−1`. Empty history → no guard.
 fn grace_blocked(last_move_ts: &str) -> bool {
-    let Ok(last) = chrono::DateTime::parse_from_rfc3339(last_move_ts) else {
+    let Ok(last) = last_move_ts.parse::<jiff::Timestamp>() else {
         return false;
     };
-    let Ok(now_text) = chrono::DateTime::parse_from_rfc3339(&crate::vision::rfc3339_now()) else {
+    let Ok(now_text) = crate::vision::rfc3339_now().parse::<jiff::Timestamp>() else {
         return false;
     };
-    let delta = now_text.signed_duration_since(last);
-    let secs = delta.num_seconds();
+    let delta = now_text.duration_since(last);
+    let secs = delta.as_secs();
     secs >= 0 && (secs as u64) < GRACE_SECS
 }
 
@@ -686,7 +686,7 @@ fn maybe_decay_host(data_dir: &Path) {
     if settings::chat_role(&settings) != "host" {
         return;
     }
-    let Ok(now) = chrono::DateTime::parse_from_rfc3339(&crate::vision::rfc3339_now()) else {
+    let Ok(now) = crate::vision::rfc3339_now().parse::<jiff::Timestamp>() else {
         return;
     };
     let mut changed = false;
@@ -697,10 +697,10 @@ fn maybe_decay_host(data_dir: &Path) {
         if row.last_move_ts.is_empty() {
             continue;
         }
-        let Ok(last) = chrono::DateTime::parse_from_rfc3339(&row.last_move_ts) else {
+        let Ok(last) = row.last_move_ts.parse::<jiff::Timestamp>() else {
             continue;
         };
-        let secs = now.signed_duration_since(last).num_seconds();
+        let secs = now.duration_since(last).as_secs();
         if secs >= 0 && (secs as u64) >= HOST_DECAY_SECS {
             row.level = row.level.saturating_sub(1);
             changed = true;

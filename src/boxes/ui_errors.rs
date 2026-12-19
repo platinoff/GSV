@@ -9,7 +9,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -39,7 +38,7 @@ fn clamp(text: &str, max: usize) -> String {
 /// Append one browser-reported error, trimming the ring to [`MAX_ERRORS`].
 pub fn record(data_dir: &Path, body: &Value) -> UiError {
     let err = UiError {
-        ts: Utc::now().to_rfc3339(),
+        ts: jiff::Timestamp::now().to_string(),
         message: clamp(
             body.get("message").and_then(Value::as_str).unwrap_or(""),
             MAX_MESSAGE,

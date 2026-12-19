@@ -89,28 +89,101 @@ PowerShell-only, which the GSV shell canon forbids. No toolchain change was
 made and nothing was installed: rollback is a no-op. Re-open when an x86-64
 Windows asset exists (board ticket goes `blocked`, not `done`).
 
-## RS27-5 owner gate (2026-12-16) — decision pending
+## RS27-5 owner gate (2026-12-16, brief refreshed 2026-12-18) — decision pending
 
 No code/default/CI/toolchain change in this band. Numbers below are the full
 evidence for the owner adopt/partial/defer decision (per tool).
 
 | Tool | Evidence | Measured result | Risk | Suggested default now | Owner decision |
 |---|---|---|---|---|---|
-| **Serde** | RS27-1 matrix | 15/15 products (13 declared, 2 transitive) | none | keep as baseline | _pending_ |
-| **Hyper** | RS27-1 matrix | transitive in 10/15 via axum; 5/15 no web surface; hub hand-rolled WS loop is documented exception | low (already substrate) | keep as baseline | _pending_ |
-| **Topcoat** | RS27-1 matrix + GSV-UI/TC bands | optional in 7/15 (`=0.12.1`, default off); wrapped in gsv/poolai/linfs/telenetis/gsv-fruttyfly/coreboard/adoreble; rebook/sport-forcast/mesh-node not wrapped yet | medium (0.x, UI parity) | keep optional/default-off until per-product parity; no flip | _pending_ |
-| **Moka** | RS27-2 (`79d888f`) | real chunk-cache trace (33257 reads / 2995 chunks / 2.88 GB). 256 MiB: LRU 0.8460 / 6.83 s vs Moka 0.7770 / 27.44 s. 8 MiB: LRU 0.5367 / 78.14 s vs Moka 0.6263 / 59.86 s | low (feature-gated, exact pin `=0.12.16`) | **do not adopt as default** (LRU wins at production budget); keep optional `chunk-cache-moka` for tight-memory experiments | _pending_ |
-| **Rig** | RS27-3 (`4d9690d20`, poolAI) | sandbox compiled+ran (`rig-core`/`rig-agent` `=0.47.2`, test-utils, no HTTP): tool loop OK (4 transcript msgs). poolAI real surface = `ModelInterface`/`ModelManager` (no `OmniRouter` symbol) | high (0.x churn, transitive surface, overlaps lifecycle/metrics) | **do not wire**; adopt idea only (small in-repo tool/agent-loop trait) if/when agentic tool-calling lands | _pending_ |
-| **Blaze** | RS27-4 (`9658425`) | **not measured**: release `v0.20261203.1` has no x86_64 Windows asset (aarch64 mac/linux only); Windows installer PowerShell-only (forbidden by canon) | high (toolchain replacement) | **defer/blocked** until x86-64 Windows artifact exists; no install, no CI | _pending_ |
+| **Serde** | RS27-1 matrix | 15/15 products (13 declared, 2 transitive); GSV `Cargo.lock` on 1.0.230 (current; 1.0.229 is yanked upstream — never pin it) | none | **adopt** — keep as baseline | _pending_ |
+| **Hyper** | RS27-1 matrix | transitive in 10/15 via axum; 5/15 no web surface; hub hand-rolled WS loop is documented exception | low (already substrate) | **adopt** — keep as baseline substrate | _pending_ |
+| **Topcoat** | RS27-1 matrix + GSV-UI/TC bands | in 7/15 (`=0.12.1`); GSV hub flipped default-on 2026-12-17 (GSV-UI-4, owner option A, `default = ["topcoat-ui"]`); plugin repos still default off; rebook/sport-forcast/mesh-node not wrapped yet | medium (0.x, UI parity) | **partial** — hub default stands; each plugin flips only after its own parity band | _pending_ |
+| **Moka** | RS27-2 (`79d888f`) | real chunk-cache trace (33257 reads / 2995 chunks / 2.88 GB). 256 MiB: LRU 0.8460 / 6.83 s vs Moka 0.7770 / 27.44 s. 8 MiB: LRU 0.5367 / 78.14 s vs Moka 0.6263 / 59.86 s | low (feature-gated, exact pin `=0.12.16`) | **partial** — do not adopt as default (LRU wins at production budget); keep optional `chunk-cache-moka` for tight-memory experiments | _pending_ |
+| **Rig** | RS27-3 (`4d9690d20`, poolAI) | sandbox compiled+ran (`rig-core`/`rig-agent` `=0.47.2`, test-utils, no HTTP): tool loop OK (4 transcript msgs). poolAI real surface = `ModelInterface`/`ModelManager` (no `OmniRouter` symbol) | high (0.x churn, transitive surface, overlaps lifecycle/metrics) | **defer as a dependency**; adopt idea only (small in-repo tool/agent-loop trait) if/when agentic tool-calling lands | _pending_ |
+| **Blaze** | RS27-4 (`9658425`) | **not measured**: release `v0.20261203.1` has no x86_64 Windows asset (aarch64 mac/linux only); Windows installer PowerShell-only (forbidden by canon) | high (toolchain replacement) | **defer/blocked** until an x86_64 artifact exists (none for Windows or Linux; aarch64 only); no install, no CI | _pending_ |
 
 Owner action needed (to close RS27-5): record per-tool decision
 (`adopt` / `partial` / `defer`) and, only if adopted, open a separate band for
-the default/CI/AGENTS-ratio-text change. Until then: no defaults flipped.
+the default/CI/AGENTS-ratio-text change. Until then no further defaults
+flip (the GSV-hub Topcoat flip already happened under GSV-UI-4, a separate
+owner decision, not under RS27-5).
+
+### RS27-5 decision brief (2026-12-18)
+
+Recommendations only — **no decision is recorded here**; the owner column
+above stays `_pending_` until the owner says one word per tool.
+
+What the words mean:
+
+- **adopt** — the tool is a 2027 standard. A follow-up band may flip
+  defaults, CI and AGENTS/canon text to match; new code uses it by default.
+- **partial** — standard only inside the named scope (one product, one
+  feature flag, one surface). No ecosystem-wide default; widening the scope
+  needs its own measured band per product.
+- **defer** — not a standard now, nothing gets wired. Revisit only when the
+  named trigger fires (artifact exists, agentic surface lands, new numbers).
+
+| Tool | State today | Recommendation | If the owner agrees, the next band is |
+|---|---|---|---|
+| Serde | 15/15 products; lock on 1.0.230, 1.0.229 yanked | adopt | none — baseline already; just never pin the yanked release |
+| Hyper | transitive substrate in 10/15 via axum; hub WS loop is the documented exception | adopt | none — no direct dependency, no second server stack |
+| Topcoat | `=0.12.1` in 7/15; GSV hub default-on since GSV-UI-4; plugins default off; 3 web surfaces unwrapped | partial | per-plugin parity → flip bands (poolAI TC-9c first); wrap rebook/sport-forcast/mesh-node in their own bands |
+| Moka | optional `chunk-cache-moka` (`=0.12.16`, default off); loses to LRU at the 256 MiB production budget, wins at 8 MiB | partial | none by default; tight-memory products may opt in with their own trace |
+| Rig | sandbox only in poolAI (`=0.47.2`, no production wiring); 0.x churn, overlaps `ModelInterface` | defer (dependency) | if agentic tool-calling lands: small in-repo tool/agent-loop trait first, Rig re-evaluated then |
+| Blaze | not installed; no x86_64 artifact for Windows or Linux (aarch64 mac/linux only) | defer/blocked | re-open RS27-4 measurement when an x86_64 artifact ships; never CI default without a new owner gate |
+
+Owner's remaining move — one word per line (`adopt` / `partial` / `defer`):
+
+```text
+Serde:   ___
+Hyper:   ___
+Topcoat: ___
+Moka:    ___
+Rig:     ___
+Blaze:   ___
+```
+
+### Linux CI design (ready to enable, NOT enabled)
+
+RS27 forbids a CI change before the RS27-5 owner gate, so **no workflow
+file exists and none is added by this brief**. The design below is ready
+to land as one band the moment the owner says go (it does not depend on
+any single tool verdict; Blaze stays out of CI regardless).
+
+Shape: thin YAML glue, all logic in Rust (`cargo xtask`), matching the
+ratio canon — the workflow only checks out, installs the toolchain,
+restores cache and calls one xtask command.
+
+- File (future band): `.github/workflows/linux-ci.yml`, the only YAML.
+- Triggers: `push` to `main` / `linux-port`, `pull_request`,
+  `workflow_dispatch`. `concurrency` group per ref with
+  `cancel-in-progress: true`; `permissions: contents: read`; no secrets
+  (hermetic tests, no `data/*` needed).
+- Runner: `ubuntu-latest` (x86_64 Linux). `rust-toolchain.toml` pins
+  `stable-x86_64-pc-windows-gnu` for the owner's MSYS2 box, so CI must
+  override, not edit the pin: `RUSTUP_TOOLCHAIN=stable-x86_64-unknown-linux-gnu`
+  (components `rustfmt`, `clippy`).
+- Cache: `Swatinem/rust-cache` (registry + git + `target/`, keyed on
+  `Cargo.lock` + toolchain). No sccache until numbers say so.
+- One job, fail-fast, logic in a new `cargo xtask ci` subcommand (`.rs`,
+  added in the enabling band) running in order:
+  1. `cargo fmt --all -- --check`
+  2. `cargo clippy --all-targets` (warnings policy = owner's word at enable time)
+  3. `cargo test --locked`
+  4. ratio: `cargo run --bin gsv-loc-audit -- --stretch-96`
+  5. `cargo deny check` (both windows-gnu and linux-gnu graphs, per `deny.toml`)
+- The YAML stays ~30 lines: checkout → toolchain → cache →
+  `cargo xtask ci`. Step list, flags and ordering live in xtask so the
+  same gate runs identically on the owner's box and in CI.
+- Rollback = delete the workflow file; nothing else changes.
 
 ## Constraints
 
 - One product per band, one commit, evidence numbers in the ticket.
-- No toolchain flip, no CI change, no default change before RS27-5.
+- No toolchain flip, no CI change, no default change before RS27-5
+  (sole exception, already taken: the GSV-hub Topcoat flip under the
+  separate GSV-UI-4 owner decision, 2026-12-17).
 - Blaze and Rig are 0.x/high-blast-radius: exact pins, sandbox or measurement
   only, rollback documented in the ticket before starting.
 - Topcoat work continues in its own bands (GSV-UI-3/4, TC-9); this plan only

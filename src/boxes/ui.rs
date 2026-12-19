@@ -212,6 +212,7 @@ pub const UI_GROUPS: [UiGroup; 4] = [
         cards: &[
             "about",
             "health",
+            "sysmon",
             "products",
             "fingerprints",
             "ranks",
@@ -260,6 +261,8 @@ pub const UI_GROUPS: [UiGroup; 4] = [
             "rust-intel",
             "keep-live",
             "vdc",
+            "wgpu-cluster",
+            "mds",
         ],
     },
 ];
@@ -2826,6 +2829,266 @@ pub fn render_vdc(d: &Value) -> String {
     out
 }
 
+/// WebGPU mesh cluster card (`wgpu::mesh_wire`): peers alive/ready, task
+/// queue with backpressure headroom, and the dead-letter (`failed`) count.
+/// The worker page itself stays at `/wgpu`; this is the dashboard summary.
+pub fn render_wgpu_cluster(d: &Value) -> String {
+    if let Some(msg) = not_ok(d) {
+        return err_html(&msg);
+    }
+    if d.get("peers").is_none() {
+        return empty_html("wgpu cluster");
+    }
+    let peers = arr(&d["peers"]);
+    let alive = peers.iter().filter(|p| b(&p["alive"])).count();
+    let ready = peers.iter().filter(|p| b(&p["ready"])).count();
+    let failed = u(&d["failed"]);
+    let queue = &d["queue"];
+    let mut out = format!(
+        "<div class='dim'>wgpu cluster · peers {} (alive {alive} · ready {ready}) · tasks queued {} · claimed {} · done {} · dead-letter {}</div>",
+        peers.len(),
+        u(&d["queued"]),
+        u(&d["claimed"]),
+        u(&d["done"]),
+        pill(
+            if failed > 0 { "warn" } else { "ok" },
+            &format!("failed {failed}")
+        ),
+    );
+    out.push_str(&format!(
+        "<div class='dim'>queue {}/{} live · headroom {} · max requeue {} · lease {}s · poll {}s · <a href='/wgpu'>open worker page /wgpu</a></div>",
+        u(&queue["live"]),
+        u(&queue["cap"]),
+        u(&queue["headroom"]),
+        u(&queue["max_requeue_attempts"]),
+        u(&d["lease_secs"]),
+        u(&d["poll_secs"]),
+    ));
+    let best = &d["best_peer"];
+    if !best.is_null() {
+        let adapter = s(&best["adapter"]);
+        out.push_str(&format!(
+            "<div class='dim'>best peer {} · {} · {:.1} MFLOPS</div>",
+            best["peer_id"]
+                .as_u64()
+                .map(|id| id.to_string())
+                .unwrap_or_else(|| "—".into()),
+            esc(if adapter.is_empty() { "—" } else { &adapter }),
+            f(&best["mflops_max"]),
+        ));
+    }
+    if peers.is_empty() {
+        out.push_str(
+            "<div class='dim'>no peers yet — open <a href='/wgpu'>/wgpu</a> on a phone or PC browser to join the mesh</div>",
+        );
+        return out;
+    }
+    let rows: Vec<Vec<String>> = peers
+        .iter()
+        .take(12)
+        .map(|p| {
+            let adapter = s(&p["adapter"]);
+            let class = s(&p["device_class"]);
+            vec![
+                p["peer_id"]
+                    .as_u64()
+                    .map(|id| id.to_string())
+                    .unwrap_or_else(|| "—".into()),
+                esc(if adapter.is_empty() { "—" } else { &adapter }),
+                esc(if class.is_empty() { "unknown" } else { &class }),
+                format!(
+                    "<span class='{}'>{}</span>",
+                    if b(&p["alive"]) { "ok" } else { "dim" },
+                    b(&p["alive"])
+                ),
+                format!(
+                    "<span class='{}'>{}</span>",
+                    if b(&p["ready"]) { "ok" } else { "dim" },
+                    b(&p["ready"])
+                ),
+                format!("{}/{}", u(&p["proofs_fresh"]), u(&p["proofs_total"])),
+                p["latency_ms"]
+                    .as_f64()
+                    .map(|ms| format!("{ms:.1} ms"))
+                    .unwrap_or_else(|| "—".into()),
+                format!("{} s", u(&p["age_secs"])),
+            ]
+        })
+        .collect();
+    out.push_str(&tab(
+        &[
+            "peer",
+            "adapter",
+            "class",
+            "alive",
+            "ready",
+            "proofs fresh/total",
+            "latency",
+            "age",
+        ],
+        rows,
+    ));
+    if peers.len() > 12 {
+        out.push_str(&format!(
+            "<div class='dim'>+{} more peers on /wgpu</div>",
+            peers.len() - 12
+        ));
+    }
+    out
+}
+
+/// Host monitor card (`sysmon::wire`, same payload as `/api/sys/metrics`):
+/// hub cpu/ram/disk plus the top-RSS processes the wire really reports.
+pub fn render_sysmon(d: &Value) -> String {
+    if let Some(msg) = not_ok(d) {
+        return err_html(&msg);
+    }
+    let hub = &d["hub"];
+    if hub.is_null() {
+        return empty_html("sysmon");
+    }
+    let version = s(&hub["version"]);
+    let mut out = format!(
+        "<div class='dim'>sysmon · cpu {:.1}% ({} cpus · {} physical) · ram {}/{} MB (load {}%) · uptime {} s · version {}</div>",
+        f(&hub["cpu_pct"]),
+        u(&hub["ncpus"]),
+        u(&hub["physical_cores"]),
+        u(&hub["ram_used_mb"]),
+        u(&hub["ram_total_mb"]),
+        u(&hub["ram_load_pct"]),
+        u(&hub["uptime_secs"]),
+        esc(if version.is_empty() {
+            "unknown"
+        } else {
+            &version
+        }),
+    );
+    if let (Some(free), Some(total)) = (hub["disk_free_gb"].as_f64(), hub["disk_total_gb"].as_f64())
+    {
+        let used = hub["disk_used_pct"]
+            .as_f64()
+            .map(|v| format!("{v:.1}% used"))
+            .unwrap_or_else(|| "used —".into());
+        let read = hub["disk_read_mbps"]
+            .as_f64()
+            .map(|v| format!("read {v:.1} MB/s"))
+            .unwrap_or_else(|| "read —".into());
+        out.push_str(&format!(
+            "<div class='dim'>disk {free:.1}/{total:.1} GB free · {used} · {read} · full panel <a href='/sys'>/sys</a></div>"
+        ));
+    }
+    let mesh = &d["mesh"];
+    if !mesh.is_null() {
+        out.push_str(&format!(
+            "<div class='dim'>mesh peers alive {}/{} · ready {} · tasks done {} · failed {}</div>",
+            u(&mesh["alive"]),
+            u(&mesh["total"]),
+            u(&mesh["ready_alive"]),
+            u(&mesh["tasks_done"]),
+            u(&mesh["tasks_failed"]),
+        ));
+    }
+    let top = arr(&hub["top_rss"]);
+    if top.is_empty() {
+        out.push_str("<div class='dim'>top processes — none reported</div>");
+        return out;
+    }
+    let rows: Vec<Vec<String>> = top
+        .iter()
+        .map(|p| {
+            vec![
+                u(&p["pid"]).to_string(),
+                esc(&s(&p["name"])),
+                format!("{} MB", u(&p["rss_mb"])),
+            ]
+        })
+        .collect();
+    out.push_str("<div class='dim'>top processes by RSS</div>");
+    out.push_str(&tab(&["pid", "name", "rss"], rows));
+    out
+}
+
+/// MDS probe card (`mds::wire`, same payload as `/api/mds`): memory sample,
+/// repo disk report, and the xor-fold speed probe.
+pub fn render_mds(d: &Value) -> String {
+    if let Some(msg) = not_ok(d) {
+        return err_html(&msg);
+    }
+    if d.get("memory").is_none() && d.get("disk").is_none() && d.get("speed").is_none() {
+        return empty_html("mds");
+    }
+    let mem = &d["memory"];
+    let disk = &d["disk"];
+    let speed = &d["speed"];
+    let name = s(&d["name"]);
+    let mut out = format!(
+        "<div class='dim'>{} · memory sample {} B in {} ns · speed {} {} iters · {} ns/iter</div>",
+        esc(if name.is_empty() { "gsv-mds" } else { &name }),
+        u(&mem["sample_bytes"]),
+        u(&mem["alloc_ns"]),
+        esc(&s(&speed["label"])),
+        u(&speed["iters"]),
+        u(&speed["ns_per_iter"]),
+    );
+    let os_ram = match (
+        mem["total_bytes"].as_u64(),
+        mem["avail_bytes"].as_u64(),
+        mem["load_pct"].as_u64(),
+    ) {
+        (Some(total), Some(avail), Some(load)) => format!(
+            "{} MB avail / {} MB total · load {load}%",
+            avail / (1024 * 1024),
+            total / (1024 * 1024)
+        ),
+        _ => "—".into(),
+    };
+    let free = disk["free_gb"]
+        .as_u64()
+        .map(|v| format!("{v} GB"))
+        .unwrap_or_else(|| "—".into());
+    let repo = s(&disk["repo"]);
+    let notes = arr(&disk["notes"]);
+    out.push_str(&tab(
+        &["field", "value"],
+        vec![
+            vec!["os ram".into(), os_ram],
+            vec![
+                "repo".into(),
+                esc(if repo.is_empty() { "—" } else { &repo }),
+            ],
+            vec!["disk free".into(), free],
+            vec![
+                "target".into(),
+                format!(
+                    "{} MB (max {} GB)",
+                    u(&disk["target_mb"]),
+                    u(&disk["max_target_gb"])
+                ),
+            ],
+            vec![
+                "disk ok".into(),
+                format!(
+                    "<span class='{}'>{}</span>",
+                    if b(&disk["ok"]) && !b(&disk["violation"]) {
+                        "ok"
+                    } else {
+                        "warn"
+                    },
+                    b(&disk["ok"]) && !b(&disk["violation"])
+                ),
+            ],
+        ],
+    ));
+    if !notes.is_empty() {
+        let joined: Vec<String> = notes.iter().map(s).collect();
+        out.push_str(&format!(
+            "<div class='dim'>notes: {}</div>",
+            esc(&joined.join("; "))
+        ));
+    }
+    out
+}
+
 /// Service Worker shell-cache card (`/api/sw`).
 pub fn render_sw(d: &Value) -> String {
     if let Some(msg) = not_ok(d) {
@@ -3298,12 +3561,15 @@ pub fn render_card(name: &str, d: &Value) -> Option<String> {
         "about" => Some(crate::boxes::guide::render_about(d)),
         "keep-live" => Some(render_keep_live(d)),
         "vdc" => Some(render_vdc(d)),
+        "wgpu-cluster" => Some(render_wgpu_cluster(d)),
+        "sysmon" => Some(render_sysmon(d)),
+        "mds" => Some(render_mds(d)),
         _ => None,
     }
 }
 
 /// Server-rendered card names (stable contract for `/api/ui/card/:name`).
-pub const CARD_NAMES: [&str; 45] = [
+pub const CARD_NAMES: [&str; 48] = [
     "tracker",
     "sli",
     "toolchain",
@@ -3349,6 +3615,9 @@ pub const CARD_NAMES: [&str; 45] = [
     "about",
     "keep-live",
     "vdc",
+    "wgpu-cluster",
+    "sysmon",
+    "mds",
 ];
 
 /// Galaxy backdrop card body (SVG-backed visual).
@@ -3415,11 +3684,19 @@ fn render_rss_ticker(d: &Value) -> String {
         let title = s(&it["title"]);
         let status = s(&it["status"]);
         let cls = if status == "closed" { "closed" } else { "open" };
-        let title_attr = esc(&format!("{id}: {title}"));
+        let summary = s(&it["summary"]);
+        let action = if status.is_empty() {
+            title.clone()
+        } else if title.is_empty() {
+            status.clone()
+        } else {
+            format!("{status} · {title}")
+        };
+        let title_attr = esc(&format!("{id}: {action} {summary}"));
         lis.push_str(&format!(
             "<li class='rss-ticker-item {cls}' title='{title_attr}'><strong>{}</strong><span>{}</span></li>",
             esc(&id),
-            esc(&title)
+            esc(&action)
         ));
     }
     format!("{lis}{lis}")
@@ -3864,6 +4141,93 @@ mod tests {
     }
 
     #[test]
+    fn render_wgpu_sysmon_mds_cards_from_wire_fixtures() {
+        // wgpu-cluster on a mesh_wire-shaped fixture: alive/ready peers,
+        // queue headroom, dead-letter (failed) pill, link to /wgpu.
+        let mesh = serde_json::json!({
+            "ok": true,
+            "peers": [
+                {"peer_id": 7, "adapter": "valhall", "device_class": "phone",
+                 "alive": true, "ready": true, "proofs_fresh": 3, "proofs_total": 9,
+                 "latency_ms": 42.5, "age_secs": 4},
+                {"peer_id": 8, "adapter": null, "device_class": "unknown",
+                 "alive": false, "ready": false, "proofs_fresh": 0, "proofs_total": 1,
+                 "latency_ms": null, "age_secs": 900}
+            ],
+            "queued": 2, "claimed": 1, "done": 40, "failed": 3,
+            "queue": {"cap": 32, "live": 3, "headroom": 29, "max_requeue_attempts": 3},
+            "lease_secs": 30, "poll_secs": 5,
+            "best_peer": {"peer_id": 7, "adapter": "valhall", "mflops_max": 1234.5}
+        });
+        let html = render_card("wgpu-cluster", &mesh).expect("wgpu-cluster renders");
+        assert!(!html.trim().is_empty(), "{html}");
+        assert!(html.contains("alive 1 · ready 1"), "{html}");
+        assert!(html.contains("dead-letter"), "{html}");
+        assert!(html.contains("failed 3"), "{html}");
+        assert!(html.contains("headroom 29"), "{html}");
+        assert!(html.contains("href='/wgpu'"), "{html}");
+        assert!(html.contains("valhall"), "{html}");
+        assert!(html.contains("3/9"), "{html}");
+        let no_peers = serde_json::json!({
+            "ok": true, "peers": [], "queued": 0, "claimed": 0, "done": 0, "failed": 0,
+            "queue": {"cap": 32, "live": 0, "headroom": 32, "max_requeue_attempts": 3},
+            "lease_secs": 30, "poll_secs": 5, "best_peer": null
+        });
+        let html = render_wgpu_cluster(&no_peers);
+        assert!(html.contains("no peers yet"), "{html}");
+        assert!(render_wgpu_cluster(&serde_json::json!({"ok": true}))
+            .contains("wgpu cluster — no data"));
+
+        // sysmon on a sysmon::wire-shaped fixture: cpu/ram/disk + top RSS.
+        let sys = serde_json::json!({
+            "ok": true, "ts": 1, "sample_ms": 500,
+            "hub": {
+                "version": "0.181.0", "uptime_secs": 3600, "cpu_pct": 12.5,
+                "ram_total_mb": 8192, "ram_used_mb": 4096, "ram_load_pct": 50,
+                "disk_free_gb": 100.0, "disk_total_gb": 200.0,
+                "disk_used_pct": 50.0, "disk_read_mbps": 250.0,
+                "ncpus": 8, "physical_cores": 4,
+                "top_rss": [
+                    {"pid": 11, "name": "gsv-server", "rss_mb": 128},
+                    {"pid": 12, "name": "cargo", "rss_mb": 64}
+                ]
+            },
+            "mesh": {"alive": 1, "total": 2, "ready_alive": 1,
+                     "tasks_done": 40, "tasks_failed": 3}
+        });
+        let html = render_card("sysmon", &sys).expect("sysmon renders");
+        assert!(!html.trim().is_empty(), "{html}");
+        assert!(html.contains("cpu 12.5%"), "{html}");
+        assert!(html.contains("ram 4096/8192 MB"), "{html}");
+        assert!(html.contains("disk 100.0/200.0 GB"), "{html}");
+        assert!(html.contains("gsv-server"), "{html}");
+        assert!(html.contains("128 MB"), "{html}");
+        assert!(render_sysmon(&serde_json::json!({"ok": true})).contains("sysmon — no data"));
+
+        // mds on an mds::wire-shaped fixture: memory/disk/speed probes.
+        let mds = serde_json::json!({
+            "ok": true, "name": "gsv-mds",
+            "memory": {"sample_bytes": 1048576, "alloc_ns": 900000,
+                       "total_bytes": 8589934592u64, "avail_bytes": 4294967296u64,
+                       "load_pct": 50},
+            "disk": {"ok": true, "repo": "S:/rust/GSV", "target_dir": "target",
+                     "free_gb": 100, "free_mb": 102400, "target_gb": 40,
+                     "target_mb": 40960, "min_free_gb": 10, "max_target_gb": 80,
+                     "violation": false, "notes": []},
+            "speed": {"label": "xor-fold", "iters": 100000, "ns_per_iter": 2}
+        });
+        let html = render_card("mds", &mds).expect("mds renders");
+        assert!(!html.trim().is_empty(), "{html}");
+        assert!(html.contains("gsv-mds"), "{html}");
+        assert!(html.contains("xor-fold"), "{html}");
+        assert!(html.contains("2 ns/iter"), "{html}");
+        assert!(html.contains("100 GB"), "{html}");
+        assert!(render_mds(&serde_json::json!({"ok": true})).contains("mds — no data"));
+        let err = serde_json::json!({"ok": false, "error": "probe down"});
+        assert!(render_mds(&err).contains("probe down"));
+    }
+
+    #[test]
     fn render_rust_intel_renders_deny_stream() {
         // #C.3: the deny sub-wire renders counts + samples; errors get the err
         // class; a not-installed source degrades to a dim suffix.
@@ -4016,9 +4380,12 @@ mod tests {
         assert!(render_card("about", &d).is_some());
         assert!(render_card("keep-live", &d).is_some());
         assert!(render_card("vdc", &d).is_some());
+        assert!(render_card("wgpu-cluster", &d).is_some());
+        assert!(render_card("sysmon", &d).is_some());
+        assert!(render_card("mds", &d).is_some());
         assert!(render_card("rust-intel", &d).is_some());
         assert!(render_card("nope", &d).is_none());
-        assert_eq!(CARD_NAMES.len(), 45);
+        assert_eq!(CARD_NAMES.len(), 48);
         assert!(CARD_NAMES.contains(&"about"));
         assert!(CARD_NAMES.contains(&"ranks"));
         let chrome = chrome_controls_stylesheet();

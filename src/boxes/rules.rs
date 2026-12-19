@@ -442,13 +442,17 @@ pub fn collect(repo_root: &Path, data_dir: &Path, live_url: Option<&str>) -> Rul
 /// Bench freshness: full RFC3339 or a bare `%Y-%m-%d` date (record-speed
 /// writes the date-only form), age in days must stay ≤ [`BENCH_FRESH_DAYS`].
 fn speed_index_fresh(generated_at: &str) -> bool {
-    let days = match generated_at.parse::<chrono::DateTime<chrono::Utc>>() {
-        Ok(t) => chrono::Utc::now().signed_duration_since(t).num_days(),
-        Err(_) => match chrono::NaiveDate::parse_from_str(generated_at.trim(), "%Y-%m-%d") {
-            Ok(d) => chrono::Utc::now()
-                .date_naive()
-                .signed_duration_since(d)
-                .num_days(),
+    let days = match generated_at.parse::<jiff::Timestamp>() {
+        Ok(t) => jiff::Timestamp::now().duration_since(t).as_secs() / 86_400,
+        Err(_) => match generated_at.trim().parse::<jiff::civil::Date>() {
+            Ok(d) => {
+                jiff::Timestamp::now()
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .date()
+                    .duration_since(d)
+                    .as_secs()
+                    / 86_400
+            }
             Err(_) => return false,
         },
     };
@@ -583,7 +587,7 @@ mod tests {
         let bad = DenyReport {
             ok: true,
             source: "deny".into(),
-            generated_at: chrono::Utc::now().to_rfc3339(),
+            generated_at: jiff::Timestamp::now().to_string(),
             counts: DenySummary {
                 license_errors: 1,
                 ban_errors: 1,
@@ -606,7 +610,8 @@ mod tests {
 
         // Stale cache → advisory (gate stays open).
         let stale = DenyReport {
-            generated_at: (chrono::Utc::now() - chrono::Duration::days(9)).to_rfc3339(),
+            generated_at: (jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 9))
+                .to_string(),
             ..bad.clone()
         };
         // Windows: a just-renamed file can still be held briefly by the
@@ -630,7 +635,7 @@ mod tests {
         let rep = HygieneReport {
             ok: true,
             source: "machete".into(),
-            generated_at: chrono::Utc::now().to_rfc3339(),
+            generated_at: jiff::Timestamp::now().to_string(),
             findings: vec![HygieneFinding {
                 crate_name: "tower-http".into(),
                 reason: String::new(),
@@ -661,7 +666,7 @@ mod tests {
         let rep = WorkflowReport {
             ok: true,
             source: "github-api".into(),
-            generated_at: chrono::Utc::now().to_rfc3339(),
+            generated_at: jiff::Timestamp::now().to_string(),
             findings: vec![WorkflowFinding {
                 source_repo: "rust-lang/ACP".into(),
                 issue_number: 7,
@@ -689,11 +694,11 @@ mod tests {
     #[test]
     fn bench_fresh_accepts_date_only_and_rejects_old() {
         assert!(speed_index_fresh(
-            &chrono::Utc::now().format("%Y-%m-%d").to_string()
+            &jiff::Timestamp::now().strftime("%Y-%m-%d").to_string()
         ));
-        assert!(speed_index_fresh(&chrono::Utc::now().to_rfc3339()));
-        let old = (chrono::Utc::now() - chrono::Duration::days(40))
-            .format("%Y-%m-%d")
+        assert!(speed_index_fresh(&jiff::Timestamp::now().to_string()));
+        let old = (jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 40))
+            .strftime("%Y-%m-%d")
             .to_string();
         assert!(!speed_index_fresh(&old));
         assert!(!speed_index_fresh("not-a-date"));

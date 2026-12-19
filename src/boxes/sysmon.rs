@@ -2,9 +2,12 @@
 //! `GET /sys`, feed at `GET /api/sys/metrics`.
 //!
 //! Honest about each layer's visibility:
-//! - **hub** (`this box`): RAM via `GlobalMemoryStatusEx`, CPU% via
-//!   `GetSystemTimes` sliding delta (first sample = 0), disk via
-//!   `GetDiskFreeSpaceExW`, uptime = process-global, version from `Cargo.toml`.
+//! - **hub** (`this box`): RAM via `GlobalMemoryStatusEx` (Linux:
+//!   `/proc/meminfo`), CPU% via `GetSystemTimes` sliding delta (Linux:
+//!   `/proc/stat`; first sample = 0 either way), disk via
+//!   `GetDiskFreeSpaceExW` (Linux: `statvfs`), top RSS via Toolhelp/PSAPI
+//!   (Linux: `/proc/<pid>/status`), uptime = process-global, version from
+//!   `Cargo.toml`.
 //! - **mesh peers** (browsers — phones / desktop Firefox): adapter string,
 //!   `device_class`, alive iff the lease holds, `mflops_max` / `ops_per_sec_max`
 //!   *as they measured themselves*, `last_task`, per-peer `tasks_done`. Browser
@@ -33,12 +36,14 @@ fn process_uptime() -> Instant {
     *START.get_or_init(Instant::now)
 }
 
+#[cfg(windows)]
 struct CpuSample {
     idle: u64,
     kernel: u64,
     user: u64,
 }
 
+#[cfg(windows)]
 fn cpu_snapshot() -> Option<CpuSample> {
     #[repr(C)]
     #[allow(dead_code)]
@@ -70,11 +75,67 @@ fn cpu_snapshot() -> Option<CpuSample> {
     }
 }
 
+#[cfg(windows)]
 static LAST_CPU: OnceLock<Mutex<(std::time::Instant, u64, u64, u64)>> = OnceLock::new();
 
+/// Parse the aggregate `cpu` line of `/proc/stat` into `(idle_all, total)`
+/// jiffies. `idle_all = idle + iowait`; `total` sums user..steal — guest /
+/// guest_nice are already counted inside user / nice, so they stay out.
+#[cfg(any(target_os = "linux", test))]
+fn parse_proc_stat(text: &str) -> Option<(u64, u64)> {
+    let line = text.lines().find(|l| l.starts_with("cpu "))?;
+    let fields: Vec<u64> = line[3..]
+        .split_whitespace()
+        .take(8)
+        .map(|n| n.parse::<u64>().ok())
+        .collect::<Option<Vec<u64>>>()?;
+    if fields.len() < 8 {
+        return None;
+    }
+    let idle_all = fields[3].saturating_add(fields[4]);
+    let total = fields.iter().fold(0u64, |a, b| a.saturating_add(*b));
+    Some((idle_all, total))
+}
+
+/// Busy % between two `(idle_all, total)` jiffy samples; 0 when the window
+/// carries no ticks (first sample / same instant), mirroring Windows.
+#[cfg(any(target_os = "linux", test))]
+fn cpu_pct_from_delta(prev: (u64, u64), now: (u64, u64)) -> f64 {
+    let total_d = now.1.saturating_sub(prev.1) as f64;
+    if total_d < 1.0 {
+        return 0.0;
+    }
+    let idle_d = now.0.saturating_sub(prev.0) as f64;
+    ((total_d - idle_d).max(0.0) / total_d * 100.0).clamp(0.0, 100.0)
+}
+
+#[cfg(target_os = "linux")]
+static LAST_CPU_LINUX: OnceLock<Mutex<(Instant, u64, u64)>> = OnceLock::new();
+
 fn cpu_pct() -> f64 {
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     return 0.0;
+    #[cfg(target_os = "linux")]
+    {
+        let Some(snap) = std::fs::read_to_string("/proc/stat")
+            .ok()
+            .and_then(|t| parse_proc_stat(&t))
+        else {
+            return 0.0;
+        };
+        let mut last = LAST_CPU_LINUX
+            .get_or_init(|| Mutex::new((Instant::now(), snap.0, snap.1)))
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let dt = last.0.elapsed().as_secs_f64();
+        let pct = cpu_pct_from_delta((last.1, last.2), snap);
+        *last = (Instant::now(), snap.0, snap.1);
+        if dt < 0.001 {
+            0.0
+        } else {
+            pct
+        }
+    }
     #[cfg(windows)]
     {
         let Some(snap) = cpu_snapshot() else {
@@ -145,9 +206,29 @@ fn os_phys() -> Option<(u64, u64, u32, u64, u64)> {
     }
 }
 
+/// Parse `/proc/meminfo` into the `os_phys` tuple. Page-file counters map
+/// to the Windows commit semantics: total = RAM + swap, avail = available
+/// RAM + free swap.
+#[cfg(any(not(windows), test))]
+pub(crate) fn parse_meminfo(text: &str) -> Option<(u64, u64, u32, u64, u64)> {
+    let kb = |key: &str| -> Option<u64> {
+        text.lines()
+            .find_map(|l| l.strip_prefix(key))
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|n| n.parse::<u64>().ok())
+            .map(|n| n * 1024)
+    };
+    let total = kb("MemTotal:")?;
+    let avail = kb("MemAvailable:").unwrap_or(0).min(total);
+    let swap_total = kb("SwapTotal:").unwrap_or(0);
+    let swap_free = kb("SwapFree:").unwrap_or(0).min(swap_total);
+    let load = ((total - avail) * 100).checked_div(total).unwrap_or(0) as u32;
+    Some((total, avail, load, total + swap_total, avail + swap_free))
+}
+
 #[cfg(not(windows))]
 fn os_phys() -> Option<(u64, u64, u32, u64, u64)> {
-    None
+    parse_meminfo(&std::fs::read_to_string("/proc/meminfo").ok()?)
 }
 
 #[cfg(windows)]
@@ -180,12 +261,81 @@ fn disk_free_total(path: &str) -> Option<(u64, u64)> {
     }
 }
 
-#[cfg(not(windows))]
+/// `(free, total)` bytes from raw `statvfs` counters. Free = `f_bavail`
+/// (available to unprivileged callers — the `GetDiskFreeSpaceExW` first-out
+/// semantics), total = `f_blocks`, both scaled by `f_frsize`.
+#[cfg(any(target_os = "linux", test))]
+fn statvfs_free_total(frsize: u64, blocks: u64, bavail: u64) -> Option<(u64, u64)> {
+    if frsize == 0 {
+        return None;
+    }
+    Some((bavail.saturating_mul(frsize), blocks.saturating_mul(frsize)))
+}
+
+/// Linux disk probe via libc `statvfs` declared directly (same FFI style as
+/// the kernel32 calls above) — no new crate dependency. Layout is the
+/// glibc/musl `struct statvfs` on 64-bit targets; other non-Windows targets
+/// keep the honest `None` stub below.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+fn disk_free_total(path: &str) -> Option<(u64, u64)> {
+    #[repr(C)]
+    #[allow(dead_code)]
+    struct Statvfs {
+        f_bsize: u64,
+        f_frsize: u64,
+        f_blocks: u64,
+        f_bfree: u64,
+        f_bavail: u64,
+        f_files: u64,
+        f_ffree: u64,
+        f_favail: u64,
+        f_fsid: u64,
+        f_flag: u64,
+        f_namemax: u64,
+        f_spare: [i32; 6],
+    }
+    extern "C" {
+        fn statvfs(path: *const std::ffi::c_char, buf: *mut Statvfs) -> i32;
+    }
+    let c_path = std::ffi::CString::new(path).ok()?;
+    let mut buf = Statvfs {
+        f_bsize: 0,
+        f_frsize: 0,
+        f_blocks: 0,
+        f_bfree: 0,
+        f_bavail: 0,
+        f_files: 0,
+        f_ffree: 0,
+        f_favail: 0,
+        f_fsid: 0,
+        f_flag: 0,
+        f_namemax: 0,
+        f_spare: [0; 6],
+    };
+    // Safety: `c_path` is NUL-terminated and outlives the call; `buf` is a
+    // plain repr(C) POD matching the 64-bit glibc/musl layout.
+    let ok = unsafe { statvfs(c_path.as_ptr(), &mut buf) };
+    if ok != 0 {
+        None
+    } else {
+        statvfs_free_total(buf.f_frsize, buf.f_blocks, buf.f_bavail)
+    }
+}
+
+#[cfg(all(
+    not(windows),
+    not(all(target_os = "linux", target_pointer_width = "64"))
+))]
 fn disk_free_total(_path: &str) -> Option<(u64, u64)> {
     None
 }
 
 fn drive_root(repo_root: &Path) -> String {
+    // Off Windows there is no drive letter: statvfs must probe the repo's
+    // own mount, not `/` (a different, often tiny, overlay filesystem).
+    if !cfg!(windows) {
+        return repo_root.to_string_lossy().to_string();
+    }
     let s = repo_root.to_string_lossy();
     let mut root = s.to_string();
     for cand in ["\\", "/"] {
@@ -241,9 +391,60 @@ fn host_sys_info() -> (u32, u32) {
     (ncpus, physical)
 }
 
+/// Parse `/proc/cpuinfo` into `(logical, physical)`. Logical = `processor`
+/// stanzas; physical = unique `(physical id, core id)` pairs (the topology
+/// the kernel actually reports — no hyper-threading guess). Stanzas without
+/// topology fields (some ARM boards) fall back to physical = logical.
+#[cfg(any(not(windows), test))]
+fn parse_cpuinfo(text: &str) -> Option<(u32, u32)> {
+    let mut logical = 0u32;
+    let mut pairs: Vec<(u32, u32)> = Vec::new();
+    let mut phys_id: Option<u32> = None;
+    for line in text.lines() {
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        let value = value.trim();
+        match key.trim() {
+            "processor" => {
+                logical += 1;
+                phys_id = None;
+            }
+            "physical id" => phys_id = value.parse().ok(),
+            "core id" => {
+                if let (Some(p), Ok(c)) = (phys_id, value.parse::<u32>()) {
+                    if !pairs.contains(&(p, c)) {
+                        pairs.push((p, c));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if logical == 0 {
+        return None;
+    }
+    let physical = if pairs.is_empty() {
+        logical
+    } else {
+        (pairs.len() as u32).min(logical).max(1)
+    };
+    Some((logical, physical))
+}
+
 #[cfg(not(windows))]
 fn host_sys_info() -> (u32, u32) {
-    (0, 0)
+    if let Ok(text) = std::fs::read_to_string("/proc/cpuinfo") {
+        if let Some(info) = parse_cpuinfo(&text) {
+            return info;
+        }
+    }
+    // Non-Linux fallback: std knows the logical count; physical unknown,
+    // so report the same number rather than inventing a topology.
+    let logical = std::thread::available_parallelism()
+        .map(|n| n.get() as u32)
+        .unwrap_or(0);
+    (logical, logical)
 }
 
 /// Commit status inferred from `GlobalMemoryStatusEx` page-file counters.
@@ -259,9 +460,42 @@ fn commit_stats() -> Option<(u64, u64)> {
     })
 }
 
+/// Parse the kernel's own commit accounting from `/proc/meminfo`:
+/// `(Committed_AS, CommitLimit)` in MiB — the Linux counterpart of the
+/// Windows page-file commit counters above. `None` when the fields are
+/// absent (some kernels/configs), so the caller can fall back.
+#[cfg(any(not(windows), test))]
+fn parse_commit_stats(text: &str) -> Option<(u64, u64)> {
+    let kb = |key: &str| -> Option<u64> {
+        text.lines()
+            .find_map(|l| l.strip_prefix(key))
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|n| n.parse::<u64>().ok())
+    };
+    let limit_kb = kb("CommitLimit:")?;
+    let used_kb = kb("Committed_AS:")?;
+    if limit_kb == 0 {
+        return None;
+    }
+    Some((used_kb / 1024, limit_kb / 1024))
+}
+
 #[cfg(not(windows))]
 fn commit_stats() -> Option<(u64, u64)> {
-    None
+    if let Ok(text) = std::fs::read_to_string("/proc/meminfo") {
+        if let Some(stats) = parse_commit_stats(&text) {
+            return Some(stats);
+        }
+    }
+    // Fallback: same page-file semantics as Windows, from the meminfo
+    // mapping in `parse_meminfo` (total = RAM + swap, avail = available
+    // RAM + free swap).
+    os_phys().map(|(_, _, _, total_pf, avail_pf)| {
+        let total = total_pf / (1024 * 1024);
+        let free = avail_pf / (1024 * 1024);
+        let used = total.saturating_sub(free);
+        (used, total)
+    })
 }
 
 /// Top N processes by working-set RSS — top offenders for hub RAM pressure.
@@ -389,16 +623,6 @@ fn top_rss_processes(limit: usize) -> Vec<Value> {
         .collect()
 }
 
-#[cfg(not(windows))]
-fn host_sys_info() -> (u32, u32) {
-    (0, 0)
-}
-
-#[cfg(not(windows))]
-fn commit_stats() -> Option<(u64, u64)> {
-    None
-}
-
 // ───────────────── WAN/LAN probes (cached) ─────────────────
 
 /// One Wi-Fi uplink row from `netsh wlan show interfaces` (this box).
@@ -416,6 +640,7 @@ struct WifiLink {
 }
 
 /// Parse `netsh wlan show interfaces` output into one link row (first interface).
+#[cfg(any(windows, test))]
 fn parse_wifi_link(output: &str) -> Option<WifiLink> {
     let mut link = WifiLink::default();
     let mut found = false;
@@ -451,6 +676,7 @@ fn parse_wifi_link(output: &str) -> Option<WifiLink> {
 }
 
 /// `ipconfig` rows: (interface name, IPv4, subnet mask).
+#[cfg(any(windows, test))]
 fn parse_ipconfig(output: &str) -> Vec<(String, String, String)> {
     fn flush(
         iface: &mut String,
@@ -570,7 +796,78 @@ fn probe_lan_interfaces() -> LanList {
         .unwrap_or_default()
 }
 
-#[cfg(not(windows))]
+/// One LAN row from raw `getifaddrs` fields, or `None` for loopback/down/
+/// unspecified entries. Virtual adapters (docker/veth/hotspot) stay listed,
+/// matching the Windows `ipconfig` inventory.
+#[cfg(any(target_os = "linux", test))]
+fn lan_row(name: &str, flags: u32, ip: [u8; 4], mask: [u8; 4]) -> Option<(String, String, String)> {
+    const IFF_UP: u32 = 0x1;
+    const IFF_LOOPBACK: u32 = 0x8;
+    if flags & IFF_UP == 0 || flags & IFF_LOOPBACK != 0 || ip == [0, 0, 0, 0] || ip[0] == 127 {
+        return None;
+    }
+    let fmt = |a: [u8; 4]| format!("{}.{}.{}.{}", a[0], a[1], a[2], a[3]);
+    Some((name.to_string(), fmt(ip), fmt(mask)))
+}
+
+/// Linux LAN inventory via libc `getifaddrs` declared directly (same FFI
+/// style as `statvfs` above) — no external `ip`/`nmcli` dependency.
+#[cfg(target_os = "linux")]
+fn probe_lan_interfaces() -> LanList {
+    #[repr(C)]
+    struct Ifaddrs {
+        next: *mut Ifaddrs,
+        name: *const std::ffi::c_char,
+        flags: u32,
+        addr: *mut Sockaddr,
+        netmask: *mut Sockaddr,
+        ifu: *mut std::ffi::c_void,
+        data: *mut std::ffi::c_void,
+    }
+    #[repr(C)]
+    struct Sockaddr {
+        family: u16,
+        port: u16,
+        addr: [u8; 4],
+        zero: [u8; 8],
+    }
+    extern "C" {
+        fn getifaddrs(ifap: *mut *mut Ifaddrs) -> i32;
+        fn freeifaddrs(ifa: *mut Ifaddrs);
+    }
+    const AF_INET: u16 = 2;
+    let mut head: *mut Ifaddrs = std::ptr::null_mut();
+    // Safety: getifaddrs allocates the list; every pointer is checked
+    // before deref and the list is freed exactly once below.
+    if unsafe { getifaddrs(&mut head) } != 0 || head.is_null() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut cur = head;
+    while !cur.is_null() {
+        let entry = unsafe { &*cur };
+        if !entry.addr.is_null() && !entry.netmask.is_null() && !entry.name.is_null() {
+            let addr = unsafe { &*entry.addr };
+            let mask = unsafe { &*entry.netmask };
+            if addr.family == AF_INET {
+                let name = unsafe { std::ffi::CStr::from_ptr(entry.name) }
+                    .to_string_lossy()
+                    .to_string();
+                if let Some(row) = lan_row(&name, entry.flags, addr.addr, mask.addr) {
+                    if !out.contains(&row) {
+                        out.push(row);
+                    }
+                }
+            }
+        }
+        cur = entry.next;
+    }
+    unsafe { freeifaddrs(head) };
+    out.sort();
+    out
+}
+
+#[cfg(all(not(windows), not(target_os = "linux")))]
 fn probe_lan_interfaces() -> LanList {
     Vec::new()
 }
@@ -600,11 +897,17 @@ fn disk_read_speed_cached() -> Option<f64> {
 fn probe_disk_read_speed() -> Option<f64> {
     use std::io::{Read, Seek, SeekFrom};
     // Fixed in-repo artifact — present in every checkout of this crate.
-    const PROBE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/debug/gsv-server.exe");
-    if !std::path::Path::new(PROBE).exists() {
+    const PROBE_EXE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/debug/gsv-server.exe");
+    const PROBE_PLAIN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/debug/gsv-server");
+    let probe = if cfg!(windows) {
+        PROBE_EXE
+    } else {
+        PROBE_PLAIN
+    };
+    if !std::path::Path::new(probe).exists() {
         return None;
     }
-    let mut f = std::fs::File::open(PROBE).ok()?;
+    let mut f = std::fs::File::open(probe).ok()?;
     let len = f.metadata().ok()?.len();
     if len < 2 * 1024 * 1024 {
         return None;
@@ -623,7 +926,65 @@ fn probe_disk_read_speed() -> Option<f64> {
     }
 }
 
-#[cfg(not(windows))]
+/// Parse `/proc/<pid>/status` into `(name, rss_bytes)`. `VmRSS` is exact
+/// resident set in kB — no page-size guessing via `statm`. Kernel threads
+/// carry no `VmRSS` and parse to `None` (their RSS is 0 anyway).
+#[cfg(any(target_os = "linux", test))]
+fn parse_proc_status(text: &str) -> Option<(String, u64)> {
+    let mut name: Option<String> = None;
+    let mut rss_bytes: Option<u64> = None;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("Name:") {
+            name = Some(rest.trim().to_string());
+        } else if let Some(rest) = line.strip_prefix("VmRSS:") {
+            rss_bytes = rest
+                .split_whitespace()
+                .next()
+                .and_then(|n| n.parse::<u64>().ok())
+                .map(|kb| kb * 1024);
+        }
+    }
+    match (name, rss_bytes) {
+        (Some(n), Some(r)) if !n.is_empty() => Some((n, r)),
+        _ => None,
+    }
+}
+
+/// Linux twin of the Toolhelp/PSAPI walk above: numeric `/proc` entries,
+/// same `{pid, name, rss_mb}` row shape, sorted by RSS descending.
+/// Processes that exit mid-scan (or hide behind `hidepid`) are skipped.
+#[cfg(target_os = "linux")]
+fn top_rss_processes(limit: usize) -> Vec<Value> {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    let mut rows: Vec<(u32, String, u64)> = Vec::new();
+    for entry in entries.flatten() {
+        let file_name = entry.file_name();
+        let Some(pid) = file_name.to_str().and_then(|s| s.parse::<u32>().ok()) else {
+            continue;
+        };
+        let Ok(status) = std::fs::read_to_string(format!("/proc/{pid}/status")) else {
+            continue;
+        };
+        if let Some((name, rss)) = parse_proc_status(&status) {
+            rows.push((pid, name, rss));
+        }
+    }
+    rows.sort_by_key(|r| std::cmp::Reverse(r.2));
+    rows.into_iter()
+        .take(limit)
+        .map(|(pid, name, rss)| {
+            json!({
+                "pid": pid,
+                "name": name,
+                "rss_mb": rss / (1024 * 1024),
+            })
+        })
+        .collect()
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn top_rss_processes(_limit: usize) -> Vec<Value> {
     Vec::new()
 }
@@ -1193,6 +1554,159 @@ mod s_tests {
         } else {
             panic!("os_phys None (GlobalMemoryStatusEx failed)");
         }
+    }
+
+    #[test]
+    fn parse_meminfo_maps_commit_semantics() {
+        let text = "MemTotal:       16384000 kB\nMemFree:         1024000 kB\n\
+                    MemAvailable:    8192000 kB\nSwapTotal:       4194304 kB\n\
+                    SwapFree:        4194304 kB\n";
+        let (total, avail, load, pf_total, pf_avail) = parse_meminfo(text).expect("meminfo parses");
+        assert_eq!(total, 16_384_000 * 1024);
+        assert_eq!(avail, 8_192_000 * 1024);
+        assert_eq!(load, 50);
+        assert_eq!(pf_total, total + 4_194_304 * 1024);
+        assert_eq!(pf_avail, avail + 4_194_304 * 1024);
+        assert!(parse_meminfo("").is_none());
+    }
+
+    #[test]
+    fn parse_cpuinfo_counts_logical_and_physical() {
+        // 2 sockets x 2 cores x 2 threads = 8 logical, 4 physical.
+        let mut text = String::new();
+        for cpu in 0..8 {
+            text.push_str(&format!(
+                "processor\t: {cpu}\nphysical id\t: {}\ncore id\t\t: {}\n\n",
+                cpu / 4,
+                (cpu / 2) % 2
+            ));
+        }
+        assert_eq!(parse_cpuinfo(&text), Some((8, 4)));
+        // No topology fields (ARM shape): physical falls back to logical.
+        assert_eq!(
+            parse_cpuinfo("processor\t: 0\nprocessor\t: 1\n"),
+            Some((2, 2))
+        );
+        assert!(parse_cpuinfo("").is_none());
+        assert!(parse_cpuinfo("model name\t: x\n").is_none());
+    }
+
+    #[test]
+    fn parse_commit_stats_reads_kernel_accounting() {
+        let text = "MemTotal:       16384000 kB\nCommitLimit:     5143480 kB\n\
+                    Committed_AS:    3321804 kB\n";
+        assert_eq!(
+            parse_commit_stats(text),
+            Some((3321804 / 1024, 5143480 / 1024))
+        );
+        // Missing fields / zero limit -> None, caller falls back to RAM+swap.
+        assert!(parse_commit_stats("MemTotal: 16384000 kB\n").is_none());
+        assert!(parse_commit_stats("CommitLimit: 0 kB\nCommitted_AS: 1 kB\n").is_none());
+        assert!(parse_commit_stats("").is_none());
+    }
+
+    #[test]
+    fn parse_proc_stat_sums_idle_and_total_without_guest() {
+        // user nice system idle iowait irq softirq steal guest guest_nice
+        let text = "cpu  100 10 50 800 40 5 5 0 30 3\ncpu0 50 5 25 400 20 2 3 0 15 1\n";
+        let (idle, total) = parse_proc_stat(text).expect("aggregate cpu line parses");
+        assert_eq!(idle, 840);
+        assert_eq!(total, 1010);
+        assert!(parse_proc_stat("cpu0 1 2 3 4 5 6 7 8\n").is_none());
+        assert!(parse_proc_stat("cpu  1 2 3\n").is_none());
+        assert!(parse_proc_stat("").is_none());
+    }
+
+    #[test]
+    fn cpu_pct_from_delta_matches_windows_semantics() {
+        // 200 ticks elapsed, 50 of them idle → 75% busy.
+        assert_eq!(cpu_pct_from_delta((840, 1010), (890, 1210)), 75.0);
+        // First sample / no elapsed ticks → honest 0, never NaN.
+        assert_eq!(cpu_pct_from_delta((840, 1010), (840, 1010)), 0.0);
+        // Counter reset (reboot) saturates instead of wrapping.
+        assert_eq!(cpu_pct_from_delta((840, 1010), (10, 20)), 0.0);
+        assert_eq!(cpu_pct_from_delta((0, 0), (0, 100)), 100.0);
+    }
+
+    #[test]
+    fn statvfs_free_total_scales_by_frsize() {
+        assert_eq!(
+            statvfs_free_total(4096, 1_966_080, 1_952_886),
+            Some((1_952_886 * 4096, 1_966_080 * 4096))
+        );
+        assert!(statvfs_free_total(0, 100, 50).is_none());
+        // Absurd counters saturate instead of overflowing.
+        assert_eq!(
+            statvfs_free_total(u64::MAX, 2, 2),
+            Some((u64::MAX, u64::MAX))
+        );
+    }
+
+    #[test]
+    fn parse_proc_status_reads_name_and_vmrss() {
+        let text = "Name:\tgsv-server\nState:\tS (sleeping)\nPid:\t4242\n\
+                    VmPeak:\t  500000 kB\nVmRSS:\t  131072 kB\nThreads:\t9\n";
+        assert_eq!(
+            parse_proc_status(text),
+            Some(("gsv-server".to_string(), 131_072 * 1024))
+        );
+        // Kernel thread shape: no VmRSS → None, not a fake zero row.
+        assert!(parse_proc_status("Name:\tkthreadd\nState:\tS (sleeping)\n").is_none());
+        assert!(parse_proc_status("VmRSS:\t1024 kB\n").is_none());
+        assert!(parse_proc_status("").is_none());
+    }
+
+    #[test]
+    fn lan_row_filters_loopback_and_down() {
+        assert_eq!(
+            lan_row("eth0", 0x1, [192, 168, 1, 10], [255, 255, 255, 0]),
+            Some((
+                "eth0".to_string(),
+                "192.168.1.10".to_string(),
+                "255.255.255.0".to_string()
+            ))
+        );
+        // Loopback flag, loopback address, down iface, unspecified: all out.
+        assert!(lan_row("lo", 0x1 | 0x8, [127, 0, 0, 1], [255, 0, 0, 0]).is_none());
+        assert!(lan_row("eth0", 0x1, [127, 0, 0, 2], [255, 0, 0, 0]).is_none());
+        assert!(lan_row("eth0", 0x0, [192, 168, 1, 10], [255, 255, 255, 0]).is_none());
+        assert!(lan_row("eth0", 0x1, [0, 0, 0, 0], [0, 0, 0, 0]).is_none());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_probes_answer_on_this_box() {
+        let (free, total) = disk_free_total("/").expect("statvfs / answers");
+        assert!(total > 0 && free <= total, "free={free} total={total}");
+        assert!(disk_free_total("/nonexistent-gsv-probe").is_none());
+        let pct = cpu_pct();
+        assert!((0.0..=100.0).contains(&pct), "cpu_pct={pct}");
+        let top = top_rss_processes(8);
+        assert!(!top.is_empty(), "top_rss empty on a live /proc");
+        let rss: Vec<u64> = top
+            .iter()
+            .map(|r| r["rss_mb"].as_u64().expect("rss_mb numeric"))
+            .collect();
+        assert!(
+            rss.windows(2).all(|w| w[0] >= w[1]),
+            "top_rss not sorted desc: {rss:?}"
+        );
+        assert!(top.iter().all(|r| r["pid"].as_u64().unwrap_or(0) > 0));
+        assert!(top
+            .iter()
+            .all(|r| !r["name"].as_str().unwrap_or("").is_empty()));
+        let (logical, physical) = host_sys_info();
+        assert!(logical >= 1, "logical cpus={logical}");
+        assert!(
+            physical >= 1 && physical <= logical,
+            "physical={physical} logical={logical}"
+        );
+        let (commit_used, commit_limit) = commit_stats().expect("commit stats answer");
+        assert!(commit_limit > 0, "commit_limit={commit_limit}");
+        assert!(
+            commit_used <= commit_limit * 4,
+            "commit_used={commit_used} limit={commit_limit}"
+        );
     }
 
     #[test]

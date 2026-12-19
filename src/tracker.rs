@@ -69,14 +69,15 @@ pub struct TrackerStore {
 
 impl TrackerStore {
     /// Load the store from `{data_dir}/gsv_tracker.json` and refresh the FM
-    /// §5.12 sprint snapshot from `{repo_root}/docs/catalog/FUNCTION_MANAGEMENT.md`.
+    /// §5.12 sprint snapshot from `{repo_root}/docs/gsv/FUNCTION_MANAGEMENT.md`
+    /// (fallback: the legacy `{repo_root}/docs/catalog/FUNCTION_MANAGEMENT.md`).
     pub fn load(repo_root: &Path, data_dir: &Path) -> Option<Self> {
         let path = data_dir.join("gsv_tracker.json");
         let mut store = fs::read_to_string(&path)
             .ok()
             .and_then(|raw| serde_json::from_str::<TrackerStore>(&raw).ok())
             .unwrap_or_default();
-        let fm_path = repo_root.join("docs/catalog/FUNCTION_MANAGEMENT.md");
+        let fm_path = fm_path(repo_root);
         store.sprints = parse_sprint_snapshot(&fm_path);
         store.last_saved = fs::metadata(&path).ok().map(|m| {
             crate::vision::system_to_rfc3339(m.modified().unwrap_or(SystemTime::UNIX_EPOCH))
@@ -109,6 +110,18 @@ impl TrackerStore {
     /// Current sprint snapshot.
     pub fn sprints(&self) -> &SprintSnapshot {
         &self.sprints
+    }
+}
+
+/// FM journal location: the real `docs/gsv/FUNCTION_MANAGEMENT.md` first,
+/// the legacy `docs/catalog/FUNCTION_MANAGEMENT.md` only as a fallback
+/// (the catalog path alone left the tracker snapshot permanently empty).
+fn fm_path(repo_root: &Path) -> PathBuf {
+    let primary = repo_root.join("docs/gsv/FUNCTION_MANAGEMENT.md");
+    if primary.is_file() {
+        primary
+    } else {
+        repo_root.join("docs/catalog/FUNCTION_MANAGEMENT.md")
     }
 }
 
@@ -254,6 +267,41 @@ mod tests {
         let reloaded = TrackerStore::load(dir.parent().expect("parent"), &dir).expect("load");
         assert_eq!(reloaded.records().len(), 1);
         assert_eq!(reloaded.records()[0].label, "cargo test-ci");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fm_path_prefers_docs_gsv_and_falls_back_to_catalog() {
+        let dir = std::env::temp_dir().join(format!("gsv-tracker-fm-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let catalog = dir.join("docs/catalog");
+        fs::create_dir_all(&catalog).expect("mkdir catalog");
+        fs::write(
+            catalog.join("FUNCTION_MANAGEMENT.md"),
+            "Відкритих у §5.12: 1\n| 1 | **PH-S1** | a | src | x | **[ ]** |\n",
+        )
+        .expect("write catalog fm");
+        // Legacy-only tree: fallback still finds the journal.
+        assert_eq!(
+            fm_path(&dir),
+            dir.join("docs/catalog/FUNCTION_MANAGEMENT.md")
+        );
+        let data = dir.join("data");
+        let store = TrackerStore::load(&dir, &data).expect("load fallback");
+        assert_eq!(store.sprints().open, vec!["PH-S1".to_string()]);
+
+        // Real location present: it wins over the legacy copy.
+        let gsv = dir.join("docs/gsv");
+        fs::create_dir_all(&gsv).expect("mkdir gsv");
+        fs::write(
+            gsv.join("FUNCTION_MANAGEMENT.md"),
+            "Відкритих у §5.12: 1\n| 2 | **PH-S2** | b | src | x | **[ ]** |\n",
+        )
+        .expect("write gsv fm");
+        assert_eq!(fm_path(&dir), dir.join("docs/gsv/FUNCTION_MANAGEMENT.md"));
+        let store = TrackerStore::load(&dir, &data).expect("load primary");
+        assert_eq!(store.sprints().open, vec!["PH-S2".to_string()]);
+        assert_eq!(store.sprints().next.as_deref(), Some("PH-S2"));
         let _ = fs::remove_dir_all(&dir);
     }
 

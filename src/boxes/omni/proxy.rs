@@ -549,16 +549,16 @@ mod tests {
         assert_eq!(tier_model(""), None);
         assert_eq!(tier_model("cloud"), None);
         let cfg = OmniConfig::default();
-        assert_eq!(
-            select_provider("lama-1.5", None, &cfg).as_deref(),
-            Ok("bunke-rock-fast"),
-            "fast tier resolves to :8082 provider"
-        );
-        assert_eq!(
-            select_provider("lama-2.8", None, &cfg).as_deref(),
-            Ok("bunke-rock"),
-            "deep tier resolves to :8080 provider"
-        );
+        // Local lanes are file-gated (catalog::host_ready): on a host without
+        // the .gguf files routing must fall back, never pick a gated lane.
+        for (model, lane) in [("lama-1.5", "bunke-rock-fast"), ("lama-2.8", "bunke-rock")] {
+            let picked = select_provider(model, None, &cfg).expect("route");
+            if catalog::host_ready(lane) {
+                assert_eq!(picked, lane, "{model} resolves to its local lane");
+            } else {
+                assert_ne!(picked, lane, "gated lane {lane} must not be picked");
+            }
+        }
     }
 
     #[test]

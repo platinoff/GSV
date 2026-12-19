@@ -146,6 +146,29 @@ async fn terminal_cargo_version_allowed() {
 }
 
 #[tokio::test]
+async fn terminal_ls_absolute_path_blocked_relative_allowed() {
+    let (app, _state) = app();
+    for command in ["ls /etc", "ls S:/rust/poolAI", "cat /etc/passwd"] {
+        let body = serde_json::json!({ "command": command });
+        let (status, json) = post(&app, "/api/terminal", body).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["allowed"], false, "{command}: {json}");
+        assert!(
+            json["stderr"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("absolute paths"),
+            "{command}: {json}"
+        );
+    }
+    let body = serde_json::json!({ "command": "ls docs" });
+    let (status, json) = post(&app, "/api/terminal", body).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["allowed"], true, "{json}");
+    assert_eq!(json["exit_code"], 0, "{json}");
+}
+
+#[tokio::test]
 async fn terminal_bash_not_allowed() {
     let (app, _state) = app();
     let body = serde_json::json!({ "command": "bash" });

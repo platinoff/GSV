@@ -827,12 +827,8 @@ pub fn load(data_dir: &Path) -> Option<IntelReport> {
 
 /// Days since `generated_at` (None when unparseable).
 pub fn age_days(generated_at: &str) -> Option<i64> {
-    let t = chrono::DateTime::parse_from_rfc3339(generated_at).ok()?;
-    Some(
-        chrono::Utc::now()
-            .signed_duration_since(t.with_timezone(&chrono::Utc))
-            .num_days(),
-    )
+    let t: jiff::Timestamp = generated_at.parse().ok()?;
+    Some(jiff::Timestamp::now().duration_since(t).as_secs() / 86_400)
 }
 
 /// Whether the cached report is within [`REPORT_FRESH_DAYS`].

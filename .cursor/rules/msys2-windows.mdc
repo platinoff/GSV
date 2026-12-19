@@ -8,14 +8,17 @@ alwaysApply: true
 **Terminal for all `cargo` / `git` / scripts:** `C:\msys64\usr\bin\bash.exe` (UCRT64). Not PowerShell, not cmd, not WSL `bash`.
 
 ```bash
-export PATH="/c/Users/${USER:-${USERNAME}}/.cargo/bin:$HOME/.cargo/bin:/ucrt64/bin:/usr/bin:$PATH"
+# /c/Users/plati/.cargo/bin is the rustup shim dir (AGENTS.md canon).
+# Never build it from a user-name variable: it is empty in MSYS bash and
+# PATH then falls back to the /ucrt64/bin cargo, bypassing the pin.
+export PATH="/c/Users/plati/.cargo/bin:$HOME/.cargo/bin:/ucrt64/bin:/usr/bin:$PATH"
 unset RUSTUP_TOOLCHAIN
 export MSYSTEM=UCRT64
 ```
 
 - Paths: `/s/rust/GSV` = `S:\rust\GSV`; `/s/rust/poolAI` = `S:\rust\poolAI`.
-- Toolchain pin lives in each product’s `rust-toolchain.toml` (expect rustc **1.100.0**, `x86_64-pc-windows-gnu`). **Do not** export `RUSTUP_TOOLCHAIN` inside a crate directory — that override beats `rust-toolchain.toml` (stable-gnu is 1.98.1).
-- `npm` / `node`: `/ucrt64/bin` on PATH.
+- Toolchain pin lives in each product’s `rust-toolchain.toml` and **floats with latest stable** (`stable-x86_64-pc-windows-gnu`; the rustc version moves, do not expect or hardcode a fixed one). **Do not** export `RUSTUP_TOOLCHAIN` inside a crate directory — that override beats `rust-toolchain.toml`.
+- `npm` / `node`: **not installed and not used here** (AGENTS.md) — everything is Rust (`cargo`, `cargo xtask`) + MSYS2 bash. npm-based plugin hooks/gates belong to the plugin repo, not the global kit.
 - Do not run two `cargo` processes on the same `target/` (file lock).
 - GSV `target/` is this repo; PoolAI uses `CARGO_TARGET_DIR=/s/rust/poolAI/target` only when draining **poolai**.
 - Defender may lock `target/`; optional exclusion. Prefer `cargo clean` if `S:` avail <5G.

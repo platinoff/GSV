@@ -6,9 +6,22 @@
 //! and private-LAN origins are accepted too. Data files are an allowlist of
 //! basenames under `data_dir`. Responses carry CSP / nosniff / frame-deny
 //! headers; POST bodies are capped at [`MAX_BODY_BYTES`].
+//!
+//! Identity guard (2026-12-18 hub-protection band): origin headers are
+//! spoofable by any non-browser LAN client, so powerful/mutating routes
+//! additionally check the TCP peer. A peer on this machine (loopback or the
+//! machine's own local address — the watchdog probes via the LAN address)
+//! keeps the owner's loopback scenario unchanged. Any other peer must
+//! present the hub token (`GSV_HUB_TOKEN` env, header `x-gsv-hub-token` or
+//! `Authorization: Bearer`); with no token configured such routes fail
+//! closed from the LAN unless the owner explicitly opted into
+//! `--allow-lan-unauthenticated`. Read routes and the phone cluster lane
+//! (peer join/poll/result, telemetry) stay LAN-open by design — cluster
+//! results are golden-x verified on the hub, reads are redacted wires.
 
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 /// JSON snapshots served from `GET /data/{file}` (aliases map onto these).
 /// Secrets (`omni.toml`, `gsv_settings.json`) are not on this list.
@@ -169,6 +182,180 @@ pub fn gate_post(sec_fetch_site: Option<&str>, origin: Option<&str>) -> Result<(
         }
     }
     Ok(())
+}
+
+/// Env carrying the hub identity token (never persisted, never echoed).
+pub const HUB_TOKEN_ENV: &str = "GSV_HUB_TOKEN";
+/// Header alias for the hub token (also `Authorization: Bearer`).
+pub const HUB_TOKEN_HEADER: &str = "x-gsv-hub-token";
+
+/// Phone cluster lane + browser error beacon: LAN-open mutating routes.
+/// Everything else that mutates is powerful (terminal, toolchain, settings,
+/// omni, update, vision control, tickets, MCP, Topcoat procedures, …).
+/// `/api/edge/*` carries its own per-call edge token, so it is exempt here.
+const LAN_OPEN_MUTATIONS: &[&str] = &[
+    "/api/wgpu/peer/join",
+    "/api/wgpu/task/poll",
+    "/api/wgpu/task/result",
+    "/api/wgpu/report",
+    "/api/wgpu/telemetry",
+    "/api/wgpu/console",
+    "/api/ui/error",
+];
+
+/// True when `method` + `path` mutates hub state outside the LAN-open
+/// cluster lane, i.e. a non-self peer must prove identity for it.
+pub fn requires_hub_token(method: &str, path: &str) -> bool {
+    let m = method.trim().to_ascii_uppercase();
+    if m == "GET" || m == "HEAD" || m == "OPTIONS" {
+        return false;
+    }
+    if LAN_OPEN_MUTATIONS.contains(&path) {
+        return false;
+    }
+    if path == "/api/edge" || path.starts_with("/api/edge/") {
+        return false;
+    }
+    true
+}
+
+/// True when the TCP peer is this machine: loopback, or the machine's own
+/// local (LAN) address — a connection sourced from our own address cannot
+/// be a LAN neighbour, and the watchdog/update flow probes that way.
+pub fn peer_is_self(peer: IpAddr) -> bool {
+    if peer.is_loopback() {
+        return true;
+    }
+    crate::net::local_addr()
+        .parse::<IpAddr>()
+        .map(|own| own == peer)
+        .unwrap_or(false)
+}
+
+/// Constant-time equality for equal-length secrets. Length mismatch is false.
+fn token_eq(a: &str, b: &str) -> bool {
+    let aa = a.as_bytes();
+    let bb = b.as_bytes();
+    if aa.len() != bb.len() || aa.is_empty() {
+        return false;
+    }
+    aa.iter().zip(bb).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// `x-gsv-hub-token` or `Authorization: Bearer` presentation.
+pub fn presented_hub_token(authorization: Option<&str>, header: Option<&str>) -> String {
+    if let Some(h) = header.map(str::trim).filter(|s| !s.is_empty()) {
+        return h.to_string();
+    }
+    let Some(auth) = authorization.map(str::trim).filter(|s| !s.is_empty()) else {
+        return String::new();
+    };
+    auth.strip_prefix("Bearer ")
+        .or_else(|| auth.strip_prefix("bearer "))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("")
+        .to_string()
+}
+
+/// Identity gate for one request. `peer: None` means in-process only
+/// (contract tests calling the router directly); the network serve loop
+/// always stamps the real peer. Errors carry `(status, message)` and never
+/// a secret.
+pub fn gate_identity(
+    peer: Option<IpAddr>,
+    method: &str,
+    path: &str,
+    presented: &str,
+    expected: Option<&str>,
+    allow_unauthenticated_lan: bool,
+) -> Result<(), (u16, String)> {
+    if !requires_hub_token(method, path) {
+        return Ok(());
+    }
+    match peer {
+        None => return Ok(()),
+        Some(ip) if peer_is_self(ip) => return Ok(()),
+        Some(_) => {}
+    }
+    if let Some(expected) = expected.map(str::trim).filter(|s| !s.is_empty()) {
+        if token_eq(presented, expected) {
+            return Ok(());
+        }
+        return Err((401, "hub token required for LAN mutation".to_string()));
+    }
+    if allow_unauthenticated_lan {
+        return Ok(());
+    }
+    Err((
+        403,
+        "LAN mutation denied: set GSV_HUB_TOKEN or pass --allow-lan-unauthenticated".to_string(),
+    ))
+}
+
+fn hub_token_cell() -> &'static Mutex<Option<String>> {
+    static CELL: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+    CELL.get_or_init(|| Mutex::new(None))
+}
+
+/// Install (or clear) the hub token for this process. Set once at startup
+/// from [`HUB_TOKEN_ENV`]; tests may set/clear around a scenario.
+pub fn set_hub_token(token: Option<String>) {
+    let clean = token
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty());
+    *hub_token_cell().lock().unwrap_or_else(|e| e.into_inner()) = clean;
+}
+
+/// Whether a hub token is configured (never the value).
+pub fn hub_token_set() -> bool {
+    hub_token_cell()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_some()
+}
+
+static ALLOW_UNAUTHENTICATED_LAN: AtomicBool = AtomicBool::new(false);
+
+/// Explicit owner opt-in restoring pre-guard LAN behaviour (loud at start).
+pub fn set_allow_unauthenticated_lan(on: bool) {
+    ALLOW_UNAUTHENTICATED_LAN.store(on, Ordering::Relaxed);
+}
+
+/// Whether the unauthenticated-LAN opt-in is active.
+pub fn allow_unauthenticated_lan() -> bool {
+    ALLOW_UNAUTHENTICATED_LAN.load(Ordering::Relaxed)
+}
+
+/// [`gate_identity`] against the process-wide guard configuration.
+pub fn gate_identity_live(
+    peer: Option<IpAddr>,
+    method: &str,
+    path: &str,
+    presented: &str,
+) -> Result<(), (u16, String)> {
+    let expected = hub_token_cell()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    gate_identity(
+        peer,
+        method,
+        path,
+        presented,
+        expected.as_deref(),
+        allow_unauthenticated_lan(),
+    )
+}
+
+/// Redacted guard status for the health wire (`token_set`, never the value).
+pub fn hub_guard_wire() -> serde_json::Value {
+    serde_json::json!({
+        "lan_mode": lan_mode(),
+        "token_set": hub_token_set(),
+        "unauthenticated_lan": allow_unauthenticated_lan(),
+        "header": HUB_TOKEN_HEADER,
+    })
 }
 
 /// Map a `/data/{file}` segment onto an allowlisted basename under `data_dir`.
@@ -371,6 +558,89 @@ mod tests {
             "lan"
         };
         assert_eq!(transport_mode(Some(&local)), want);
+    }
+
+    #[test]
+    fn hub_token_route_classes_cover_powerful_and_cluster_lane() {
+        for path in [
+            "/api/terminal",
+            "/api/settings",
+            "/api/toolchain/build",
+            "/api/toolchain/clean",
+            "/api/update/apply",
+            "/api/vision/shutdown",
+            "/api/vision/restart",
+            "/api/omni/config",
+            "/api/omni/v1/chat/completions",
+            "/api/products/open",
+            "/api/tickets/claim",
+            "/api/telegram/poll",
+            "/api/wgpu/task/enqueue",
+            "/api/wgpu/weights/chunk",
+            "/api/wgpu/weights/register_tensor",
+            "/mcp",
+            "/api/topcoat/tickets/claim",
+        ] {
+            assert!(requires_hub_token("POST", path), "{path}");
+        }
+        assert!(requires_hub_token("DELETE", "/api/grid/waitlist/p1"));
+        assert!(requires_hub_token("DELETE", "/mcp"));
+        for path in [
+            "/api/wgpu/peer/join",
+            "/api/wgpu/task/poll",
+            "/api/wgpu/task/result",
+            "/api/wgpu/report",
+            "/api/wgpu/telemetry",
+            "/api/wgpu/console",
+            "/api/ui/error",
+            "/api/edge/grid/jobs",
+        ] {
+            assert!(!requires_hub_token("POST", path), "{path}");
+        }
+        assert!(!requires_hub_token("GET", "/api/settings"));
+        assert!(!requires_hub_token("GET", "/api/terminal"));
+    }
+
+    #[test]
+    fn identity_gate_matrix_self_lan_token_and_opt_in() {
+        let lan: IpAddr = "192.168.1.50".parse().unwrap();
+        let own: IpAddr = "127.0.0.1".parse().unwrap();
+        // Owner loopback scenario unchanged, token or not.
+        assert!(gate_identity(Some(own), "POST", "/api/terminal", "", None, false).is_ok());
+        assert!(gate_identity(None, "POST", "/api/terminal", "", None, false).is_ok());
+        // Cluster lane + reads stay open from the LAN.
+        assert!(gate_identity(Some(lan), "POST", "/api/wgpu/task/poll", "", None, false).is_ok());
+        assert!(gate_identity(Some(lan), "GET", "/api/health", "", None, false).is_ok());
+        // No token configured: powerful LAN mutation fails closed.
+        let (status, msg) =
+            gate_identity(Some(lan), "POST", "/api/terminal", "", None, false).unwrap_err();
+        assert_eq!(status, 403);
+        assert!(msg.contains("GSV_HUB_TOKEN"), "{msg}");
+        // Explicit opt-in restores the old behaviour.
+        assert!(gate_identity(Some(lan), "POST", "/api/terminal", "", None, true).is_ok());
+        // Token configured: only the exact token passes, opt-in no longer
+        // bypasses it.
+        assert_eq!(
+            gate_identity(Some(lan), "POST", "/mcp", "", Some("s3cret"), true)
+                .unwrap_err()
+                .0,
+            401
+        );
+        assert_eq!(
+            gate_identity(Some(lan), "POST", "/mcp", "wrong!", Some("s3cret"), false)
+                .unwrap_err()
+                .0,
+            401
+        );
+        assert!(gate_identity(Some(lan), "POST", "/mcp", "s3cret", Some("s3cret"), false).is_ok());
+        // Presentation parsing: header wins, Bearer fallback.
+        assert_eq!(presented_hub_token(Some("Bearer abc"), None), "abc");
+        assert_eq!(
+            presented_hub_token(Some("Bearer abc"), Some(" xyz ")),
+            "xyz"
+        );
+        assert_eq!(presented_hub_token(Some("Basic abc"), None), "");
+        assert_eq!(presented_hub_token(None, None), "");
     }
 
     #[test]

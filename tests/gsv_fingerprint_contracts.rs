@@ -78,13 +78,17 @@ fn wire_debug_separates_gsv_server_from_selected_product() {
     assert_eq!(w["server_version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(w["selected"], "omniroute");
     assert_eq!(w["cross_product"], true);
-    let sel_ver = w["selected_version"].as_str().unwrap_or("");
-    assert!(!sel_ver.is_empty(), "{w}");
-    assert_ne!(
-        sel_ver,
-        env!("CARGO_PKG_VERSION"),
-        "omniroute npm version must not be GSV crate version"
-    );
+    // The selected sibling tree may be absent on this host (fresh clone):
+    // then selected_version is null, but it must never alias the GSV crate
+    // version when present.
+    if let Some(sel_ver) = w["selected_version"].as_str() {
+        assert!(!sel_ver.is_empty(), "{w}");
+        assert_ne!(
+            sel_ver,
+            env!("CARGO_PKG_VERSION"),
+            "omniroute npm version must not be GSV crate version"
+        );
+    }
 }
 
 #[test]

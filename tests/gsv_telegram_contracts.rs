@@ -213,7 +213,7 @@ fn error_mapper_strips_token() {
 #[test]
 fn card_telegram_in_registry() {
     assert!(CARD_NAMES.contains(&"telegram"));
-    assert_eq!(CARD_NAMES.len(), 45);
+    assert_eq!(CARD_NAMES.len(), 48);
     let empty = render_card(
         "telegram",
         &json!({
@@ -277,9 +277,16 @@ async fn mcp_telegram_is_read_only_status() {
     assert_eq!(mcp::tool_names().len(), mcp::TOOL_COUNT);
 }
 
+static BUS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn bus_guard() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    LOCK.lock().await
+    BUS_LOCK.lock().await
+}
+
+/// Same guard for plain `#[test]` fns: the bus queue is process-global, so a
+/// sync test resetting it without the guard races the async bus tests.
+fn bus_guard_blocking() -> tokio::sync::MutexGuard<'static, ()> {
+    BUS_LOCK.blocking_lock()
 }
 
 fn save_relay(data: &Path, channel: &str, token: &str, allowed: &[&str]) {
@@ -520,7 +527,7 @@ async fn rate_limit_rejects_burst() {
 #[test]
 fn card_telegram_shows_last_bus() {
     assert!(CARD_NAMES.contains(&"telegram"));
-    assert_eq!(CARD_NAMES.len(), 45);
+    assert_eq!(CARD_NAMES.len(), 48);
     let html = render_card(
         "telegram",
         &json!({
@@ -1132,6 +1139,7 @@ async fn poll_once_ingests_federated_claim() {
 
 #[test]
 fn federated_claim_echo_and_guest_skip() {
+    let _g = bus_guard_blocking();
     telegram::bus_reset();
     let kit = temp_kit("claim-echo");
     let data = kit.join("data");
@@ -1280,6 +1288,7 @@ async fn poll_once_ingests_federated_done() {
 
 #[test]
 fn federated_done_echo_guest_and_noop_skip() {
+    let _g = bus_guard_blocking();
     telegram::bus_reset();
     let kit = temp_kit("done-echo");
     let data = kit.join("data");
@@ -1469,6 +1478,7 @@ async fn poll_once_ingests_federated_reclaim() {
 
 #[test]
 fn federated_reclaim_echo_guest_and_noop_skip() {
+    let _g = bus_guard_blocking();
     telegram::bus_reset();
     let kit = temp_kit("reclaim-echo");
     let data = kit.join("data");
@@ -1599,6 +1609,7 @@ async fn bus_send_kind_reclaim_dry_run() {
 
 #[test]
 fn guest_does_not_federate_presence() {
+    let _g = bus_guard_blocking();
     telegram::bus_reset();
     let file = settings::SettingsFile {
         godfather: settings::Godfather {

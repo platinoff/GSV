@@ -98,7 +98,14 @@ fn os_phys() -> Option<(u64, u64, u32)> {
     }
 }
 
-#[cfg(not(windows))]
+/// Linux: same `/proc/meminfo` probe the sysmon panel uses.
+#[cfg(target_os = "linux")]
+fn os_phys() -> Option<(u64, u64, u32)> {
+    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+    super::sysmon::parse_meminfo(&text).map(|(total, avail, load, _, _)| (total, avail, load))
+}
+
+#[cfg(all(not(windows), not(target_os = "linux")))]
 fn os_phys() -> Option<(u64, u64, u32)> {
     None
 }

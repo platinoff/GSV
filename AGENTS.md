@@ -28,6 +28,22 @@ cd /s/rust/GSV || cd "S:/rust/GSV"
 unset CARGO_TARGET_DIR
 ```
 
+## Rust 2027 stack
+
+Canon: [`docs/gsv/GSV_RUST_STANDARDS_2027.md`](docs/gsv/GSV_RUST_STANDARDS_2027.md)
+(six tools, adoption ladder, per-product matrix). Short form:
+
+- **Topcoat** — default UI framework (`topcoat-ui` on by default in the hub,
+  exact pin `=0.12.x` per repo; wasm stays for compute only).
+- **Serde** — serialization baseline for every JSON/TOML wire.
+- **Hyper** — HTTP substrate via axum/tower; the hub's hand-rolled HTTP/1
+  loop is the documented exception, never a second server stack per product.
+- **Moka** — optional only: declared `=0.12.16` behind feature
+  `chunk-cache-moka` (RS27-2 measured lane), default off.
+- **Rig / Blaze** — candidates only (sandbox/measure first, exact pins);
+  neither is a default. Flipping any default is the **RS27-5 owner gate** —
+  do not decide it in a band.
+
 ## Session (`абракадабра` / `abrakadabra` / `agi` — спочатку вибір продукту)
 
 Trigger skill: `.agents/skills/abracadabra/` (same drain). `agi` (`.agents/skills/agi/`) is the same Step 0 **plus** hub keep-live and the ticket board. Вікно GSV ≠ автоматично drain GSV.
@@ -91,7 +107,7 @@ These globals hold in **every** session and **every** registered product, whatev
 - **Rust folder is the host.** GSV kit + `gsv-server` live in that tree. Every other git tree is a **portable plugin** (own repo, own `target/`, own rules). Discovery does not copy the kit and does not widen MCP sandbox. Canon: [`docs/gsv/GSV_AGI_PATH.md`](docs/gsv/GSV_AGI_PATH.md) (`gsv://docs/agi-path`). Session law: `agi`.
 - Global scope is the GSV kit only: MCP toolchains, environment flows (terminal, `rustup`, env), IDE/Cursor/OpenCode/Grok lockstep, model life & communications with connected release apps (`gsv-server` live). Plugin code and its local rules stay in the plugin repo — GSV never absorbs them.
 - **Environment security first.** Folder MCP only (never User-scope). Preview/terminal/vision/xtask stay inside this crate. No tunnel, no `products/open` on MCP. No `:8091` off-box. Never echo tokens. Work stays inside the Rust environment (the repo tree + `target/`). No roaming to Windows temp/tmp (`C:\...\temp`, `C:\tmp`, `/tmp`, `%TEMP%`, `%TMP%`) for scratch files, downloads, or intermediate tooling. Anything extra needed (docs, references, drafts) lives inside the open repo or under `target/live/` — never outside the workspace.
-- Allowed source formats: `.rs`, `.md`, `.mdc`, `.json`, `.js`, `.wasm`. Everything else is **not** allowed except production output of a registered pipeline. Ratio stays Rust-first (Rust **95–100%** / wasm 0–5%); `.wasm`/`.js`/`.json`/`.md` count toward the audited ratio per product row. **Maximum Rust architecture** — runtime/API/tests/benches/scripts in `.rs` (`cargo xtask`); npm / Node is not the hub.
+- Allowed source formats: `.rs`, `.md`, `.mdc`, `.json`, `.js`, `.wasm`. Registered format exceptions (registry: [`docs/gsv/FORMAT_EXEMPTIONS.md`](docs/gsv/FORMAT_EXEMPTIONS.md)): `.toml` (Cargo/toolchain config), `.html` (thin UI glue in `ui/`), `.svg` (docs assets), `.jsonc` (user-config templates in `docs/gsv/templates/` only). Everything else is **not** allowed except production output of a registered pipeline. Ratio stays Rust-first (Rust **95–100%** / wasm 0–5%); `.wasm`/`.js`/`.json`/`.md` count toward the audited ratio per product row. **Maximum Rust architecture** — runtime/API/tests/benches/scripts in `.rs` (`cargo xtask`); npm / Node is not the hub.
 - Rust toolchain only for what is needed in this kit. **npm / Node is not installed and not used here** — anything needed is done with Rust (`.rs`, `cargo`, `cargo xtask`, `cargo run --bin …`) and MSYS2 bash. npm-based plugin hooks/gates belong to the plugin repo, not to the global kit.
 - **Search with ripgrep.** Prefer `rg` (ripgrep) over `grep` / `find | xargs grep` for file-content search whenever it is available in the shell (the OpenCode `grep` tool is ripgrep-backed). Fall back to `grep` only where `rg` is not installed.
 - Local rules (`AGENTS.md` / `CLAUDE.md` / `.cursorrules` / `rules/`) live **in each registered plugin tree** and must not affect globals. `S:\rust\GSV\AGENTS.md` is the only global rule file; no other plugin's rules are placed inside the GSV tree.

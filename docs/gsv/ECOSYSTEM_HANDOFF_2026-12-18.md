@@ -1,0 +1,178 @@
+# Екосистемний handoff 2026-12-18 — Muse (Linux) → SubQ (Windows)
+
+Власник скаже SubQ: **«продовжуй згідно планів»**. Цей документ — порядок
+приймання всієї роботи Muse у Linux за 2026-12-18. Деталі по кожному
+проєкту — блок «🔴 ПРИЙМАННЯ 2026-12-18» на початку його
+`HANDOFF_NEW_SESSION.md`. Автор: Muse (Linux); Windows-гейт і merge —
+SubQ на `S:/rust`, MSYS2 bash, `stable-x86_64-pc-windows-gnu`.
+
+## Міст GitHub (перше, що перевірити)
+
+- OAuth platinoff підключено, але GitHub App не встановлено на репозиторії:
+  create_branch дає `403 Resource not accessible by integration`.
+- Власник має відкрити https://github.com/apps/meta-muse-ai/installations/new
+  залогіненим як platinoff, вибрати проєкти екосистеми, Contents Read & write.
+- Після цього Muse пушить гілки `linux-port` (snapshot-push змінених
+  UTF-8 файлів), SubQ робить `git fetch` і приймає по таблиці нижче.
+- Поки гілок на remote нема — робота існує тільки локально у Muse;
+  не вважати її втраченою і не переробляти.
+
+## Порядок приймання (по одному проєкту, одна банда = один merge)
+
+Для кожного: `git fetch && git checkout linux-port` → MSYS2-гейт
+`cargo fmt --all -- --check` → `cargo clippy --all-targets -- -D warnings`
+→ `cargo test` → ratio loc-audit `--stretch-96` де є → merge `--no-ff` у
+базову гілку → push → видалити `linux-port` локально й на remote →
+рядок про merge у handoff проєкту. Гейт червоний = не мерджити, першу
+помилку в handoff, фікс окремою бандою. `git add -A` заборонено,
+`data/*`/`.env*`/ключі не стейджити, Windows-гілки коду дослівно.
+
+| # | Проєкт | База | HEAD linux-port* | Linux-гейт Muse | Головний Windows-ризик |
+|---|---|---|---|---|---|
+| 1 | GSV | main | 15e55b7 | 1246/0, clippy 0, ratio 99.41%, deny ok/ok/ok обидва графи | cfg(windows) не компілювався на Linux, включно schannel-TLS; jiff windows-граф тільки deny-рівень |
+| 2 | poolAI | main | 5448f14 | lib 641/0, clippy 0, ratio 95.78% | повний test-ci тільки CI; chrono лишився (див. нижче) |
+| 3 | LinFS | main | 2db55f0 | 54/0, ratio 96%, deny ok/ok | Win32 I/O; ratio впритик |
+| 4 | telenetis | main | 017aedc | 333/0, clippy 0, chrono з lock геть | docker build не підтверджено; ліцензія не заявлена |
+| 5 | rebook | master | 51629b9 | 169/0 | long-loca subset-розміри PDF; chrono транзитивно через lopdf |
+| 6 | llama-rs | master | cf49be9 | 73/0, ratio 99.58%, deny ok/ok | build.rs.patch + libclang |
+| 7 | ORR_DESKTOP | master | 36cc7fe | 15/0, deny ok/ok | tray/capture тільки Windows; MPL-2.0 exception (option-ext) — огляд власника |
+| 8 | adoreble_wifi | main | c39b768 | 30/0, deny ok/ok (без openssl-бана) | WiFi-специфіка; linux-граф тягне openssl через reqwest native-tls |
+| 9 | gsv-fruttyfly | main | 7307599 | 247/0, clippy 0, ratio 95.31%, deny ok/ok | ratio впритик; банда мухи чекає дозволу власника |
+| 10 | rusty-engine | main | de93b9e | 416/0, clippy 0, deny ok/ok | звірити кількість тестів на Windows |
+
+\* HEAD після банд добробуту 2026-12-18 (LAN-безпека + dep-health);
+docs-коміт цього індексу лягає зверху GSV `linux-port`.
+
+## Банди добробуту 2026-12-18 (коміти поверх handoff-комітів)
+
+| Проєкт | Коміти | Що |
+|---|---|---|
+| GSV | `3e56286`, `15e55b7` | LAN identity guard + HTTPS :9443; chrono → jiff 1, chrono з lock геть, advisories чисто обидва графи |
+| poolAI | `5448f14` | raft shared-secret auth, PBKDF2 паролі, TLS fail-closed |
+| LinFS | `2db55f0` | LICENSE (MIT) + deny.toml (OFL-1.1/epaint exception), ok/ok |
+| telenetis | `e898814`, `017aedc` | `TELENETIS_HOST` + гучні startup-warning-и; chrono+chrono-tz → jiff 1, chrono з lock геть |
+| rebook | `51629b9` | docs: chrono тільки транзитивно через lopdf, виходить із genpdf-бандою |
+| llama-rs | `50dbe04`, `cf49be9` | deny.toml ok/ok; opt-in API key + CORS за прапором у llama_serve |
+| ORR_DESKTOP | `36cc7fe` | deny.toml ok/ok (BSD-2 openh264; MPL-2.0 scoped exception option-ext — власнику на огляд) |
+| adoreble_wifi | `c39b768` | deny.toml ok/ok без openssl-бана: linux-граф реально тягне openssl (reqwest native-tls), TLS-split запропоновано окремою бандою |
+| gsv-fruttyfly | `a4d63e7`, `7307599` | LAN-токен 128 біт CSPRNG + constant-time compare; deny.toml ok/ok обидва графи |
+| rusty-engine | `fc2d0ff`, `de93b9e` | opt-in `--api-key`/`RUSTY_API_KEY` на rusty serve; deny.toml ok/ok обидва графи |
+
+### Стан chrono (RUSTSEC-2026-0543) і deny.toml
+
+- **chrono вийшов повністю:** GSV, telenetis (обидва на jiff 1, wire
+  RFC3339 `Z` замість `+00:00`).
+- **chrono лишився:** poolAI — пряма залежність у 4 місцях (112 файлів,
+  ~258 посилань) + транзитивно aws-sign-v4/k8s-openapi/teloxide-core;
+  план 3–4 банди, повний вихід із lock залежить від апстрімів.
+  rebook — тільки транзитивно через lopdf, 0 прямого використання,
+  виходить разом із owner-gated genpdf-бандою.
+- **deny.toml є:** GSV, LinFS, ORR_DESKTOP, adoreble_wifi, llama-rs,
+  gsv-fruttyfly, rusty-engine (усі ok/ok licenses+bans на
+  windows-gnu+linux-gnu; adoreble без openssl-бана, див. вище).
+- **deny.toml нема:** poolAI (граф ~730 пакетів, allowlist окремою
+  бандою), telenetis (можна наступною бандою за зразком GSV після
+  відповіді про ліцензію), rebook.
+
+GSV альтернатива: гілка `linux-port-bands` (55e35ff..f3a5d09) — Linux-порт
+розрізаний по бандах, але без README/SECURITY (e2ec4c7) і кластера
+(9c2e9cc). Канонічна повна — `linux-port`; якщо власник обере банди —
+cherry-pick e2ec4c7+9c2e9cc перед merge, другу гілку видалити.
+
+## Owner-gate проєкти (без доступу, не чіпати)
+
+| Проєкт | Стан |
+|---|---|
+| omniroute | read-only, policy-down за його AGENTS; тільки інвентаризація |
+| mesh-node | нема remote/доступу |
+| gsv-wgpu | нема remote/доступу |
+| CoreBoard (coreboard_labs_shop) | приватний, нема доступу |
+| sport-forcast | приватне джерело; публічний тільки sport-forcast-bin |
+
+## Відкриті рішення власника (SubQ не приймає сам)
+
+1. **RS27-5** — adopt/partial/defer по Rig, Blaze, Topcoat, Serde, Moka,
+   Hyper. Рекомендації Muse: Serde/Hyper adopt, Topcoat/Moka partial,
+   Rig defer як залежність, Blaze defer/blocked (нема x86_64 артефактів).
+   Brief у плані `docs/superpowers/plans/2026-12-16-rust-2027-standards-adaptation.md`.
+   Після RS27-5: Linux CI окремою бандою (дизайн готовий у brief).
+2. **Вибір репозиторіїв GitHub App** — без нього пушів нема (див. міст вище).
+3. **GSV гілка**: `linux-port` ціла чи `linux-port-bands` розрізана.
+4. **Муха (gsv-fruttyfly)**: пряме «дозволяю збірку/тести/git» для банди
+   4 покращень (placement/probe/upload/gather) — аудит у її handoff.
+5. **rebook genpdf-fallback** видалення (разом із ним виходить
+   транзитивний chrono через lopdf). **chrono**: GSV/telenetis уже на
+   jiff; лишився poolAI — план міграції 3–4 банди (ui-core/ui-wasm →
+   solana-adapter+корінь → тести; транзитивні тримачі чекають апстрімів),
+   старт — рішення власника. **Ліцензія telenetis** ніде не заявлена
+   (немає LICENSE) — яка? Решта екосистеми MIT. **ORR MPL-2.0
+   exception** (option-ext) у deny.toml — огляд/підтвердження.
+   **adoreble_wifi TLS-split** (rustls поза Windows за telenetis-патерном)
+   — окрема банда за дозволом. **poolAI deny.toml** — окрема банда
+   збору allowlist (~730 пакетів).
+6. **Кластер HTTPS**: механізм зроблено (банда захисту хаба): HTTPS
+   `:9443` того ж роутера, rustls+PEM поза Windows, schannel+PKCS#12 на
+   Windows, рецепт mkcert-CA у `SECURITY.md`. Власнику: сертифікат з SAN
+   LAN-адреси + CA на обидва смартфони, живий тест
+   `https://<lan>:9443/wgpu` за планом у
+   `docs/gsv/WGPU_CLUSTER_WEAK_NODES_2026-12-18.md`.
+
+## Безпека: топ відкритих знахідок (деталі — SECURITY.md кожного репо)
+
+1. 🟠 poolAI: raft shared-secret auth, PBKDF2 і TLS fail-closed зроблено
+   (`5448f14`); лишилось: дефолтна збірка dev-only (без jwt/https токени
+   непідписані, plain HTTP 0.0.0.0:8080) — прод-мінімум у SECURITY.md,
+   chrono unmaintained і відсутній deny.toml (див. стан вище).
+2. 🟡 GSV: identity-guard зроблено 2026-12-18 — потужні/мутаційні роути
+   з LAN вимагають `GSV_HUB_TOKEN` або peer своєї машини, без токена
+   fail-closed; читання + кластерний lane відкриті за дизайном, `:9999`
+   ніколи в інтернет. Залишок: UI token entry, rate-limit/ротація.
+3. 🟡 LAN-поверхні: telenetis :9800 read-API без auth за дизайном
+   (host/warning-и зроблено); llama_serve і rusty serve мають opt-in
+   API key (увімкнути для пірів — рішення власника); fruttyfly токен
+   тепер CSPRNG (query-форма в URL лишилась — рішення власника).
+4. ✅ Вже закрито Muse: rebook zip 9.10 (8 vulnerability), adoreble
+   constant-time токен, llama-rs AtomicU64 замість static mut, yanked/RUSTSEC
+   dep-банди, deny.toml у 7 проєктах, chrono → jiff у GSV і telenetis.
+   Секретів у трекед-файлах не знайдено ніде.
+
+## Канон нагадування
+
+Одна банда ≤10 задач одного проєкту → drain → один коміт → гейт
+fmt→clippy→test→ratio → vision-sync. Rust 95–100%, stretch ≥96%.
+Пошук коду `rg`. Тригер «абракадабра» власник забув і не хоче ритуалу —
+делегація і дисципліна банд замість нього.
+
+## Автоматизація гейту 2026-12-18 вечір (Muse Linux)
+
+Власник: «Шукай, автоматизуй» (+ оптимізуй). Тепер у **всіх 10 доступних
+проєктах гейт — одна команда** з таймінгами кроків, fail-fast і чесним
+PASS/FAIL/SKIP; SubQ під Windows ганяє її замість ручного ланцюжка
+(MSYS2, `unset RUSTUP_TOOLCHAIN`, `cd /s/rust/<проєкт>`):
+
+| Проєкт | Команда | Коміт | Гейт Linux |
+|---|---|---|---|
+| GSV | `cargo xtask gate` (`--quick`) | `e3c3439` | 1249/0, ratio 99.41%, deny err 0 обидва графи |
+| poolAI | `cargo gate` (`--quick`, `--test-ci`) | `6c8d7c9` | lib 643/0, ratio 95.79%, deny SKIP (нема deny.toml) |
+| LinFS | `cargo xtask gate` | `dbee468` | 54/0, ratio 96% stretch |
+| telenetis | `cargo xtask gate` | `0bbaeff` | 333/0, deny SKIP (нема deny.toml) |
+| rebook | `cargo xtask gate` | `66807c1` | 169/0, deny SKIP (нема deny.toml) |
+| ORR_DESKTOP | `cargo xtask gate` | `03a0c8f` | 15/0, deny ok/ok |
+| adoreble_wifi | `cargo xtask gate` (= verify) | `c88de0d` | 30/0, deny ok/ok |
+| gsv-fruttyfly | `cargo xtask gate` | `738be9d` | 247/0, ratio 95.34%, deny ok/ok |
+| rusty-engine | `cargo xtask gate` | `7ab4474` | 414/0, deny ok/ok |
+| llama-rs | `cargo xtask gate` | `8c35257` | 78/0, ratio 99.60%, deny ok/ok |
+
+Канон deny у гейті: per-graph `cargo deny --target <triple> check
+licenses bans` за `[graph] targets` з deny.toml; голий `cargo deny check`
+дає фантомні фейли, advisories — зона OSV-радара. Нема інструмента або
+deny.toml — чесний SKIP, не фейковий PASS. Linux CI не вмикався: коли
+власник дасть слово після RS27-5, CI буде тонким glue поверх цієї команди.
+
+Оптимізація з виміром: rusty-engine `[profile.dev/test] debug=1` —
+чиста збірка −19%, target −25% (перший прогін після зміни довгий,
+одноразова перекомпіляція). fruttyfly профіль incremental=false/debug=1
+виміряно правильний для слабкого заліза, не чіпався. llama-rs debug=1 —
+рішення власника (одноразовий CMake C++ rebuild). Ресерч: mold для
+Windows не існує (ELF-only), sccache — найперспективніша інсталяція на
+бокс власника, nextest — за бажанням (лише прогін тестів, без doctests).

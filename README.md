@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/presentations/gsv-hero.svg" alt="GSV — Galaxy StarWalker Vision. Rust-first vision server, live at 127.0.0.1:9999." width="100%">
+  <img src="docs/assets/hero.svg" alt="GSV — Galaxy StarWalker Vision. Rust-first vision server and VDT kit, ecosystem hub at 127.0.0.1:9999." width="100%">
 </p>
 
 <p align="center">
@@ -22,6 +22,9 @@
   <a href="#-boxes">Boxes</a> ·
   <a href="#-mcp--gsv_mcp_openbot">MCP</a> ·
   <a href="#-абракадабра">абракадабра</a> ·
+  <a href="#-екосистема">Екосистема</a> ·
+  <a href="#-canon--status">Canon</a> ·
+  <a href="#-security">Security</a> ·
   <a href="#-support--donate">Donate</a>
 </p>
 
@@ -39,14 +42,14 @@ GSV is a standalone crate (`S:\rust\GSV`, sibling of PoolAI — not a subfolder)
 | **VDT entry** | Open this folder in Cursor / OpenCode, type `абракадабра` or `abrakadabra` — the agent lists **environment projects**, then asks which one |
 | **MCP** | [`gsv_mcp_openbot`](docs/gsv/GSV_MCP_OPENBOT.md) — one MCP server for OpenCode, Cursor, Grok CLI, and Grok Bot |
 
-The hero / install / flow tiles below are **SMIL SVG** (no JS). GitHub plays `<animate>` inside an `<img>`; that is why they move. Canon: [`docs/assets/presentations/README.md`](docs/assets/presentations/README.md).
+The hero / quickstart / ecosystem / architecture tiles are **animated SMIL SVG** in [`docs/assets/`](docs/assets/) (no JS, no external fonts or images). GitHub plays `<animate>` inside an `<img>`; that is why they move, and the static frame stays readable without animation. Older presentation tiles live in [`docs/assets/presentations/`](docs/assets/presentations/README.md).
 
 ---
 
 ## 🚀 Install the server
 
 <p align="center">
-  <img src="docs/assets/presentations/gsv-install.svg" alt="Install GSV: MSYS2 and rustup, clone, cargo xtask live, open port 9999." width="100%">
+  <img src="docs/assets/quickstart.svg" alt="GSV quickstart: clone, build, cargo xtask live on port 9999, then the fmt / clippy / test / ratio gate." width="100%">
 </p>
 
 **Canon shell is MSYS2 bash**, not PowerShell and not `cmd`. Port **9999** is canon (`8765` sits in a Hyper-V reserved range).
@@ -77,7 +80,7 @@ Put the kit next to other products (`S:/rust/poolAI`, …). GSV is **not** a Poo
 Every session, in MSYS2 bash:
 
 ```bash
-export PATH="/c/Users/${USER:-${USERNAME}}/.cargo/bin:$HOME/.cargo/bin:/ucrt64/bin:/usr/bin:$PATH"
+export PATH="/c/Users/plati/.cargo/bin:$HOME/.cargo/bin:/ucrt64/bin:/usr/bin:$PATH"  # rustup shim dir; ${USER} is empty in MSYS bash, do not build the path from it
 unset RUSTUP_TOOLCHAIN
 cd /s/rust/GSV
 unset CARGO_TARGET_DIR
@@ -91,7 +94,7 @@ cargo xtask live
 ### 4. Watchdog (second terminal)
 
 ```bash
-export PATH="/c/Users/${USER:-${USERNAME}}/.cargo/bin:$HOME/.cargo/bin:/ucrt64/bin:/usr/bin:$PATH"
+export PATH="/c/Users/plati/.cargo/bin:$HOME/.cargo/bin:/ucrt64/bin:/usr/bin:$PATH"  # rustup shim dir; ${USER} is empty in MSYS bash, do not build the path from it
 unset RUSTUP_TOOLCHAIN
 cd /s/rust/GSV
 unset CARGO_TARGET_DIR
@@ -107,6 +110,26 @@ Browser: [http://127.0.0.1:9999/](http://127.0.0.1:9999/). From a phone / VM / a
 You should see Galaxy chrome (RSS ticker, cards, sprint board). If the page is empty, the live binary is not the crate you just built — recopy with `cargo xtask live` after the build finishes.
 
 **Do not** kill `target/live/gsv-server.exe` before `cargo test` / `cargo build`. Only stop `target/debug/gsv-server.exe` if *that* file is still the listener.
+
+### Linux (port in progress, branch `linux-port`)
+
+The hub builds and tests on Linux too: off Windows the OmniRouter HTTP client
+uses **rustls** instead of native-tls/OpenSSL (the OpenSSL stack is banned by
+[`deny.toml`](deny.toml), which checks both the windows-gnu and linux-gnu
+graphs). The repo pin stays `stable-x86_64-pc-windows-gnu` for the owner box,
+so on Linux select the toolchain explicitly:
+
+```bash
+git clone https://github.com/platinoff/GSV.git && cd GSV
+export RUSTUP_TOOLCHAIN=stable-x86_64-unknown-linux-gnu
+cargo run --bin gsv-server        # http://127.0.0.1:9999/
+cargo fmt -- --check && cargo clippy --all-targets && cargo test
+cargo run --bin gsv-loc-audit -- --stretch-96
+```
+
+Status: Linux gate green on the `linux-port` branch; the canonical Windows
+MSYS2 gate on the owner box is still the merge authority (see
+[Canon & status](#-canon--status)).
 
 ---
 
@@ -154,7 +177,13 @@ More commands: [`docs/gsv/GSV_RUST_DEV.md`](docs/gsv/GSV_RUST_DEV.md). Disk guar
 
 ## 📦 Boxes
 
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="GSV architecture: clients, gsv-server (axum + Topcoat, port 9999, security gate), the boxes layer in src/boxes, and state in data/." width="100%">
+</p>
+
 Live panels served by Rust (`src/boxes/`), not a port of legacy `vision.js`.
+The Topcoat UI is the default hub UI since GSV-UI-4 (2026-12-17);
+`--no-default-features` still builds the legacy axum monolith.
 
 | Box | Role |
 |-----|------|
@@ -171,7 +200,7 @@ Live panels served by Rust (`src/boxes/`), not a port of legacy `vision.js`.
 | **Vision** | Manifest, feed, maps, sprint board, speed + rust-diagnostics charts (SVG from Rust) |
 | **Products / Watchdog / Settings / Tickets** | VDT picker, live supervisor, Godfather, claim board |
 
-Localhost hardening is on: loopback bind, CSRF on mutating POST, CSP / nosniff / DENY / no-store, 256 KiB body cap. LAN bind needs `--allow-lan`.
+Localhost hardening is on: loopback bind by default, CSRF/origin gate on mutating POST, CSP / nosniff / DENY / no-store, 256 KiB body cap. LAN bind needs explicit `--allow-lan`. There is no user auth by design — see [Security](#-security) and [`SECURITY.md`](SECURITY.md).
 
 ---
 
@@ -220,6 +249,72 @@ Catalog: [`docs/gsv/GSV_OMNI_CATALOG.md`](docs/gsv/GSV_OMNI_CATALOG.md).
 
 ---
 
+## 🌌 Екосистема
+
+<p align="center">
+  <img src="docs/assets/ecosystem.svg" alt="Екосистема GSV: хаб GSV у центрі, навколо poolAI, LinFS, telenetis, rebook, llama-rs, rusty-engine, ORR_DESKTOP, adoreble_wifi, gsv-fruttyfly та omniroute (read-only)." width="100%">
+</p>
+
+GSV — **хаб** екосистеми: kit (правила, skills, MCP, drain-цикл) живе тут, а
+кожен продукт — окреме сусіднє git-дерево (portable plugin, свій `target/`,
+свої правила). Хаб не поглинає плагіни; плагін каже хабу «я живий» через
+heartbeat / MCP. Реєстр і гейти кожного продукту:
+[`docs/gsv/PRODUCTS.md`](docs/gsv/PRODUCTS.md); функційний реєстр:
+[`docs/gsv/GSV_FUNCTION_MANAGEMENT.md`](docs/gsv/GSV_FUNCTION_MANAGEMENT.md).
+
+| Проєкт | Роль | Статус |
+|--------|------|--------|
+| **GSV** (цей репо) | Galaxy StarWalker Vision: vision server + VDT kit, хаб, MCP `gsv_mcp_openbot`, порт 9999 | host |
+| **poolAI** | генетичний батько workflow (FM/management план, PH-S* bands); окремий продукт, не підпапка GSV | plugin, Rust 90–95% |
+| **LinFS** | ext4/xfs/btrfs/f2fs mount on Windows, chroot, Linux terminal, GUI | plugin |
+| **telenetis** | commutation (switching) plugin; без APK/tensor/KVM усередині | plugin |
+| **rebook** | EPUB 3.2 + KDP pipeline (markdown→EPUB), coloring raster engine | plugin |
+| **llama-rs** | inference engine (MTP моделі, local provider `bunke-rock`), keep-live heartbeat у хаб | plugin (engine) |
+| **rusty-engine** | Rust-MoE core engine (local provider `rusty-serve`) | plugin (engine) |
+| **ORR_DESKTOP** | tray screen recorder (WGC/GDI, OpenH264, MP4) | plugin |
+| **adoreble_wifi** | loopback Wi-Fi control plane, `:9770` | plugin |
+| **gsv-fruttyfly** | digital fly organism + GSV mesh wires + web lab `:9781` | plugin |
+| **omniroute** | Node-primary AI proxy (гібрид із rust-шаром) | **read-only / policy-down**: не піднімати без власника |
+| CoreBoard · sport-forcast · gsv-wgpu · mesh-node | shop (private) · Poland football forecast `:9741` (private) · WebGPU plugin core / mesh · Pi mesh-agent | **owner-gate**: без слова власника не чіпати |
+
+Discovery — не ця таблиця: `cargo xtask products` сканує середовище, агент
+питає власника, який проєкт дрейнити. Одна банда (≤10 задач) — один коміт —
+гейт fmt → clippy → test → ratio.
+
+---
+
+## 📐 Canon & status
+
+- **Rust-first 95–100%** для runtime/API/tests/benches/scripts (`.rs` через
+  `cargo xtask`); UI — тонкий HTML/CSS/JS glue; без Python product files і
+  Java; npm/Node — не хаб. Ratio gate: `gsv-loc-audit --stretch-96`
+  (99.40% at the 2026-12-18 audit; `.md`/`.svg` are not product LOC).
+- **Одна банда — один коміт** у репо продукту; ніколи `git add -A`; не
+  стейджити `data/*`, `.env*`, `*.pem`/`*.key`; пуш — у кінці банди.
+- **Canon 2027** ([`docs/gsv/GSV_RUST_STANDARDS_2027.md`](docs/gsv/GSV_RUST_STANDARDS_2027.md)):
+  Rig, Blaze, Topcoat, Serde, Moka, Hyper. Baseline: Serde / Hyper (via
+  axum) / Topcoat (default UI since 2026-12-17). Moka / Rig / Blaze —
+  measured candidates, жоден не дефолт до owner gate.
+- **RS27-5 owner gate: pending.** Evidence по RS27-1..4 зібрано, рішення по
+  кожному з шести інструментів — за власником.
+- **Linux-порт:** гілка `linux-port`, rustls поза Windows, `cargo deny`
+  перевіряє обидва графи (windows-gnu + linux-gnu), Linux-гейт зелений.
+  Канонічний Windows-гейт (MSYS2, `S:/rust`) лишається merge authority.
+
+---
+
+## 🔐 Security
+
+Local-first threat model: loopback bind by default, `--allow-lan` explicit,
+CSRF/origin gate on mutating POST, CSP/nosniff/no-store, body caps, secrets
+only in gitignored `data/` or env and redacted on every wire. **No user auth
+by design** — never expose `:9999` to the internet. Full policy, reporting
+route, and the 2026-12-18 audit result (cargo-deny both graphs: licenses and
+bans clean, one unmaintained advisory — `chrono`, RUSTSEC-2026-0543):
+[`SECURITY.md`](SECURITY.md).
+
+---
+
 ## 🗂 Layout
 
 ```
@@ -232,7 +327,9 @@ GSV/
 ├── src/boxes/                Tracker, SLI, OmniRouter, Vision, …
 ├── ui/                       thin HTML/CSS/JS glue
 ├── docs/gsv/                 architecture, boxes, roadmap, VDT kit
-├── docs/assets/presentations/  SMIL SVG for GitHub README
+├── docs/assets/              animated SMIL SVG (hero/ecosystem/quickstart/architecture)
+├── docs/assets/presentations/  older SMIL presentation tiles
+├── SECURITY.md               security policy + audit status
 └── .agents/skills/           abracadabra + generic VDT skills
 ```
 
@@ -252,6 +349,9 @@ GSV/
 | [`docs/gsv/GSV_VDT_KIT.md`](docs/gsv/GSV_VDT_KIT.md) | Shared kit vs product |
 | [`docs/gsv/GSV_MCP_OPENBOT.md`](docs/gsv/GSV_MCP_OPENBOT.md) | MCP plan |
 | [`docs/GSV_ROLES.md`](docs/GSV_ROLES.md) | Owner / orchestrator / subagents |
+| [`docs/gsv/PRODUCTS.md`](docs/gsv/PRODUCTS.md) | Ecosystem registry: plugins, gates, owner-gate rows |
+| [`docs/gsv/GSV_RUST_STANDARDS_2027.md`](docs/gsv/GSV_RUST_STANDARDS_2027.md) | Canon 2027 + RS27-5 owner gate |
+| [`SECURITY.md`](SECURITY.md) | Threat model, reporting, audit status |
 | [`docs/assets/presentations/README.md`](docs/assets/presentations/README.md) | Why README animation is SMIL |
 
 ---

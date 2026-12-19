@@ -413,7 +413,7 @@ pub fn plan(kit_root: &Path, path_str: &str) -> Result<AdoptPlan, String> {
         notes.push("no Cargo.toml — toolchain pin skipped (not a rust crate)".into());
     }
 
-    let date = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let date = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
     let mut artifacts: Vec<AdoptArtifact> = Vec::new();
     if !agents.is_file() {
         artifacts.push(AdoptArtifact {
@@ -585,9 +585,18 @@ pub fn apply(_kit_root: &Path, plan: &AdoptPlan) -> Result<Vec<String>, String> 
 }
 
 /// `S:/rust/x/y` -> Windows path (display format is our own patch/write key).
+/// On non-Windows the display path already is a native path — converting
+/// separators there would write backslash-named files into the cwd.
 fn de_display(s: &str) -> PathBuf {
-    let raw = s.replace('/', "\\");
-    PathBuf::from(raw.trim_start_matches("\\\\?\\"))
+    #[cfg(windows)]
+    {
+        let raw = s.replace('/', "\\");
+        PathBuf::from(raw.trim_start_matches("\\\\?\\"))
+    }
+    #[cfg(not(windows))]
+    {
+        PathBuf::from(s)
+    }
 }
 
 /// CLI shim: plan, print (or apply after `--yes`), never itself gates tests.
@@ -614,7 +623,7 @@ mod tests {
             "gsv-adopt-{}-{}-{}",
             tag,
             std::process::id(),
-            chrono::Utc::now().timestamp_subsec_millis()
+            jiff::Timestamp::now().subsec_millisecond()
         ));
         fs::create_dir_all(&dir).expect("temp kit");
         dir

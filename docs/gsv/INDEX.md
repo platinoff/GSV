@@ -17,6 +17,7 @@
 | [`../superpowers/plans/2026-11-19-mesh-polish-automation.md`](../superpowers/plans/2026-11-19-mesh-polish-automation.md) | План полірування + автоматизації (Pi dead; хаб + bifrost; phases 1–4) |
 | [`MESH_PI_BOOT_INCIDENT_2026-11-19.md`](MESH_PI_BOOT_INCIDENT_2026-11-19.md) | Пі boot failure — root-cause (4L7S після cmdline edit) + recovery-правила |
 | [`MESH_STRESS_2026-11-19.md`](MESH_STRESS_2026-11-19.md) | Стрес-тест: 248/248 OK, failed=0, hub стабільний під burst |
+| [`WGPU_CLUSTER_WEAK_NODES_2026-12-18.md`](WGPU_CLUSTER_WEAK_NODES_2026-12-18.md) | WGPU-кластер слабких вузлів: інвентар доступних дерев, backpressure/dead-letter банда, дизайн-brief і план після mesh-node/gsv-wgpu |
 | [`ECOSYSTEM_CI_REGISTRY_2026-11-18.md`](ECOSYSTEM_CI_REGISTRY_2026-11-18.md) | CI-реєстр по всіх репо (poolAI детально, решта — станом) |
 | [`ECOSYSTEM_2026_11_18_PLAN.md`](ECOSYSTEM_2026_11_18_PLAN.md) | P0/P1 план екосистеми |
 | [`PRODUCTS.md`](PRODUCTS.md) | Реєстр продуктів/плагінів (drain-кандидатів) |

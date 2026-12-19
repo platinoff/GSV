@@ -975,7 +975,7 @@ pub async fn report(opts: &ForwardOpts<'_>) -> Result<Value, String> {
             "bytes": bytes.len(),
             "sha256": super::weight_store::sha256_hex(&bytes),
             "no_quality_claim": true,
-            "created_ts": chrono::Utc::now().to_rfc3339(),
+            "created_ts": jiff::Timestamp::now().to_string(),
         });
         let mp = out.with_extension("json");
         std::fs::write(&mp, serde_json::to_string_pretty(&manifest).unwrap())

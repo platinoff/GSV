@@ -9,7 +9,6 @@
 //! cargo run --bin gsv-speed-index -- --record-bench --bench runtime --group x --median-ns 1280
 //! ```
 
-use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::fs;
@@ -124,7 +123,9 @@ fn record_test(
     host: String,
     head: String,
 ) {
-    let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let now = jiff::Timestamp::now()
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+        .to_string();
     index.schema_version = 1;
     index.generated_at = now[..10].to_string();
     index.host_label = host.clone();
@@ -157,7 +158,9 @@ fn record_bench(
     host: String,
     head: String,
 ) {
-    let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let now = jiff::Timestamp::now()
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+        .to_string();
     index.schema_version = 1;
     index.generated_at = now[..10].to_string();
     index.host_label = host.clone();
@@ -343,7 +346,7 @@ fn main() -> ExitCode {
 
     if !output.exists() && !mode_print {
         index.schema_version = 1;
-        index.generated_at = Utc::now().format("%Y-%m-%d").to_string();
+        index.generated_at = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
         index.host_label = host;
         index.git_head = head;
         let _ = write_index(&output, &index);

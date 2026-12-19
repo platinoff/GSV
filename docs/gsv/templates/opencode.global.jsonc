@@ -1,0 +1,32 @@
+// GSV kit — OpenCode user-scope (global) config template, native V2 shape.
+//
+// Install: copy to ~/.config/opencode/opencode.jsonc
+// (Windows: %USERPROFILE%\.config\opencode\opencode.jsonc), merging with
+// any existing provider/model settings instead of overwriting them, then
+// restart OpenCode (config is read once at startup).
+//
+// This template is the git canon (docs/gsv/GSV_VDT_KIT.md, user-scope
+// section); the installed copy drifts — refresh it from here. It carries
+// no secrets: provider keys/tokens stay in the installed user config only,
+// never in this file. A folder-level opencode.json still takes precedence
+// (deep-merge), so per-plugin picks keep working.
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Global-first: the hub rule file loads in every window, even a folder
+  // without its own opencode.json.
+  "instructions": ["S:/rust/GSV/AGENTS.md"],
+  "skills": ["S:/rust/GSV/.agents/skills"],
+  "mcp": {
+    "servers": {
+      "gsv_mcp_openbot": {
+        "type": "local",
+        "command": [
+          "S:/rust/GSV/target/live/gsv-mcp.exe",
+          "--repo-root",
+          "S:/rust/GSV"
+        ],
+        "cwd": "S:/rust/GSV"
+      }
+    }
+  }
+}

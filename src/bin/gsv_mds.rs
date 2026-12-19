@@ -13,7 +13,16 @@ fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+const USAGE: &str = "Usage: gsv-mds [--json] [--help]\n\
+Light memory, disk, and speed report for this repo. \
+--json prints the report as JSON. \
+--help prints this text and exits 0 without running the report.";
+
 fn main() -> ExitCode {
+    if env::args().skip(1).any(|a| a == "--help" || a == "-h") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
     let json = env::args().any(|a| a == "--json" || a == "-j");
     let root = repo_root();
     let report = gsv::boxes::mds::report(&root);

@@ -36,14 +36,36 @@ Environment security first. Maximum Rust. Session law: `agi`. Canon: [`GSV_AGI_P
    Рядок у `PRODUCTS.md` — лише якщо потрібен зареєстрований drain (Rust: HANDOFF + PH-S*; node: AGENTS + `npm test`, без PH-S*). Спільний кіт не копіювати. Безпека середовища (MCP sandbox = цей crate) не розширюється деревом плагіна.
 5. **Проводка кіта по вікнах (kit-wiring band 2026-10-15).** `agi` має вести однаково скрізь:
    - **Per-window:** кожен зареєстрований плагін тримає кореневий `opencode.json` — `instructions`
-     = GSV `AGENTS.md` → локальний `AGENTS.md` → NEXT/HANDOFF (global-first порядок), `skills.paths`
-     = `S:/rust/GSV/.agents/skills`, `mcp.gsv_mcp_openbot` = stdio `target/live/gsv-mcp.exe --repo-root S:/rust/GSV`.
+     = GSV `AGENTS.md` → локальний `AGENTS.md` → NEXT/HANDOFF (global-first порядок), `skills`
+     = [`S:/rust/GSV/.agents/skills`], `mcp.servers.gsv_mcp_openbot` = stdio `target/live/gsv-mcp.exe --repo-root S:/rust/GSV` (native V2 shape; V1-форма ще читається).
    - **User-scope fallback:** глобальний `~/.config/opencode/opencode.jsonc` несе той самий кіт
-     (instructions + skills.paths + MCP stdio) — тож `agi`/Step 0r спрацьовують і в папці **без**
+     (instructions + skills + MCP stdio) — тож `agi`/Step 0r спрацьовують і в папці **без**
      власного `opencode.json` (навіть поза `S:/rust`). Folder-config має пріоритет (deep-merge),
      тому per-plugin pick не ламається. Локальний provider `gsv` перелічує `lama-2.8`/`lama-1.5`/`rusty-05`.
    - **Крок після правки конфіга:** config читається один раз на старт — перезапустити opencode.
      Правило «folder MCP only» стосується Cursor User-scope; OpenCode user-config — легітимний шлях для kit-less вікон.
+
+### User-scope шаблони в git (2026-12-19)
+
+Встановлені user-scope копії більше не живуть тільки на машині: канон —
+шаблони в цьому репо, встановлена копія оновлюється з них (drift = refresh
+з git, не ручні правки на місці). Секретів у шаблонах нема; ключі/токени
+лишаються тільки у встановленому user-конфігу.
+
+- **OpenCode global:** [`templates/opencode.global.jsonc`](./templates/opencode.global.jsonc)
+  (V2: `instructions` → `S:/rust/GSV/AGENTS.md`, `skills`, `mcp.servers.gsv_mcp_openbot`
+  stdio `target/live/gsv-mcp.exe`). Встановлення: скопіювати в
+  `~/.config/opencode/opencode.jsonc` (Windows:
+  `%USERPROFILE%\.config\opencode\opencode.jsonc`), **змердживши** з наявними
+  provider/model налаштуваннями, не затираючи їх; перезапустити OpenCode.
+- **Cursor hook:** [`templates/cursor-hooks.json`](./templates/cursor-hooks.json)
+  (`sessionStart` → `gsv-cursor-rules`). Встановлення: зібрати
+  `cargo build --release --bin gsv-cursor-rules`, скопіювати
+  `target\release\gsv-cursor-rules.exe` у `%USERPROFILE%\.cursor\hooks\`,
+  шаблон — у `%USERPROFILE%\.cursor\hooks.json` (змерджити `hooks`, якщо
+  файл уже є); новий чат підхоплює. Хук інлайнить `AGENTS.md` + лише
+  `alwaysApply: true` правила хаба і тільки у вікна rust-середовища без
+  самого хаба. Це **не** User-scope MCP: Cursor MCP лишається folder-only.
 
 ## OpenCode 2.x + Grok Build migration (2026-12-14, owner go)
 
@@ -71,7 +93,7 @@ Environment security first. Maximum Rust. Session law: `agi`. Canon: [`GSV_AGI_P
 |-----|----|----------|
 | **Shared VDT kit** | `S:\rust\GSV` | `abracadabra`, S0/`df`, MSYS2 bash, Conventional Commits, no `git add -A`, no Python product files, generic rust (`?` / no `unwrap` in product), architecture/TDD/debug skills |
 | **Product canon** | репо продукту | PoolAI FM §5.12 / `NEXT_SESSION_PROMPT.md` / `runtime-stack-policy`; GSV `GSV_ROLES.md` / `GSV_TECH_ROADMAP.md` |
-| **User-global** | хук на цій машині (owner 2026-10-21) | `%USERPROFILE%\.cursor\hooks.json` → `gsv-cursor-rules` чіпляє живі `AGENTS.md` + `.cursor/rules/` хаба лише до вікон, чий корінь лежить у rust-середовищі `S:/rust`. Папка поза ним — без хаб-правил. Вікно самого GSV хук не дублює. Не User MCP. Не копія кіта в плагін. Refresh після правок правил: `cargo build --release --bin gsv-cursor-rules` → копія `target\release\gsv-cursor-rules.exe` у `%USERPROFILE%\.cursor\hooks\` (новий чат підхоплює; cloud agents хук не виконують). |
+| **User-global** | хук на цій машині (owner 2026-10-21) | `%USERPROFILE%\.cursor\hooks.json` → `gsv-cursor-rules` чіпляє живі `AGENTS.md` + лише `alwaysApply: true` `.cursor/rules/` хаба (шаблон: `templates/cursor-hooks.json`) лише до вікон, чий корінь лежить у rust-середовищі `S:/rust`. Папка поза ним — без хаб-правил. Вікно самого GSV хук не дублює. Не User MCP. Не копія кіта в плагін. Refresh після правок правил: `cargo build --release --bin gsv-cursor-rules` → копія `target\release\gsv-cursor-rules.exe` у `%USERPROFILE%\.cursor\hooks\` (новий чат підхоплює; cloud agents хук не виконують). |
 
 ## Cursor constraint (обов’язково)
 

@@ -1,5 +1,5 @@
 //! cargo-deny license/ban radar (#C.3) — shell `cargo deny --format json
-//! --target <pinned> check licenses bans advisories`, cache to
+//! --target <triple> check licenses bans advisories` per shipping graph, cache to
 //! `data/gsv_deny.json` so `cargo xtask rules-check` and the Galaxy rust-intel
 //! card read it **offline** — no cargo run in tests/CI.
 //!
@@ -23,11 +23,14 @@
 //!
 //! Policy canon: `deny.toml` (allowed licenses MIT/Apache-2.0/BSD/ISC + the
 //! companions actually present in the tree; banned: `openssl` / `openssl-sys`
-//! — the kit builds on native-tls=schannel, never the openssl C stack on the
-//! pinned windows-gnu target). The check runs with `--target
-//! x86_64-pc-windows-gnu` so unix/UEFI-only crates (openssl, r-efi) stay out
-//! of the graph instead of failing licenses with crates that never compile
-//! here.
+//! — the kit builds on native-tls=schannel on windows-gnu and rustls on
+//! linux-gnu, never the openssl C stack). Both shipping graphs are checked
+//! ([`DENY_TARGETS`], mirrored in `deny.toml` `[graph] targets`), one
+//! `cargo deny --target <triple>` run per graph: a single run over both
+//! targets makes cargo-deny unify features across them (windows native-tls
+//! feature + linux unix edges ⇒ phantom `openssl` ban errors on a clean
+//! tree), while the old single windows `--target` pin silently never
+//! checked the linux graph at all.
 
 use std::fs;
 use std::io::Write;
@@ -38,9 +41,9 @@ use serde_json::{json, Value};
 
 use crate::vision::rfc3339_now;
 
-/// The kit-pinned triple (rust-toolchain.toml). Hardcoding keeps the deny
-/// graph stable; a toolchain-triple drift is a separate gate's concern.
-pub const DENY_TARGET: &str = "x86_64-pc-windows-gnu";
+/// The shipping graphs the deny gate checks, one run each. Mirror of
+/// `deny.toml` `[graph] targets` — keep the two lists in lockstep.
+pub const DENY_TARGETS: [&str; 2] = ["x86_64-pc-windows-gnu", "x86_64-unknown-linux-gnu"];
 
 /// One parsed cargo-deny diagnostic (capped sample of the full stream).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -236,17 +239,37 @@ pub fn count(diags: &[DenyDiag]) -> DenySummary {
     s
 }
 
-/// Run `cargo deny --format json --target <pinned> check licenses bans
-/// advisories` in the repo root. Fail-open: a missing subcommand or a spawn
-/// error yields a `source`-marked report with hints, never a panic.
-pub fn collect_live(repo_root: &Path) -> DenyReport {
+/// Sum two per-graph summaries into the merged report counts. A finding
+/// present on both graphs counts twice — it fails both shipping builds.
+pub fn merge_counts(a: DenySummary, b: DenySummary) -> DenySummary {
+    DenySummary {
+        license_errors: a.license_errors + b.license_errors,
+        license_warnings: a.license_warnings + b.license_warnings,
+        ban_errors: a.ban_errors + b.ban_errors,
+        ban_warnings: a.ban_warnings + b.ban_warnings,
+        advisory_errors: a.advisory_errors + b.advisory_errors,
+        advisory_warnings: a.advisory_warnings + b.advisory_warnings,
+    }
+}
+
+/// One graph's parsed run.
+struct TargetRun {
+    diags: Vec<DenyDiag>,
+    counts: DenySummary,
+    hints: Vec<String>,
+    not_installed: bool,
+}
+
+/// Run `cargo deny --format json --target <triple> check licenses bans
+/// advisories` for one graph in the repo root.
+fn collect_target(repo_root: &Path, target: &str) -> Result<TargetRun, std::io::Error> {
     let out = crate::vision::command("cargo")
         .args([
             "deny",
             "--format",
             "json",
             "--target",
-            DENY_TARGET,
+            target,
             "check",
             "-W",
             "unmaintained",
@@ -255,25 +278,7 @@ pub fn collect_live(repo_root: &Path) -> DenyReport {
             "advisories",
         ])
         .current_dir(repo_root)
-        .output();
-    let out = match out {
-        Ok(o) => o,
-        Err(e) => {
-            let not_installed = e.kind() == std::io::ErrorKind::NotFound;
-            return DenyReport {
-                ok: true,
-                source: if not_installed {
-                    "not-installed".to_string()
-                } else {
-                    "error".to_string()
-                },
-                generated_at: rfc3339_now(),
-                counts: DenySummary::default(),
-                diagnostics: Vec::new(),
-                hints: vec![format!("spawn cargo deny: {e}")],
-            };
-        }
-    };
+        .output()?;
     // cargo-deny 0.20 emits the JSON lines on stderr; fold stdout in so a
     // future stdout-emitting version still parses.
     let text = format!(
@@ -296,7 +301,58 @@ pub fn collect_live(repo_root: &Path) -> DenyReport {
             .collect();
         let start = tail.len().saturating_sub(6);
         hints.extend(tail[start..].iter().cloned());
-        hints.insert(0, format!("cargo deny exited {}", out.status));
+        hints.insert(0, format!("cargo deny ({target}) exited {}", out.status));
+    }
+    Ok(TargetRun {
+        diags,
+        counts,
+        hints,
+        not_installed,
+    })
+}
+
+/// Check every graph in [`DENY_TARGETS`] (one run per triple — a combined
+/// run unifies features across targets and invents phantom `openssl` ban
+/// errors; see module docs) and merge into one report. Fail-open: a missing
+/// subcommand or a spawn error yields a `source`-marked report with hints,
+/// never a panic.
+pub fn collect_live(repo_root: &Path) -> DenyReport {
+    let mut counts = DenySummary::default();
+    let mut diagnostics: Vec<DenyDiag> = Vec::new();
+    let mut hints: Vec<String> = Vec::new();
+    let mut not_installed = false;
+    for target in DENY_TARGETS {
+        match collect_target(repo_root, target) {
+            Ok(run) => {
+                not_installed |= run.not_installed;
+                counts = merge_counts(counts, run.counts);
+                for d in run.diags {
+                    // Same finding on both graphs: sample it once.
+                    if !diagnostics.contains(&d) {
+                        diagnostics.push(d);
+                    }
+                }
+                hints.extend(run.hints);
+            }
+            Err(e) => {
+                let missing = e.kind() == std::io::ErrorKind::NotFound;
+                return DenyReport {
+                    ok: true,
+                    source: if missing {
+                        "not-installed".to_string()
+                    } else {
+                        "error".to_string()
+                    },
+                    generated_at: rfc3339_now(),
+                    counts: DenySummary::default(),
+                    diagnostics: Vec::new(),
+                    hints: vec![format!("spawn cargo deny: {e}")],
+                };
+            }
+        }
+        if not_installed {
+            break;
+        }
     }
     hints.truncate(6);
     DenyReport {
@@ -308,7 +364,7 @@ pub fn collect_live(repo_root: &Path) -> DenyReport {
         },
         generated_at: rfc3339_now(),
         counts,
-        diagnostics: diags.into_iter().take(DIAG_SAMPLE_CAP).collect(),
+        diagnostics: diagnostics.into_iter().take(DIAG_SAMPLE_CAP).collect(),
         hints,
     }
 }
@@ -336,12 +392,8 @@ pub fn load(data_dir: &Path) -> Option<DenyReport> {
 
 /// Days since `generated_at` (None when unparseable).
 pub fn age_days(generated_at: &str) -> Option<i64> {
-    let t = chrono::DateTime::parse_from_rfc3339(generated_at).ok()?;
-    Some(
-        chrono::Utc::now()
-            .signed_duration_since(t.with_timezone(&chrono::Utc))
-            .num_days(),
-    )
+    let t: jiff::Timestamp = generated_at.parse().ok()?;
+    Some(jiff::Timestamp::now().duration_since(t).as_secs() / 86_400)
 }
 
 /// Whether the cached report is within [`REPORT_FRESH_DAYS`].
@@ -451,7 +503,7 @@ mod tests {
         let r = DenyReport {
             ok: true,
             source: "deny".into(),
-            generated_at: chrono::Utc::now().to_rfc3339(),
+            generated_at: jiff::Timestamp::now().to_string(),
             counts: DenySummary {
                 license_errors: 1,
                 license_warnings: 0,
@@ -475,11 +527,48 @@ mod tests {
         assert!(back.blocking(), "license+ban errors must block");
         // Stale date → not fresh.
         let old = DenyReport {
-            generated_at: (chrono::Utc::now() - chrono::Duration::days(9)).to_rfc3339(),
+            generated_at: (jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 9))
+                .to_string(),
             ..r.clone()
         };
         assert!(!is_fresh(&old));
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn merge_counts_sums_both_graphs() {
+        let win = DenySummary {
+            license_errors: 1,
+            ban_warnings: 2,
+            ..DenySummary::default()
+        };
+        let lin = DenySummary {
+            license_errors: 1,
+            advisory_warnings: 3,
+            ..DenySummary::default()
+        };
+        let m = merge_counts(win, lin);
+        assert_eq!(m.license_errors, 2, "finding on both graphs counts twice");
+        assert_eq!(m.ban_warnings, 2);
+        assert_eq!(m.advisory_warnings, 3);
+        assert_eq!(m.ban_errors, 0);
+    }
+
+    #[test]
+    fn deny_toml_graph_targets_match_collector() {
+        // DENY_TARGETS (collector) and deny.toml [graph] targets (policy
+        // canon) must stay in lockstep, and the linux rustls stack's ISC
+        // must stay allowlisted or the linux graph fails licenses.
+        let raw = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("deny.toml"))
+            .expect("deny.toml at repo root");
+        for t in DENY_TARGETS {
+            assert!(raw.contains(t), "deny.toml [graph] targets missing {t}");
+        }
+        assert!(raw.contains("[graph]"), "deny.toml needs a [graph] section");
+        assert!(
+            raw.contains("\"ISC\""),
+            "ISC must stay in the license allowlist"
+        );
     }
 
     #[test]

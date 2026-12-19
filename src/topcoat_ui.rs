@@ -1,4 +1,5 @@
-//! Topcoat UI for the GSV hub (feature `topcoat-ui`, default off).
+//! Topcoat UI for the GSV hub (feature `topcoat-ui`, default on since
+//! GSV-UI-4, 2026-12-17; `--no-default-features` keeps the legacy monolith).
 //!
 //! The hub keeps its hand-rolled accept loop and the `/api/wgpu/ws` push
 //! channel on the raw stream; Topcoat is mounted *inside* the axum router as
@@ -432,6 +433,15 @@ async fn pilot(cx: &Cx) -> topcoat::Result<impl View + '_> {
         .as_u64()
         .map(|v| v.to_string())
         .unwrap_or_else(|| "-".to_string());
+    // Cluster degradation at a glance: done vs failed mesh tasks (a rising
+    // failed count is dead-lettered / holder-dead work, not silent loss).
+    let mesh_tasks = match (
+        hub["mesh"]["tasks_done"].as_u64(),
+        hub["mesh"]["tasks_failed"].as_u64(),
+    ) {
+        (Some(done), Some(failed)) => format!("{done} done / {failed} failed"),
+        _ => "-".to_string(),
+    };
     let rev = vision["revision"]
         .as_u64()
         .map(|v| v.to_string())
@@ -448,6 +458,7 @@ async fn pilot(cx: &Cx) -> topcoat::Result<impl View + '_> {
                     <dt>"Hub version"</dt><dd>(version)</dd>
                     <dt>"RAM load"</dt><dd>(ram)</dd>
                     <dt>"Mesh peers alive"</dt><dd>(alive)</dd>
+                    <dt>"Mesh tasks"</dt><dd>(mesh_tasks)</dd>
                     <dt>"Vision revision"</dt><dd>(rev)</dd>
                 </dl>
                 <p class="muted">"Rendered on the server; no client JavaScript."</p>
@@ -519,8 +530,16 @@ async fn rss_ticker_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         Some(wire) => crate::boxes::ui::render_card("rss-ticker", wire).unwrap_or_default(),
         None => String::new(),
     };
+    // Legacy shell hid the ticker until feed items exist (CSS display:none,
+    // JS showed it); the server knows the items, so it shows the strip
+    // itself when the feed is non-empty. Empty feed stays honestly hidden.
+    let ticker_style = if html.contains("rss-ticker-item") {
+        "display:flex"
+    } else {
+        "display:none"
+    };
     Ok(view! {
-        <div class="rss-ticker" aria-label="Sprint feed ticker">
+        <div class="rss-ticker" style=(ticker_style) aria-label="Sprint feed ticker">
             <span class="rss-ticker-label" title="FM §5.12 feed from feed.json">"Feed"</span>
             <div class="rss-ticker-viewport" aria-live="polite">
                 <ul class="rss-ticker-track">(RawHtml(html))</ul>
@@ -550,13 +569,16 @@ async fn galaxy_grid(cx: &Cx) -> topcoat::Result<impl View + '_> {
 
 /// One card of a live group render.
 struct LiveCard {
-    id: String,
+    anchor: String,
+    body_id: String,
     class: String,
     card: String,
     group: String,
     title: String,
+    icon: String,
     hint: String,
     html: String,
+    events: String,
 }
 
 /// The Galaxy cards of one group, in page order, from the original shell.
@@ -575,6 +597,90 @@ fn cards_in_group(group: &str) -> Vec<Card<'static>> {
         return all;
     }
     all.into_iter().filter(|c| c.group == group).collect()
+}
+
+/// Events that already happened in a box, from its own wire only.
+///
+/// Legacy boxes showed their history inside the expanded box. The wire
+/// carries it under a few known keys (`events`, `history`, `feed_items`,
+/// `recent`, nested at most a couple of levels); anything else is not an
+/// event and is not invented here. No source rows = an honest empty line.
+fn box_events_html(wire: Option<&serde_json::Value>) -> String {
+    fn collect(v: &serde_json::Value, depth: usize, out: &mut Vec<String>) {
+        if depth > 3 || out.len() >= 24 {
+            return;
+        }
+        match v {
+            serde_json::Value::Object(map) => {
+                for (k, val) in map {
+                    if matches!(k.as_str(), "events" | "history" | "feed_items" | "recent") {
+                        if let Some(rows) = val.as_array() {
+                            for row in rows.iter().take(12) {
+                                out.push(event_line(row));
+                            }
+                            continue;
+                        }
+                    }
+                    collect(val, depth + 1, out);
+                }
+            }
+            serde_json::Value::Array(rows) => {
+                for row in rows.iter().take(12) {
+                    collect(row, depth + 1, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    fn field(row: &serde_json::Value, keys: &[&str]) -> Option<String> {
+        keys.iter().find_map(|k| match row.get(k) {
+            Some(serde_json::Value::String(s)) if !s.is_empty() => Some(s.clone()),
+            Some(serde_json::Value::Number(n)) => Some(n.to_string()),
+            Some(serde_json::Value::Bool(b)) => Some(b.to_string()),
+            _ => None,
+        })
+    }
+    fn event_line(row: &serde_json::Value) -> String {
+        if let Some(s) = row.as_str() {
+            return s.to_string();
+        }
+        let when = field(
+            row,
+            &["ts", "time", "at", "date", "recorded_at", "created_at"],
+        );
+        let kind = field(row, &["kind", "type", "event", "status", "action"]);
+        let what = field(
+            row,
+            &["title", "name", "message", "text", "summary", "label", "id"],
+        );
+        let parts: Vec<String> = [when, kind, what].into_iter().flatten().collect();
+        if parts.is_empty() {
+            // A row with no readable fields is still a recorded event; show
+            // its keys rather than dropping or inventing a description.
+            match row.as_object() {
+                Some(map) => map.keys().cloned().collect::<Vec<_>>().join(" · "),
+                None => row.to_string(),
+            }
+        } else {
+            parts.join(" · ")
+        }
+    }
+    let mut rows = Vec::new();
+    if let Some(wire) = wire {
+        collect(wire, 0, &mut rows);
+    }
+    rows.retain(|r| !r.trim().is_empty());
+    rows.dedup();
+    rows.truncate(8);
+    if rows.is_empty() {
+        return "<div class='box-events'><h3>Events</h3><p class='dim'>no events recorded</p></div>"
+            .to_string();
+    }
+    let items: String = rows
+        .iter()
+        .map(|r| format!("<li>{}</li>", esc_html(r)))
+        .collect();
+    format!("<div class='box-events'><h3>Events</h3><ul>{items}</ul></div>")
 }
 
 /// One live group of Galaxy cards.
@@ -600,35 +706,114 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
             None => format!("<span class='err'>unknown card: {}</span>", c.card),
         };
         sections.push(LiveCard {
-            id: format!("b-{}", c.card),
-            class: c.class.to_string(),
+            anchor: format!("b-{}", c.card),
+            body_id: format!("box-body-{}", c.card),
+            class: format!("{} box", c.class),
             card: c.card.to_string(),
             group: c.group.to_string(),
             title: c.title.to_string(),
+            icon: crate::boxes::guide::icon_markup(c.card),
             hint: c.hint.to_string(),
             html,
+            events: box_events_html(wire.as_ref()),
         });
     }
+    // Sidebar like the legacy shell (owner screenshot): every group with a
+    // nav tab and chips for all 40 cards, in registry order. Chips reload
+    // the shell seeded with their group so the anchor lands on a live card.
+    let all_cards = cards_in_group("all");
+    type NavChips = Vec<(String, String, String, String, String, String)>;
+    let mut nav_groups: Vec<(&str, &str, NavChips)> = Vec::new();
+    for g in crate::boxes::ui::UI_GROUPS {
+        let chips = g
+            .cards
+            .iter()
+            .map(|id| {
+                let title = all_cards
+                    .iter()
+                    .find(|c| c.card == *id)
+                    .map(|c| c.title.to_owned())
+                    .unwrap_or_else(|| id.to_string());
+                let blurb = crate::boxes::guide::entry(id)
+                    .map(|e| e.blurb.to_string())
+                    .unwrap_or_default();
+                (
+                    format!("/?group={}#b-{id}", g.id),
+                    title,
+                    id.to_string(),
+                    g.id.to_string(),
+                    crate::boxes::guide::icon_markup(id),
+                    blurb,
+                )
+            })
+            .collect();
+        nav_groups.push((g.id, g.label, chips));
+    }
+    let tab_class = |id: &str| -> &'static str {
+        if group == id {
+            "nav-tab active"
+        } else {
+            "nav-tab"
+        }
+    };
+    let (ops_icon, vision_icon, sprint_icon, studio_icon, all_icon) = (
+        crate::boxes::guide::icon_markup("health"),
+        crate::boxes::guide::icon_markup("vision"),
+        crate::boxes::guide::icon_markup("sprint-focus"),
+        crate::boxes::guide::icon_markup("omni"),
+        crate::boxes::guide::icon_markup("starfield"),
+    );
+    let (ops_class, vision_class, sprint_class, studio_class, all_class) = (
+        tab_class("ops"),
+        tab_class("vision"),
+        tab_class("sprint"),
+        tab_class("studio"),
+        tab_class("all"),
+    );
     Ok(view! {
-        <nav class="group-switch" aria-label="Galaxy groups">
-            <button type="button" @click=$(|_e: Event| active.set("ops".to_owned()))>"ops"</button>
-            <button type="button" @click=$(|_e: Event| active.set("studio".to_owned()))>"studio"</button>
-            <button type="button" @click=$(|_e: Event| active.set("vision".to_owned()))>"vision"</button>
-            <button type="button" @click=$(|_e: Event| active.set("sprint".to_owned()))>"sprint"</button>
-            <button type="button" @click=$(|_e: Event| active.set("all".to_owned()))>"all"</button>
-            <button type="button" @click=$(|_e: Event| tick.increment())>"refresh"</button>
-            <span class="dim">(group) " · " $(tick.get())</span>
-        </nav>
         <div class="workspace">
-            for c in sections {
-                <section class=(c.class) data-card=(c.card) data-group=(c.group)>
-                    <h2>
-                        (c.title)
-                        if !c.hint.is_empty() { <span class="hint">(c.hint)</span> }
-                    </h2>
-                    <div class="body" id=(c.id)>(RawHtml(c.html))</div>
-                </section>
-            }
+            <nav id="shellNav" class="shell-nav group-switch" aria-label="GSV groups">
+                <button type="button" class=(ops_class) data-group-tab="ops" @click=$(|_e: Event| active.set("ops".to_owned()))>(RawHtml(ops_icon))"Ops"</button>
+                <div class="nav-chips">
+                    for (href, title, box_id, grp, icon, blurb) in nav_groups[0].2.clone() {
+                        <a href=(href) data-group=(grp) data-card-jump=(box_id) title=(blurb.clone()) data-tip=(blurb)>(RawHtml(icon))(title)</a>
+                    }
+                </div>
+                <button type="button" class=(vision_class) data-group-tab="vision" @click=$(|_e: Event| active.set("vision".to_owned()))>(RawHtml(vision_icon))"Vision"</button>
+                <div class="nav-chips">
+                    for (href, title, box_id, grp, icon, blurb) in nav_groups[1].2.clone() {
+                        <a href=(href) data-group=(grp) data-card-jump=(box_id) title=(blurb.clone()) data-tip=(blurb)>(RawHtml(icon))(title)</a>
+                    }
+                </div>
+                <button type="button" class=(sprint_class) data-group-tab="sprint" @click=$(|_e: Event| active.set("sprint".to_owned()))>(RawHtml(sprint_icon))"Sprint"</button>
+                <div class="nav-chips">
+                    for (href, title, box_id, grp, icon, blurb) in nav_groups[2].2.clone() {
+                        <a href=(href) data-group=(grp) data-card-jump=(box_id) title=(blurb.clone()) data-tip=(blurb)>(RawHtml(icon))(title)</a>
+                    }
+                </div>
+                <button type="button" class=(studio_class) data-group-tab="studio" @click=$(|_e: Event| active.set("studio".to_owned()))>(RawHtml(studio_icon))"Studio"</button>
+                <div class="nav-chips">
+                    for (href, title, box_id, grp, icon, blurb) in nav_groups[3].2.clone() {
+                        <a href=(href) data-group=(grp) data-card-jump=(box_id) title=(blurb.clone()) data-tip=(blurb)>(RawHtml(icon))(title)</a>
+                    }
+                </div>
+                <button type="button" class=(all_class) @click=$(|_e: Event| active.set("all".to_owned()))>(RawHtml(all_icon))"All"</button>
+                <button type="button" @click=$(|_e: Event| tick.increment())>"Resync"</button>
+                <span class="dim">(group) " · " $(tick.get())</span>
+            </nav>
+            <main id="grid">
+                for c in sections {
+                    <section class=(c.class) id=(c.anchor) data-card=(c.card.clone()) data-box=(c.card.clone()) data-group=(c.group)>
+                        <h2>
+                            <button type="button" class="box-toggle" data-action="box-toggle" data-box-toggle=(c.card.clone()) aria-expanded="true" aria-controls=(c.body_id.clone()) aria-label="Expand or collapse box">"▾"</button>
+                            (RawHtml(c.icon))
+                            (c.title)
+                            if !c.hint.is_empty() { <span class="hint">(c.hint)</span> }
+                        </h2>
+                        <div class="body" id=(c.body_id)>(RawHtml(c.html))(RawHtml(c.events))</div>
+                    </section>
+                }
+            </main>
         </div>
     })
 }
@@ -1010,25 +1195,15 @@ async fn terminal_run(cx: &Cx, command: String) -> topcoat::Result<String> {
     let state = try_context::<crate::AppState>(cx)
         .cloned()
         .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
-    let resp = crate::boxes::terminal::run(&command);
-    let mut tracker =
-        crate::tracker::TrackerStore::load(&state.repo_root, &state.data_dir).unwrap_or_default();
-    let status = if resp.allowed && resp.exit_code == Some(0) {
-        "closed"
-    } else if resp.allowed {
-        "error"
-    } else {
-        "blocked"
-    };
-    let _ = tracker.push(
-        &state.data_dir,
-        crate::tracker::TrackerRecord::new(
-            "command",
-            command,
-            format!("exit={:?} ms={}", resp.exit_code, resp.duration_ms),
-            status,
-        ),
-    );
+    // spawn_blocking: same rule as POST /api/terminal — a long whitelisted
+    // command must not park a tokio worker (the box caps execution time).
+    let repo_root = state.repo_root.clone();
+    let data_dir = state.data_dir.clone();
+    let resp = tokio::task::spawn_blocking(move || {
+        crate::boxes::terminal::run_and_audit(&command, &repo_root, &data_dir)
+    })
+    .await
+    .map_err(|e| topcoat::Error::msg(format!("terminal task failed: {e}")))?;
     state.emit("event: terminal\ndata: done".to_string());
     Ok(format!(
         "allowed={} exit={:?}",
@@ -2313,6 +2488,8 @@ async fn galaxy_header(cx: &Cx) -> topcoat::Result<impl View + '_> {
 async fn header_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let tick = signal(cx, || 0u64);
     let _ = tick.get();
+    let auto = signal(cx, || false);
+    let auto_val = auto.get();
     let state = try_context::<crate::AppState>(cx).cloned();
     let (meta, trail, update_style) = match &state {
         Some(s) => {
@@ -2358,8 +2535,22 @@ async fn header_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
             <span class="meta" role="status" aria-live="polite">(meta)</span>
             <span class="meta" role="status" aria-live="polite">(trail)</span>
             <span id="status" class="badge online" role="status">"online"</span>
+            <span class="meta">"loopback"</span>
             <span id="updateBadge" class="badge update" style=(update_style)>"Update"</span>
-            <button type="button" @click=$(|_e: Event| tick.increment())>"resync"</button>
+            <div class="header-actions" id="headerActions" aria-label="Vision controls">
+                <span class="type-scale" role="group" aria-label="Text size, default 14">
+                    <button type="button" data-action="type-down" aria-label="Smaller text">"A−"</button>
+                    <span id="typeSize">"14"</span>
+                    <button type="button" data-action="type-up" aria-label="Larger text">"A+"</button>
+                </span>
+                <a href="/?group=ops#b-about"><button type="button" aria-label="Open About guide">"About"</button></a>
+                <button type="button" class="badge" aria-pressed=(auto_val.to_string()) @click=$(|_e: Event| auto.toggle())>"Auto"</button>
+                <button type="button" @click=$(|_e: Event| tick.increment())>"Resync"</button>
+                <button type="button" @click=$(async |_e: Event| {
+                    update_notify().await;
+                    tick.increment();
+                })>"notify update"</button>
+            </div>
             <span class="dim">"renders " $(tick.get())</span>
         </header>
     })
@@ -2387,10 +2578,16 @@ async fn shell_page(cx: &Cx) -> topcoat::Result<impl View + '_> {
             <head>(RawHtml(head.to_string()))</head>
             <body data-group=(group.clone())>
                 topcoat::runtime::script()
+                <a class="skip" href="#grid">"Skip to cards"</a>
+                <div class="galaxy-backdrop" aria-hidden="true"><img id="galaxyBackdrop" src="/api/vision/galaxy.svg" alt=""></div>
+                <div class="nebula" aria-hidden="true"></div>
                 rss_ticker_live()
                 header_live()
                 chrome_live()
+                <div id="panelDock" class="panel-dock" aria-label="Collapsed panels — click to restore"></div>
                 grid_live(group: group)
+                <div id="toast" role="status" aria-live="polite"></div>
+                <div id="gsvTip" role="tooltip"></div>
                 <script src="/chrome.js"></script>
             </body>
         </html>

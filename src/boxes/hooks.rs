@@ -75,6 +75,42 @@ pub fn test_bins(repo_root: &Path) -> Vec<String> {
     bins
 }
 
+/// True when an artifact file name is a test harness for this platform:
+/// Windows harnesses end in `.exe`; elsewhere they are extensionless
+/// executables carrying the cargo hash suffix (`gsv_x-<hex>`). The hash
+/// requirement plus the executable bit keep `.d` / `.rlib` / `.rmeta`
+/// neighbours out.
+fn is_test_bin_name(
+    name: &str,
+    declared: &std::collections::HashSet<String>,
+    executable: bool,
+) -> bool {
+    if name.contains('\\') {
+        return false;
+    }
+    if let Some(stem) = name.strip_suffix(".exe") {
+        return is_test_artifact(artifact_base(stem), declared);
+    }
+    if cfg!(windows) || !executable || name.contains('.') {
+        return false;
+    }
+    let base = artifact_base(name);
+    base != name && is_test_artifact(base, declared)
+}
+
+#[cfg(unix)]
+fn entry_is_executable(e: &fs::DirEntry) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    e.metadata()
+        .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
+}
+
+#[cfg(not(unix))]
+fn entry_is_executable(_e: &fs::DirEntry) -> bool {
+    false
+}
+
 /// Filter one artifact directory against the declared non-test stems.
 fn test_bins_in(dir: &Path, declared: &std::collections::HashSet<String>) -> Vec<String> {
     let Ok(read) = fs::read_dir(dir) else {
@@ -84,11 +120,7 @@ fn test_bins_in(dir: &Path, declared: &std::collections::HashSet<String>) -> Vec
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().to_string();
-            if !name.ends_with(".exe") || name.contains('\\') {
-                return None;
-            }
-            let stem = name.strip_suffix(".exe")?;
-            is_test_artifact(artifact_base(stem), declared).then_some(name)
+            is_test_bin_name(&name, declared, entry_is_executable(&e)).then_some(name)
         })
         .collect();
     bins.sort();
@@ -293,6 +325,46 @@ mod tests {
         assert!(!is_test_artifact("gsv_server", &declared));
         assert!(!is_test_artifact("gsv_dev", &declared));
         assert!(!is_test_artifact("build_script_build", &declared));
+    }
+
+    #[test]
+    fn is_test_bin_name_matches_platform_harness_shape() {
+        let declared: std::collections::HashSet<String> = ["gsv", "gsv_server"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        // Windows shape works everywhere (cross-repo listing).
+        assert!(is_test_bin_name(
+            "gsv_tickets_contracts-3fa2b12c9d81e5f7.exe",
+            &declared,
+            false
+        ));
+        assert!(!is_test_bin_name(
+            "gsv_server-3fa2b12c9d81e5f7.exe",
+            &declared,
+            false
+        ));
+        // Extensionless shape needs the hash suffix and the executable bit,
+        // and only counts off Windows.
+        let linux_shape =
+            is_test_bin_name("gsv_tickets_contracts-3fa2b12c9d81e5f7", &declared, true);
+        assert_eq!(linux_shape, !cfg!(windows));
+        assert!(!is_test_bin_name(
+            "gsv_tickets_contracts-3fa2b12c9d81e5f7",
+            &declared,
+            false
+        ));
+        assert!(!is_test_bin_name("gsv_tickets_contracts", &declared, true));
+        assert!(!is_test_bin_name(
+            "gsv_tickets_contracts-3fa2b12c9d81e5f7.d",
+            &declared,
+            true
+        ));
+        assert!(!is_test_bin_name(
+            "libgsv-3fa2b12c9d81e5f7.rlib",
+            &declared,
+            true
+        ));
     }
 
     #[test]

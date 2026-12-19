@@ -40,7 +40,7 @@ below would otherwise match.
 | `native-source (build)` | `*.c`, `*.h`, `*.inc`, `*.def`, `*.modulemap` | Native sources/includes required by build/tooling. |
 | `deploy-config (quadlet)` | `*.container`, `*.volume`, `*.network` | Podman Quadlet units. |
 | `template-config` | `*.tpl` | Template files (e.g. Helm helpers). |
-| `config-template` | `*.example`, `*.sample`, `*.template` (non-env basename patterns) | Documented config templates/placeholders. |
+| `config-template` | `*.example`, `*.sample`, `*.template` (non-env basename patterns), `*.jsonc` | Documented config templates/placeholders; `*.jsonc` = user-config templates kept in git (`docs/gsv/templates/`, installed copy lives in user scope). |
 | `ide-http-client` | `*.http` | IDE REST-client collections (executable semantics). |
 | `llm-txt-convention` | basename `llm.txt`, `llms.txt` | LLM-crawler landing convention / path contract. |
 | `vale-config` | `/.vale/**` | Vale vocab/style config. |
