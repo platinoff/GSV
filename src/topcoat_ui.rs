@@ -496,10 +496,9 @@ async fn card_live(cx: &Cx, name: String) -> topcoat::Result<impl View + '_> {
         Some(wire) => crate::boxes::ui::render_card(&name, wire).unwrap_or_default(),
         None => format!("<span class='err'>unknown card: {name}</span>"),
     };
-    let refresh = expr!(|_e: Event| tick.increment());
     Ok(view! {
         <section class="card" data-card=(name.clone()) data-group="topcoat">
-            <h2>(name) " " <button type="button" @click=(refresh)>"refresh"</button></h2>
+            <h2>(name) " " <button type="button" @click=$(|_e: Event| tick.increment())>"refresh"</button></h2>
             <div class="body">(RawHtml(html))</div>
             <span class="dim">"renders " $(tick.get())</span>
         </section>
@@ -520,14 +519,13 @@ async fn rss_ticker_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         Some(wire) => crate::boxes::ui::render_card("rss-ticker", wire).unwrap_or_default(),
         None => String::new(),
     };
-    let refresh = expr!(|_e: Event| tick.increment());
     Ok(view! {
         <div class="rss-ticker" aria-label="Sprint feed ticker">
             <span class="rss-ticker-label" title="FM §5.12 feed from feed.json">"Feed"</span>
             <div class="rss-ticker-viewport" aria-live="polite">
                 <ul class="rss-ticker-track">(RawHtml(html))</ul>
             </div>
-            <button type="button" @click=(refresh)>"refresh"</button>
+            <button type="button" @click=$(|_e: Event| tick.increment())>"refresh"</button>
         </div>
     })
 }
@@ -611,20 +609,14 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
             html,
         });
     }
-    let to_ops = expr!(|_e: Event| active.set("ops".to_owned()));
-    let to_studio = expr!(|_e: Event| active.set("studio".to_owned()));
-    let to_vision = expr!(|_e: Event| active.set("vision".to_owned()));
-    let to_sprint = expr!(|_e: Event| active.set("sprint".to_owned()));
-    let to_all = expr!(|_e: Event| active.set("all".to_owned()));
-    let refresh = expr!(|_e: Event| tick.increment());
     Ok(view! {
         <nav class="group-switch" aria-label="Galaxy groups">
-            <button type="button" @click=(to_ops)>"ops"</button>
-            <button type="button" @click=(to_studio)>"studio"</button>
-            <button type="button" @click=(to_vision)>"vision"</button>
-            <button type="button" @click=(to_sprint)>"sprint"</button>
-            <button type="button" @click=(to_all)>"all"</button>
-            <button type="button" @click=(refresh)>"refresh"</button>
+            <button type="button" @click=$(|_e: Event| active.set("ops".to_owned()))>"ops"</button>
+            <button type="button" @click=$(|_e: Event| active.set("studio".to_owned()))>"studio"</button>
+            <button type="button" @click=$(|_e: Event| active.set("vision".to_owned()))>"vision"</button>
+            <button type="button" @click=$(|_e: Event| active.set("sprint".to_owned()))>"sprint"</button>
+            <button type="button" @click=$(|_e: Event| active.set("all".to_owned()))>"all"</button>
+            <button type="button" @click=$(|_e: Event| tick.increment())>"refresh"</button>
             <span class="dim">(group) " · " $(tick.get())</span>
         </nav>
         <div class="workspace">
@@ -2264,27 +2256,6 @@ async fn chrome_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let _ = tick.get();
     let gpu_val = gpu.get();
     let power_val = power_open.get();
-    let to_eco = {
-        let gpu = gpu.clone();
-        expr!(move |_e: Event| gpu.set("eco".to_owned()))
-    };
-    let to_fx = {
-        let gpu = gpu.clone();
-        expr!(move |_e: Event| gpu.set("fx".to_owned()))
-    };
-    let to_ms = {
-        let gpu = gpu.clone();
-        expr!(move |_e: Event| gpu.set("ms".to_owned()))
-    };
-    let toggle_power = {
-        let power_open = power_open.clone();
-        expr!(move |_e: Event| power_open.toggle())
-    };
-    let soft = expr!(async |_e: Event| {
-        vision_sync().await;
-        tick.increment();
-    });
-    let reload = expr!(|_e: Event| tick.increment());
     let gpu_html = crate::boxes::ui::render_card("gpu-mode", &crate::boxes::ui::chrome_gpu_wire())
         .unwrap_or_default();
     let power_html =
@@ -2301,13 +2272,16 @@ async fn chrome_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         <header class="topcoat-chrome">
             <img id="starfield" src=(starfield) alt="" aria-hidden="true" />
             <span class="badge">"gpu " (gpu_val.clone())</span>
-            <button type="button" @click=(to_eco)>"Eco"</button>
-            <button type="button" @click=(to_fx)>"FX"</button>
-            <button type="button" @click=(to_ms)>"Ms"</button>
-            <button type="button" aria-expanded=(expanded) @click=(toggle_power)>"Power"</button>
+            <button type="button" @click=$(|_e: Event| gpu.set("eco".to_owned()))>"Eco"</button>
+            <button type="button" @click=$(|_e: Event| gpu.set("fx".to_owned()))>"FX"</button>
+            <button type="button" @click=$(|_e: Event| gpu.set("ms".to_owned()))>"Ms"</button>
+            <button type="button" aria-expanded=(expanded) @click=$(|_e: Event| power_open.toggle())>"Power"</button>
             <div class=(power_class) role="menu">
-                <button type="button" role="menuitem" @click=(soft)>"Soft sync Vision"</button>
-                <button type="button" role="menuitem" @click=(reload)>"Reload UI"</button>
+                <button type="button" role="menuitem" @click=$(async |_e: Event| {
+                    vision_sync().await;
+                    tick.increment();
+                })>"Soft sync Vision"</button>
+                <button type="button" role="menuitem" @click=$(|_e: Event| tick.increment())>"Reload UI"</button>
             </div>
             <div class="dim">(RawHtml(gpu_html))</div>
             <div class="dim">(RawHtml(power_html))</div>
@@ -2339,7 +2313,6 @@ async fn galaxy_header(cx: &Cx) -> topcoat::Result<impl View + '_> {
 async fn header_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let tick = signal(cx, || 0u64);
     let _ = tick.get();
-    let refresh = expr!(|_e: Event| tick.increment());
     let state = try_context::<crate::AppState>(cx).cloned();
     let (meta, trail, update_style) = match &state {
         Some(s) => {
@@ -2386,7 +2359,7 @@ async fn header_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
             <span class="meta" role="status" aria-live="polite">(trail)</span>
             <span id="status" class="badge online" role="status">"online"</span>
             <span id="updateBadge" class="badge update" style=(update_style)>"Update"</span>
-            <button type="button" @click=(refresh)>"resync"</button>
+            <button type="button" @click=$(|_e: Event| tick.increment())>"resync"</button>
             <span class="dim">"renders " $(tick.get())</span>
         </header>
     })

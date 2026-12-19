@@ -562,3 +562,11 @@ the Galaxy UI. Contracts updated to the new homes (`/galaxy` keeps the monolith 
 Full `cargo test` green; loc-audit **99.40%** (chrome.js is the only new non-Rust product
 file). Stand smoke **87/87** against the flipped `target/live` hub (2026-12-18); GSV-UI-4
 closed on the board.
+
+**GSV-UI-4 runtime repair 2026-12-18:** the flipped shell threw `Failed to compile event
+@click` at load - the shell event handlers were `Expr` values passed through the template
+form `@click=(expr)`, while the browser runtime only compiles inline runtime expressions
+`@click=$(|_e| ...)` (topcoat-view-grammar distinguishes template and runtime values).
+Rewrote the shell handlers inline and dropped the now-unused `expr!` bindings. Verified in
+the in-app browser: console clean after reload (only the favicon 404 remains), Topcoat
+contracts 23/23, full `cargo test` green.
