@@ -282,3 +282,12 @@ merge у main, видалити linux-port. RS27-5 і owner-gate без влас
    sport-forcast, gsv-wgpu, mesh-node).
 9. **cargo-deny на Windows-боксі SubQ** — встановити, інакше deny SKIP
    не приймання (див. порядок вище).
+
+## План гріду екосистеми 2026-12-19 (Muse Linux, docs-банда)
+
+- `docs/gsv/ECOSYSTEM_GRID_PLAN_2026-12-19.md` — ролі вузлів
+  (лептоп Windows MSYS2 + SubQ, смартфони WebGPU, Muse Linux,
+  GitHub шина), делегація, гілки/приймання, sccache/nextest,
+  Linux CI після RS27-5, mkcert/токени/LAN, порядок автоматизації,
+  рішення власника окремо. Код GSV не рухався, поки SubQ міряє
+  швидкість; порядок приймання гілок без змін, GSV першим.
