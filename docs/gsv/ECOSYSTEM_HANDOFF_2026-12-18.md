@@ -176,3 +176,30 @@ deny.toml — чесний SKIP, не фейковий PASS. Linux CI не вм�
 рішення власника (одноразовий CMake C++ rebuild). Ресерч: mold для
 Windows не існує (ELF-only), sccache — найперспективніша інсталяція на
 бокс власника, nextest — за бажанням (лише прогін тестів, без doctests).
+
+## Доставка в GitHub — 2026-12-19
+
+Власник дав доступ GitHub App. Усі 10 гілок `linux-port` доставлено
+snapshot-комітами поверх актуального remote main/master; дерева на GitHub
+ідентичні локальним мерджам. Історія банд лишилась у локальних гілках,
+SHA вказані у повідомленнях snapshot-комітів.
+
+| Проєкт | Гілка | Snapshot |
+|---|---|---|
+| GSV | linux-port | 72e81495902c2de1361468baa4c1f95074539d55 |
+| poolAI | linux-port | 69ef60f41a2b5102a178f40e9abcd7cfe884c6d4 |
+| LinFS | linux-port | c9be07fdcc1df58b657ff93512dfbaf14ec0f7ad |
+| telenetis | linux-port | 2a68c96b302d25ca37e95c5823ed426482c4a130 |
+| rebook | linux-port | ad4d7ea4fe436c103755e161ca77c4d00de89de6 |
+| llama-rs | linux-port | 567d3cdaebb5a6dbad26ef6bf676d59b5afbb1a7 |
+| ORR_DESKTOP | linux-port | 2b1e8383369423608cf743c935611df293713a37 |
+| adoreble_wifi | linux-port | 68c96a45d40c43042d5ce6c5d9d88cfb208e3c46 |
+| gsv-fruttyfly | linux-port | f1d6abf65f52e42abdb0064a22f27f6d36e9fa9b |
+| rusty-engine | linux-port | f8c22e187f5778d4772aab5295e38a21f609fc83 |
+
+Виняток: llama-rs `.github/workflows/ci.yml` не доїхав — у GitHub App нема
+дозволу workflows (403). SubQ застосовує цю зміну локально або власник
+додає дозвіл.
+
+SubQ: fetch, приймай гілки по таблиці, MSYS2-гейт однією командою,
+merge у main, видалити linux-port. RS27-5 і owner-gate без власника не чіпати.
