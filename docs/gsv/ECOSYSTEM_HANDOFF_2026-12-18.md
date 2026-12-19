@@ -6,6 +6,11 @@
 `HANDOFF_NEW_SESSION.md`. Автор: Muse (Linux); Windows-гейт і merge —
 SubQ на `S:/rust`, MSYS2 bash, `stable-x86_64-pc-windows-gnu`.
 
+> **Оновлення 2026-12-19 (друга хвиля):** читати останній розділ цього
+> документа — «Стан на 2026-12-19 вечір». Він скасовує застарілі місця
+> нижче: міст GitHub працює, усі 10 гілок `linux-port` уже в GitHub,
+> deny.toml і cursor rules докрито (крім ORR rules — відкрите).
+
 ## Міст GitHub (перше, що перевірити)
 
 - OAuth platinoff підключено, але GitHub App не встановлено на репозиторії:
@@ -203,3 +208,76 @@ SHA вказані у повідомленнях snapshot-комітів.
 
 SubQ: fetch, приймай гілки по таблиці, MSYS2-гейт однією командою,
 merge у main, видалити linux-port. RS27-5 і owner-gate без власника не чіпати.
+
+## Стан на 2026-12-19 вечір — друга хвиля банд (Muse Linux → SubQ)
+
+Цей розділ — актуальний стан приймання; попередні розділи лишаються
+історією. Хеші звірено `git ls-remote` 2026-12-19 перед цим docs-комітом.
+
+- **Усі 10 гілок `linux-port` у GitHub.** SubQ ще не мерджив жодної,
+  базові `main`/`master` не рухались (GSV main `fc4314e`).
+- **GSV `8f6a5c4`** — оптимізація перемикання груп (паралельний
+  wire-fetch, 5-с кеш, миттєвий відгук на клік) поверх фікса вкладок/all;
+  SubQ перевіряє швидкість під Windows, приймає першим зі скріншотом
+  власнику. Цей docs-коміт лягає зверху тієї самої гілки snapshot-ом.
+
+### Банди 2026-12-19 поверх першої доставки
+
+| Проєкт | Remote `linux-port` | Що додано | Linux-гейт |
+|---|---|---|---|
+| poolAI | `b3be2da` | `deny.toml` + per-graph cargo-deny у gate; chrono ignore RUSTSEC-2026-0543 з планом міграції | PASS 643/0, ratio 95.82% |
+| telenetis | `6e81c4b` → `7b1194c` | deny.toml; потім власні cursor rules | 333/0 |
+| rebook | `9bb7fb8` | deny.toml, 6 ignore ланцюжка genpdf/lopdf | 169/0 |
+| adoreble_wifi | `b4cf916` → `6561624` | TLS-split (openssl поза обома графами); потім cursor rules | 30/0 |
+| LinFS | `1058ca8` | власні cursor rules | 54/0, ratio 96% |
+| llama-rs | `7a4e000` | власні cursor rules | 78/0, ratio 99.60% |
+| rusty-engine | `899d09f` | власні cursor rules | 414/0 |
+| gsv-fruttyfly | `b3097b9` | власні cursor rules | 247/0, ratio 95.34% |
+| ORR_DESKTOP | `2b1e838` (без змін) | cursor rules **НЕ зроблено** — див. нижче | 15/0 (перша хвиля) |
+| GSV | `8f6a5c4` (+ цей docs) | фікс вкладок/all + оптимізація перемикання груп | PASS (див. HANDOFF) |
+
+- **deny.toml тепер у всіх 10 доступних проєктах.** Власні cursor rules
+  тепер у **9 з 10**, крім ORR_DESKTOP.
+- **ORR_DESKTOP cursor rules — чесно відкрите:** execution-risk check
+  двічі зупинив виконавця; потрібне явне підтвердження власника саме по
+  ORR. Готовий зміст двох `.mdc` — у звіті координатора Muse; без слова
+  власника не писати і не вважати зробленим. Remote ORR лишився
+  `2b1e838` першої доставки.
+- **Owner-gate/read-only без змін:** omniroute — policy-down, тільки
+  інвентаризація; coreboard_labs_shop і sport-forcast — private, без
+  доступу; gsv-wgpu і mesh-node — без remote. Не чіпати без власника.
+
+### Порядок приймання SubQ («продовжуй згідно планів»)
+
+1. `git fetch` усіх 10 репозиторіїв; звірити `linux-port` з таблицею вище.
+2. **GSV першим:** MSYS2-гейт однією командою `cargo xtask gate`, живий
+   сервер, перевірка швидкості перемикання груп, скріншот власнику.
+3. Далі по одному проєкту: гейт однією командою проєкту (poolAI —
+   `cargo gate`, решта — `cargo xtask gate`) → merge у базову гілку →
+   push → видалити `linux-port` локально й на remote → рядок про merge
+   у handoff проєкту. Одна банда = один merge, кілька проєктів в один
+   коміт не звалювати.
+4. Гейт червоний = не мерджити; першу помилку в handoff проєкту, фікс
+   окремою бандою. `git add -A` заборонено, `data/*`/`.env*`/ключі не
+   стейджити.
+5. **cargo-deny має бути встановлений на Windows-боксі SubQ**, інакше
+   deny-крок чесно SKIP — а SKIP не є прийманням deny-банд.
+
+### Відкриті рішення власника (SubQ сам не приймає)
+
+1. **RS27-5:** шість слів adopt/partial/defer (Rig, Blaze, Topcoat,
+   Serde, Moka, Hyper); після них Linux CI — го чи ні.
+2. **Ліцензія telenetis** — яка (LICENSE досі нема).
+3. **rebook:** видалення genpdf (разом виходить транзитивний chrono
+   через lopdf і 6 deny-ignore).
+4. **Кластер:** mkcert/CA на смартфони + `GSV_HUB_TOKEN` /
+   `POOLAI_RAFT_SECRET` (значення не в git, не в чат).
+5. **API-ключі llama-rs / rusty-engine:** обов'язкові чи opt-in.
+6. **sccache / nextest** на боксі власника; **llama-rs `debug=1`**
+   (одноразовий CMake C++ rebuild).
+7. **ORR_DESKTOP:** MPL-2.0 exception (option-ext) у deny.toml і явне
+   «так» по ORR cursor rules.
+8. **Доступ до owner-gate проєктів** (omniroute, coreboard_labs_shop,
+   sport-forcast, gsv-wgpu, mesh-node).
+9. **cargo-deny на Windows-боксі SubQ** — встановити, інакше deny SKIP
+   не приймання (див. порядок вище).
