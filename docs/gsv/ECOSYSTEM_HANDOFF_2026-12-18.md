@@ -9,7 +9,8 @@ SubQ на `S:/rust`, MSYS2 bash, `stable-x86_64-pc-windows-gnu`.
 > **Оновлення 2026-12-19 (друга хвиля):** читати останній розділ цього
 > документа — «Стан на 2026-12-19 вечір». Він скасовує застарілі місця
 > нижче: міст GitHub працює, усі 10 гілок `linux-port` уже в GitHub,
-> deny.toml і cursor rules докрито (крім ORR rules — відкрите).
+> deny.toml і cursor rules докрито повністю: власні правила у 10 з 10
+> (ORR закрито 2026-12-19 після явного «так» власника).
 
 ## Міст GitHub (перше, що перевірити)
 
@@ -233,16 +234,16 @@ merge у main, видалити linux-port. RS27-5 і owner-gate без влас
 | llama-rs | `7a4e000` | власні cursor rules | 78/0, ratio 99.60% |
 | rusty-engine | `899d09f` | власні cursor rules | 414/0 |
 | gsv-fruttyfly | `b3097b9` | власні cursor rules | 247/0, ratio 95.34% |
-| ORR_DESKTOP | `2b1e838` (без змін) | cursor rules **НЕ зроблено** — див. нижче | 15/0 (перша хвиля) |
+| ORR_DESKTOP | `2b1e838` → `668ca02` | власні cursor rules (сесія/банда/гейт + рекордер), власник сказав «так» | PASS 15/0, deny ok/ok |
 | GSV | `8f6a5c4` (+ цей docs) | фікс вкладок/all + оптимізація перемикання груп | PASS (див. HANDOFF) |
 
 - **deny.toml тепер у всіх 10 доступних проєктах.** Власні cursor rules
-  тепер у **9 з 10**, крім ORR_DESKTOP.
-- **ORR_DESKTOP cursor rules — чесно відкрите:** execution-risk check
-  двічі зупинив виконавця; потрібне явне підтвердження власника саме по
-  ORR. Готовий зміст двох `.mdc` — у звіті координатора Muse; без слова
-  власника не писати і не вважати зробленим. Remote ORR лишився
-  `2b1e838` першої доставки.
+  тепер у **10 з 10**.
+- **ORR_DESKTOP cursor rules — закрито 2026-12-19:** власник явно сказав
+  «Так, продовжуй в ORR_DESKTOP»; два власні `.mdc`
+  (`orr-session`, `orr-recorder`) закомічено локально `f186c85`,
+  snapshot у `linux-port` — `668ca02`, гейт PASS 15/0. Автоматизація
+  правил по екосистемі завершена.
 - **Owner-gate/read-only без змін:** omniroute — policy-down, тільки
   інвентаризація; coreboard_labs_shop і sport-forcast — private, без
   доступу; gsv-wgpu і mesh-node — без remote. Не чіпати без власника.
@@ -275,8 +276,8 @@ merge у main, видалити linux-port. RS27-5 і owner-gate без влас
 5. **API-ключі llama-rs / rusty-engine:** обов'язкові чи opt-in.
 6. **sccache / nextest** на боксі власника; **llama-rs `debug=1`**
    (одноразовий CMake C++ rebuild).
-7. **ORR_DESKTOP:** MPL-2.0 exception (option-ext) у deny.toml і явне
-   «так» по ORR cursor rules.
+7. **ORR_DESKTOP:** MPL-2.0 exception (option-ext) у deny.toml
+   (cursor rules закрито, «так» отримано 2026-12-19).
 8. **Доступ до owner-gate проєктів** (omniroute, coreboard_labs_shop,
    sport-forcast, gsv-wgpu, mesh-node).
 9. **cargo-deny на Windows-боксі SubQ** — встановити, інакше deny SKIP
