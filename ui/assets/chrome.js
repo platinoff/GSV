@@ -289,6 +289,51 @@
     // Text-size controls are pure client state; everything else in the
     // header is a Topcoat shard handler.
     document.addEventListener("click", (e) => {
+      // Instant group-switch feedback: the Topcoat shard re-render can
+      // take a while on a weak box, so the clicked tab lights up with a
+      // spinner and the grid dims immediately — the owner must see the
+      // click landed instead of "nothing happened" (2026-12-19).
+      const tab = e.target.closest("[data-group-tab]");
+      if (tab) {
+        const wanted = tab.getAttribute("data-group-tab");
+        document.querySelectorAll("[data-group-tab]").forEach((t) => {
+          t.classList.toggle("active", t === tab);
+          t.removeAttribute("aria-busy");
+        });
+        tab.setAttribute("aria-busy", "true");
+        document.body.classList.add("group-switching");
+        const status = $("groupStatus");
+        if (status) status.textContent = "loading " + wanted + "…";
+        const oldGrid = $("grid");
+        const done = () => {
+          document.body.classList.remove("group-switching");
+          document.querySelectorAll("[data-group-tab][aria-busy]").forEach((t) =>
+            t.removeAttribute("aria-busy")
+          );
+        };
+        if (window.MutationObserver) {
+          const observer = new MutationObserver(() => {
+            const grid = $("grid");
+            const activeTab = document.querySelector("[data-group-tab].active");
+            if (
+              grid &&
+              grid !== oldGrid &&
+              activeTab &&
+              activeTab.getAttribute("data-group-tab") === wanted
+            ) {
+              observer.disconnect();
+              done();
+            }
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+          setTimeout(() => {
+            observer.disconnect();
+            done();
+          }, 30000);
+        } else {
+          setTimeout(done, 30000);
+        }
+      }
       const jump = e.target.closest("[data-card-jump]");
       if (jump && jumpToBox(jump.getAttribute("data-card-jump"), true)) {
         e.preventDefault();

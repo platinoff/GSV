@@ -11,9 +11,11 @@
 //! `/galaxy2` renders the 35 cards from a parsed table. The same router is
 //! used by the loopback-only `gsv-topcoat-pilot` bin.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use topcoat::{
     asset::{
@@ -581,22 +583,64 @@ struct LiveCard {
     events: String,
 }
 
+/// Every Galaxy card parsed once from the original shell. The shell is a
+/// compile-time constant, so re-parsing it on every group switch (twice:
+/// the group plus the nav) was pure repeated work.
+fn all_cards() -> &'static [Card<'static>] {
+    static CACHE: OnceLock<Vec<Card<'static>>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        let (_, body) = split_doc(INDEX_HTML);
+        let main_open = body
+            .find("<main id=\"grid\">")
+            .map(|i| i + "<main id=\"grid\">".len());
+        let main_close = body.find("</main>");
+        let main_inner = match (main_open, main_close) {
+            (Some(a), Some(b)) if a <= b => &body[a..b],
+            _ => body,
+        };
+        parse_cards(main_inner)
+    })
+}
+
 /// The Galaxy cards of one group, in page order, from the original shell.
-fn cards_in_group(group: &str) -> Vec<Card<'static>> {
-    let (_, body) = split_doc(INDEX_HTML);
-    let main_open = body
-        .find("<main id=\"grid\">")
-        .map(|i| i + "<main id=\"grid\">".len());
-    let main_close = body.find("</main>");
-    let main_inner = match (main_open, main_close) {
-        (Some(a), Some(b)) if a <= b => &body[a..b],
-        _ => body,
-    };
-    let all = parse_cards(main_inner);
+fn cards_in_group(group: &str) -> Vec<&'static Card<'static>> {
+    let all = all_cards();
     if group == "all" {
-        return all;
+        return all.iter().collect();
     }
-    all.into_iter().filter(|c| c.group == group).collect()
+    all.iter().filter(|c| c.group == group).collect()
+}
+
+/// Short-lived card-wire cache for group switching.
+///
+/// A group switch used to re-run every box wire of the target group
+/// sequentially; on the owner's Windows box several wires spawn processes
+/// or walk the filesystem, so the shard took tens of seconds and the click
+/// looked dead (SubQ Windows check, 2026-12-19). Wires now run in parallel
+/// and a switch back within the TTL reuses the last wire. The resync tick
+/// is part of the key, so Resync always refetches; the repo/data roots are
+/// part of the key so tests and other trees never share entries.
+const WIRE_CACHE_TTL: Duration = Duration::from_secs(5);
+
+type WireCacheKey = (String, String, &'static str, u64);
+type WireCacheMap = HashMap<WireCacheKey, (Instant, Option<serde_json::Value>)>;
+
+fn wire_cache() -> &'static Mutex<WireCacheMap> {
+    static CACHE: OnceLock<Mutex<WireCacheMap>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn wire_cache_get(key: &WireCacheKey) -> Option<Option<serde_json::Value>> {
+    let mut guard = wire_cache().lock().ok()?;
+    guard.retain(|_, (at, _)| at.elapsed() < WIRE_CACHE_TTL);
+    guard.get(key).map(|(_, wire)| wire.clone())
+}
+
+fn wire_cache_put(key: WireCacheKey, wire: Option<serde_json::Value>) {
+    if let Ok(mut guard) = wire_cache().lock() {
+        guard.retain(|_, (at, _)| at.elapsed() < WIRE_CACHE_TTL);
+        guard.insert(key, (Instant::now(), wire));
+    }
 }
 
 /// Events that already happened in a box, from its own wire only.
@@ -694,13 +738,48 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
     let tick = signal(cx, || 0u64);
     let state = try_context::<crate::AppState>(cx).cloned();
     let group = active.get();
-    let _ = tick.get();
+    let tick_value = tick.get();
+    let group_cards = cards_in_group(&group);
+    // Fetch every box wire of the group in parallel: sequentially awaiting
+    // process-spawning / filesystem-walking wires summed to tens of
+    // seconds on the owner's Windows box. Order is restored by index.
+    let mut wires: Vec<Option<serde_json::Value>> = vec![None; group_cards.len()];
+    let mut jobs = tokio::task::JoinSet::new();
+    for (index, c) in group_cards.iter().enumerate() {
+        let cache_key = state.as_ref().map(|state| {
+            (
+                state.repo_root.to_string_lossy().into_owned(),
+                state.data_dir.to_string_lossy().into_owned(),
+                c.card,
+                tick_value,
+            )
+        });
+        if let Some(key) = &cache_key {
+            if let Some(cached) = wire_cache_get(key) {
+                wires[index] = cached;
+                continue;
+            }
+        }
+        let state = state.clone();
+        let card = c.card;
+        jobs.spawn(async move {
+            let wire = match &state {
+                Some(state) => crate::server::ui_card_wire(state, card).await,
+                None => None,
+            };
+            (index, cache_key, wire)
+        });
+    }
+    while let Some(joined) = jobs.join_next().await {
+        if let Ok((index, cache_key, wire)) = joined {
+            if let Some(key) = cache_key {
+                wire_cache_put(key, wire.clone());
+            }
+            wires[index] = wire;
+        }
+    }
     let mut sections = Vec::new();
-    for c in cards_in_group(&group) {
-        let wire = match &state {
-            Some(state) => crate::server::ui_card_wire(state, c.card).await,
-            None => None,
-        };
+    for (c, wire) in group_cards.into_iter().zip(wires) {
         let html = match &wire {
             Some(wire) => crate::boxes::ui::render_card(c.card, wire).unwrap_or_default(),
             None => format!("<span class='err'>unknown card: {}</span>", c.card),
@@ -721,7 +800,7 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
     // Sidebar like the legacy shell (owner screenshot): every group with a
     // nav tab and chips for all 40 cards, in registry order. Chips reload
     // the shell seeded with their group so the anchor lands on a live card.
-    let all_cards = cards_in_group("all");
+    let all_cards = all_cards();
     type NavChips = Vec<(String, String, String, String, String, String)>;
     let mut nav_groups: Vec<(&str, &str, NavChips)> = Vec::new();
     for g in crate::boxes::ui::UI_GROUPS {
@@ -799,7 +878,7 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
                 </div>
                 <button type="button" class=(all_class) data-group-tab="all" @click=$(|_e: Event| active.set("all".to_owned()))>(RawHtml(all_icon))"All"</button>
                 <button type="button" @click=$(|_e: Event| tick.increment())>"Resync"</button>
-                <span class="dim">(group) " · " $(tick.get())</span>
+                <span class="dim" id="groupStatus" role="status" aria-live="polite">(group) " · " $(tick.get())</span>
             </nav>
             <main id="grid">
                 for c in sections {

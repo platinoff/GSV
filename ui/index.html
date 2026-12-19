@@ -29,6 +29,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,.nav-tab:focus-visible,
 .shell-nav{position:sticky;top:52px;align-self:start;padding:12px 10px 24px;border-right:1px solid var(--line);background:rgba(8,12,24,0.58);max-height:calc(100vh - 52px);overflow:auto;backdrop-filter:blur(14px)}
 .shell-nav .nav-tab{display:block;width:100%;text-align:left;margin:0 0 6px;padding:6px 10px;border-radius:8px}
 .shell-nav .nav-tab.active{border-color:var(--accent);color:var(--accent);background:rgba(126,184,255,0.08)}
+.shell-nav .nav-tab[aria-busy="true"]{opacity:1;pointer-events:none}
+.shell-nav .nav-tab[aria-busy="true"]::after{content:"";display:inline-block;width:10px;height:10px;margin-left:8px;vertical-align:-1px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:group-spin 0.7s linear infinite}
+@keyframes group-spin{to{transform:rotate(360deg)}}
+body.group-switching{cursor:progress}
+body.group-switching #grid{opacity:0.55;transition:opacity 0.15s ease}
+#groupStatus{display:block;margin-top:8px;min-height:1.2em}
 .shell-nav .nav-chips{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 14px}
 .shell-nav .nav-chips a{display:inline-flex;align-items:center;font-size:var(--fs-meta);color:var(--dim);text-decoration:none;padding:1px 6px;border:1px solid var(--line);border-radius:999px}
 .shell-nav .nav-chips a:hover{color:var(--accent);border-color:var(--accent)}

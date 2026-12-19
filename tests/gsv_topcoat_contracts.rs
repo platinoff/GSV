@@ -1022,3 +1022,32 @@ async fn shell_group_tabs_compile_and_all_shows_every_box() {
     // is not rendered yet.
     assert!(page.contains("href=\"/?group=studio#b-keep-live\""));
 }
+
+/// Owner band 2026-12-19: group switching was slow enough to look dead
+/// (sequential box wires summed to tens of seconds on Windows). The shard
+/// now fetches wires in parallel with a short tick-keyed cache, and the
+/// retained chrome JS gives instant tab feedback (active + spinner +
+/// dimmed grid) while the shard re-renders.
+#[tokio::test]
+async fn shell_group_switch_fast_feedback() {
+    let (app, _state) = app();
+    let (status, page) = get_text(&app, "/?group=all").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        page.contains("id=\"groupStatus\""),
+        "group switch status line for instant feedback"
+    );
+    assert!(
+        page.contains("group-spin"),
+        "spinner CSS for the busy group tab"
+    );
+    assert!(
+        page.contains("body.group-switching #grid"),
+        "grid dims while the shard re-renders"
+    );
+    let (status, js) = get_text(&app, "/chrome.js").await;
+    assert_eq!(status, StatusCode::OK);
+    for marker in ["data-group-tab", "group-switching", "aria-busy", "loading "] {
+        assert!(js.contains(marker), "chrome.js carries {marker}");
+    }
+}
