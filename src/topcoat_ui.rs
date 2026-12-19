@@ -797,13 +797,13 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
                         <a href=(href) data-group=(grp) data-card-jump=(box_id) title=(blurb.clone()) data-tip=(blurb)>(RawHtml(icon))(title)</a>
                     }
                 </div>
-                <button type="button" class=(all_class) @click=$(|_e: Event| active.set("all".to_owned()))>(RawHtml(all_icon))"All"</button>
+                <button type="button" class=(all_class) data-group-tab="all" @click=$(|_e: Event| active.set("all".to_owned()))>(RawHtml(all_icon))"All"</button>
                 <button type="button" @click=$(|_e: Event| tick.increment())>"Resync"</button>
                 <span class="dim">(group) " · " $(tick.get())</span>
             </nav>
             <main id="grid">
                 for c in sections {
-                    <section class=(c.class) id=(c.anchor) data-card=(c.card.clone()) data-box=(c.card.clone()) data-group=(c.group)>
+                    <section class=(c.class) id=(c.anchor) data-card=(c.card.clone()) data-box=(c.card.clone()) data-group=(c.group) style="display:flex;flex-direction:column">
                         <h2>
                             <button type="button" class="box-toggle" data-action="box-toggle" data-box-toggle=(c.card.clone()) aria-expanded="true" aria-controls=(c.body_id.clone()) aria-label="Expand or collapse box">"▾"</button>
                             (RawHtml(c.icon))

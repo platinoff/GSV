@@ -34,7 +34,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,.nav-tab:focus-visible,
 .shell-nav .nav-chips a:hover{color:var(--accent);border-color:var(--accent)}
 main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--card-gap);padding:18px 20px;align-items:stretch}
 .card[data-group]{display:none}
-body[data-group=ops] .card[data-group=ops],body[data-group=vision] .card[data-group=vision],body[data-group=sprint] .card[data-group=sprint],body[data-group=studio] .card[data-group=studio]{display:flex;flex-direction:column}
+body[data-group=ops] .card[data-group=ops],body[data-group=vision] .card[data-group=vision],body[data-group=sprint] .card[data-group=sprint],body[data-group=studio] .card[data-group=studio],body[data-group=all] .card[data-group]{display:flex;flex-direction:column}
 .card.hero,.card[data-card=about],.card[data-card=vision-map],.card[data-card=sprint-focus],.card[data-card=speed-index],.card[data-card=rust-diagnostics]{grid-column:1/-1}
 .card.hero .body{max-height:none}
 @media(max-width:1100px){main{grid-template-columns:1fr}}

@@ -387,10 +387,14 @@ pub const MAX_BODY_BYTES: usize = 256 * 1024;
 /// Content-Security-Policy for the embedded UI (inline script/style stay
 /// `'unsafe-inline'` until the glue is external files). `wasm-unsafe-eval`
 /// lets the /wgpu mesh page instantiate the hub-served `mesh-wasm.wasm`
-/// SIMD128 kernels; it does not re-enable JS `eval`.
+/// SIMD128 kernels. `'unsafe-eval'` is required by the Topcoat runtime:
+/// it compiles the server-generated `@click` handler expressions with
+/// `new Function`, and without it every Topcoat handler on the shell dies
+/// with "Failed to compile event @click" (SubQ Windows check, 2026-12-19).
+/// Scripts still only load from `'self'`.
 pub const CSP: &str = concat!(
     "default-src 'self'; ",
-    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; ",
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; ",
     "worker-src 'self'; ",
     "style-src 'self' 'unsafe-inline'; ",
     "img-src 'self' data:; ",

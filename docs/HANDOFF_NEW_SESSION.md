@@ -1,5 +1,12 @@
 # Передача контексту новій сесії (GSV)
 
+## Дефекти вкладок/all 2026-12-19 (Muse Linux, за перевіркою SubQ Windows)
+- SubQ прийняв `linux-port` і знайшов: вкладки Ops/Vision/Sprint/Studio/All мертві (консоль `Failed to compile event @click`, asset `index-f8e40bad0d18978e.js`), `/?group=all` показував лише About, крос-груповий чіп зі сторінки all ставив тільки hash. Зійшлося в нього: keep-live, 40 чіпів зі значками, feed PH-S1908.
+- Корінь 1: CSP без `'unsafe-eval'`, а Topcoat runtime компілює серверні `@click` вирази через `new Function` — браузер блокував компіляцію всіх 14+ хендлерів shell. Фікс: `'unsafe-eval'` у `script-src` (`src/security.rs`, скрипти й далі тільки `'self'`).
+- Корінь 2: у `ui/index.html` не було правила видимості `body[data-group=all]`. Додано; shard-секції grid тепер рендеряться з inline `display:flex`, бо сервер уже фільтрує групу, а `body[data-group]` лишається початковим після signal-перемикання і ховав би нову групу. Вкладка All отримала `data-group-tab="all"`. Крос-груповий чіп з all тепер якорить до видимого боксу; з інших сторінок href `/?group=<g>#b-<box>` як раніше.
+- Контракт `shell_group_tabs_compile_and_all_shows_every_box`: CSP, усі 5 вкладок, хендлери, all-правило, 40 боксів видимі, чіп keep-live.
+- **SubQ повторити перевірку під Windows:** fetch `linux-port`, `cargo xtask gate`, живий сервер: кліки вкладок Ops/Vision/Sprint/Studio/All перемикають групу без помилок консолі, `/?group=all` = 40 боксів, чіп іншої групи якорить і розгортає бокс, скріншот власнику.
+
 ## Аудит-фікси 2026-12-19 (Muse Linux): tracker/rules/Moka/шаблони/help/terminal/hook/MCP
 - Одна банда поверх `81f38c1` (`linux-port`), коміт і гейт — координатор; пуш як раніше чекає вибору репозиторіїв GitHub App. RS27-5 не чіпався, Windows-шляхи/канон дослівно збережені, секретів/`data/*` нема.
 - **Tracker:** FM-журнал тепер `docs/gsv/FUNCTION_MANAGEMENT.md` (fallback — старий `docs/catalog/…`), тест на пріоритет+fallback. Чесно: §5.12-черга PH-S* живе у poolAI FM, у GSV FM такого розділу нема, тож snapshot на цьому дереві лишається порожнім — джерело черги окремим рішенням (див. план нижче, xtask tracker-write).

@@ -966,3 +966,59 @@ async fn shell_icons_about_and_top_feed() {
         assert!(html.contains("no data"), "honest empty feed: {html}");
     }
 }
+
+/// SubQ Windows check 2026-12-19: group tabs were dead ("Failed to
+/// compile event @click" — the Topcoat runtime compiles handler
+/// expressions with `new Function`, which the CSP blocked), `?group=all`
+/// showed only About (no visibility rule for `all`), and a cross-group
+/// chip from the all page only set the hash because its box was hidden.
+#[tokio::test]
+async fn shell_group_tabs_compile_and_all_shows_every_box() {
+    let (app, _state) = app();
+    let (status, headers, page) = get_full(&app, "/?group=all").await;
+    assert_eq!(status, StatusCode::OK);
+    let csp = headers
+        .get("content-security-policy")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(
+        csp.contains("'unsafe-eval'"),
+        "Topcoat runtime compiles @click handlers with new Function: {csp}"
+    );
+    assert!(
+        csp.contains("script-src 'self'"),
+        "scripts still only load from self: {csp}"
+    );
+    // Every group tab carries a Topcoat click handler.
+    for group in ["ops", "vision", "sprint", "studio", "all"] {
+        assert!(
+            page.contains(&format!("data-group-tab=\"{group}\"")),
+            "group tab {group}"
+        );
+    }
+    assert!(
+        page.matches("data-topcoat-on:click").count() >= 14,
+        "shell @click handlers render for the runtime to compile"
+    );
+    // group=all: visibility rule plus every box section rendered visible,
+    // so cross-group chips anchor to a box that is actually shown.
+    assert!(
+        page.contains("body[data-group=all] .card[data-group]"),
+        "all-group visibility rule"
+    );
+    for id in gsv::boxes::ui::layout_card_ids() {
+        assert!(
+            page.contains(&format!("id=\"b-{id}\"")),
+            "box {id} on the all page"
+        );
+    }
+    assert_eq!(
+        page.matches("style=\"display:flex;flex-direction:column\"")
+            .count(),
+        gsv::boxes::ui::layout_card_ids().len(),
+        "shard sections stay visible after a signal group switch"
+    );
+    // Cross-group chips keep their seeded href for pages where the box
+    // is not rendered yet.
+    assert!(page.contains("href=\"/?group=studio#b-keep-live\""));
+}
