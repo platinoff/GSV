@@ -18,8 +18,11 @@
 //!
 //! `--quick` = fmt + ratio + clippy (the compile-check lane; no test run,
 //! no deny). Every step is timed; the summary prints PASS/FAIL/SKIP per
-//! step and the process exit code is non-zero on any FAIL. This is the
-//! logic a future thin CI workflow will call — no CI YAML is enabled here.
+//! step and the process exit code is non-zero on any FAIL.
+//!
+//! `cargo xtask ci` is the thin-workflow entry point (Linux CI design):
+//! [`ci_plan`] = fmt -> clippy -> test --locked -> ratio -> deny, fail-fast.
+//! `.github/workflows/linux-ci.yml` only calls it.
 //!
 //! Toolchain: children inherit the environment untouched. On the owner
 //! box `rust-toolchain.toml` pins `stable-x86_64-pc-windows-gnu` (MSYS2,
@@ -111,6 +114,13 @@ pub fn plan(opts: GateOptions) -> Vec<Step> {
     }
 }
 
+/// CI plan per the Linux CI design (canon plan §Linux CI design):
+/// fmt -> clippy -> test --locked -> ratio -> deny, fail-fast. The test lane
+/// runs before the ratio/deny reports so a red suite fails fastest.
+pub fn ci_plan() -> Vec<Step> {
+    vec![Step::Fmt, Step::Clippy, Step::Test, Step::Ratio, Step::Deny]
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
     Pass,
@@ -165,12 +175,16 @@ fn run_cargo(root: &Path, args: &[&str]) -> (Verdict, String) {
     }
 }
 
-fn run_step(root: &Path, step: Step, opts: GateOptions) -> StepResult {
+fn run_step(root: &Path, step: Step, opts: GateOptions, test_args: &[&str]) -> StepResult {
     let started = Instant::now();
     let (verdict, note) = match step {
         Step::Fmt => run_cargo(root, &["fmt", "--all", "--", "--check"]),
         Step::Clippy => run_cargo(root, &["clippy", "--all-targets", "--", "-D", "warnings"]),
-        Step::Test => run_cargo(root, &["test"]),
+        Step::Test => {
+            let mut args = vec!["test"];
+            args.extend_from_slice(test_args);
+            run_cargo(root, &args)
+        }
         Step::Ratio => match ratio::audit(root) {
             Ok(report) => {
                 let note = format!(
@@ -245,9 +259,25 @@ fn run_step(root: &Path, step: Step, opts: GateOptions) -> StepResult {
 
 /// Run the gate, printing progress + a timed summary. Returns overall ok.
 pub fn run(root: &Path, opts: GateOptions) -> bool {
-    let steps = plan(opts);
+    run_plan(root, plan(opts), opts, &[], "gate")
+}
+
+/// `cargo xtask ci` — the thin-workflow entry point (Linux CI design):
+/// [`ci_plan`] with `cargo test --locked`, fail-fast. Same PASS/FAIL/SKIP
+/// rendering as [`run`]; the workflow YAML only calls this.
+pub fn run_ci(root: &Path) -> bool {
+    run_plan(root, ci_plan(), GateOptions::default(), &["--locked"], "ci")
+}
+
+fn run_plan(
+    root: &Path,
+    steps: Vec<Step>,
+    opts: GateOptions,
+    test_args: &[&str],
+    label: &str,
+) -> bool {
     println!(
-        "gate: {} step(s){} — fail-fast{}",
+        "{label}: {} step(s){} — fail-fast{}",
         steps.len(),
         if opts.quick { " (--quick)" } else { "" },
         if opts.keep_going {
@@ -260,15 +290,20 @@ pub fn run(root: &Path, opts: GateOptions) -> bool {
     let mut results: Vec<StepResult> = Vec::new();
     for (i, step) in steps.iter().enumerate() {
         println!(
-            "gate [{}/{}] {}: {}",
+            "{label} [{}/{}] {}: {}{}",
             i + 1,
             steps.len(),
             step.name(),
-            step.command_line()
+            step.command_line(),
+            if *step == Step::Test && !test_args.is_empty() {
+                format!(" {}", test_args.join(" "))
+            } else {
+                String::new()
+            }
         );
-        let result = run_step(root, *step, opts);
+        let result = run_step(root, *step, opts, test_args);
         println!(
-            "gate {} {} ({:.1}s){}",
+            "{label} {} {} ({:.1}s){}",
             result.step.name(),
             result.verdict.label(),
             result.secs,
@@ -283,14 +318,14 @@ pub fn run(root: &Path, opts: GateOptions) -> bool {
         if failed && !opts.keep_going {
             let remaining = steps.len() - i - 1;
             if remaining > 0 {
-                println!("gate: fail-fast — {remaining} step(s) not run (use --keep-going for the full picture)");
+                println!("{label}: fail-fast — {remaining} step(s) not run (use --keep-going for the full picture)");
             }
             break;
         }
     }
     let total = gate_started.elapsed().as_secs_f64();
     let ok = overall_ok(&results);
-    println!("gate summary:");
+    println!("{label} summary:");
     for r in &results {
         println!(
             "  {:<7} {:<4} {:>6.1}s",
@@ -299,7 +334,11 @@ pub fn run(root: &Path, opts: GateOptions) -> bool {
             r.secs
         );
     }
-    println!("gate {} in {:.1}s", if ok { "PASS" } else { "FAIL" }, total);
+    println!(
+        "{label} {} in {:.1}s",
+        if ok { "PASS" } else { "FAIL" },
+        total
+    );
     ok
 }
 
@@ -333,6 +372,14 @@ mod tests {
         assert!(quick.contains(&Step::Clippy));
         // Deny stays visible in the plan so the summary reports SKIP.
         assert!(quick.contains(&Step::Deny));
+    }
+
+    #[test]
+    fn ci_plan_matches_the_linux_ci_design_order() {
+        assert_eq!(
+            ci_plan(),
+            vec![Step::Fmt, Step::Clippy, Step::Test, Step::Ratio, Step::Deny]
+        );
     }
 
     #[test]

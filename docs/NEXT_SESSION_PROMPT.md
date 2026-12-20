@@ -17,10 +17,11 @@ Reality-first: спочатку `git status`, `git branch -a`, `git log --onelin
   повним suite, решта `cargo xtask gate`) → зелений: merge + push + видалити
   `linux-port` + рядок у handoff; червоний: стоп, перша помилка дослівно.
 - **RS27-5 вирішено 2026-12-20:** Serde adopt · Hyper adopt · Topcoat partial ·
-  Moka partial · Rig defer · Blaze defer/blocked. Linux CI лишається вимкненим
-  до окремого слова власника. Не чіпати: owner-gate проєкти (omniroute,
-  coreboard_labs_shop, sport-forcast, gsv-wgpu, mesh-node), `data/*`, `.env*`,
-  ключі. `git add -A` заборонено. Термін — wgpu/WebGPU-вузол.
+  Moka partial · Rig defer · Blaze defer/blocked. Linux CI увімкнено
+  2026-12-20 (`cargo xtask ci` + `.github/workflows/linux-ci.yml`). Не чіпати:
+  owner-gate проєкти (omniroute, coreboard_labs_shop, sport-forcast, gsv-wgpu,
+  mesh-node), `data/*`, `.env*`, ключі. `git add -A` заборонено. Термін —
+  wgpu/WebGPU-вузол.
 
 Нижче — історія попередніх промптів (не переписую).
 

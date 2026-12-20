@@ -44,8 +44,9 @@ recommendation for every tool:
 RS27 itself flipped no defaults; the one flip so far is Topcoat in the GSV
 hub, a separate owner decision (GSV-UI-4, 2026-12-17,
 `default = ["topcoat-ui"]`). Remaining follow-up bands are per-product
-Topcoat parity flips (other repos) and a future RS27-4 re-measure; the
-Linux CI design in the plan stays disabled until the owner says go.
+Topcoat parity flips (other repos) and a future RS27-4 re-measure. Linux
+CI was enabled 2026-12-20 after a separate owner go
+(`.github/workflows/linux-ci.yml` + `cargo xtask ci`).
 
 ## Rules
 

@@ -24,7 +24,8 @@
   рядок «ORR rules open» застарілий, не блокуватись.
 - **RS27-5 вирішено 2026-12-20:** Serde adopt · Hyper adopt · Topcoat partial ·
   Moka partial · Rig defer · Blaze defer/blocked (канон
-  `docs/gsv/GSV_RUST_STANDARDS_2027.md`). Linux CI — окреме слово власника.
+  `docs/gsv/GSV_RUST_STANDARDS_2027.md`). Linux CI увімкнено 2026-12-20
+  (`cargo xtask ci` + `.github/workflows/linux-ci.yml`).
 - Не чіпати: owner-gate проєкти (omniroute,
   coreboard_labs_shop, sport-forcast, gsv-wgpu, mesh-node). Термін —
   **wgpu/WebGPU-вузол**, не vGPU.

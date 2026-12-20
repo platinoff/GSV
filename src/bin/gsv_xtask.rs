@@ -81,6 +81,13 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         },
+        "ci" => {
+            if gsv::boxes::gate::run_ci(&root) {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
         "catalog" => {
             println!(
                 "{}",

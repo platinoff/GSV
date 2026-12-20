@@ -144,18 +144,20 @@ Rig:     defer
 Blaze:   defer
 ```
 
-### Linux CI design (ready to enable, NOT enabled)
+### Linux CI design (enabled 2026-12-20)
 
-RS27 forbids a CI change before the RS27-5 owner gate, so **no workflow
-file exists and none is added by this brief**. The design below is ready
-to land as one band the moment the owner says go (it does not depend on
-any single tool verdict; Blaze stays out of CI regardless).
+After RS27-5 the owner said go (2026-12-20) and the band landed:
+`.github/workflows/linux-ci.yml` + `cargo xtask ci` (board ticket
+`t-1797807216546622100`). Local verification on the owner's box:
+`cargo xtask ci` **PASS 960.3s** (fmt 4.7 · clippy 98.0 · test 832.6 ·
+ratio 0.2, rust 99.27% stretch-96 met · deny 24.8, both graphs 0/0/0
+errors). The design (kept for reference):
 
 Shape: thin YAML glue, all logic in Rust (`cargo xtask`), matching the
 ratio canon — the workflow only checks out, installs the toolchain,
 restores cache and calls one xtask command.
 
-- File (future band): `.github/workflows/linux-ci.yml`, the only YAML.
+- File: `.github/workflows/linux-ci.yml`, the only YAML.
 - Triggers: `push` to `main` / `linux-port`, `pull_request`,
   `workflow_dispatch`. `concurrency` group per ref with
   `cancel-in-progress: true`; `permissions: contents: read`; no secrets
@@ -166,14 +168,14 @@ restores cache and calls one xtask command.
   (components `rustfmt`, `clippy`).
 - Cache: `Swatinem/rust-cache` (registry + git + `target/`, keyed on
   `Cargo.lock` + toolchain). No sccache until numbers say so.
-- One job, fail-fast, logic in a new `cargo xtask ci` subcommand (`.rs`,
-  added in the enabling band) running in order:
+- One job, fail-fast, logic in `cargo xtask ci` (`src/boxes/gate.rs`,
+  `ci_plan`) running in order:
   1. `cargo fmt --all -- --check`
-  2. `cargo clippy --all-targets` (warnings policy = owner's word at enable time)
+  2. `cargo clippy --all-targets -- -D warnings` (canon warnings-first policy)
   3. `cargo test --locked`
-  4. ratio: `cargo run --bin gsv-loc-audit -- --stretch-96`
+  4. ratio: in-process `ratio::audit` (`--stretch-96`, floor 95%)
   5. `cargo deny check` (both windows-gnu and linux-gnu graphs, per `deny.toml`)
-- The YAML stays ~30 lines: checkout → toolchain → cache →
+- The YAML stays ~40 lines: checkout → toolchain → cache → cargo-deny →
   `cargo xtask ci`. Step list, flags and ordering live in xtask so the
   same gate runs identically on the owner's box and in CI.
 - Rollback = delete the workflow file; nothing else changes.

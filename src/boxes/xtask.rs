@@ -36,6 +36,10 @@ pub const TASKS: &[(&str, &str)] = &[
         "One-command drain gate: fmt --check → ratio (--stretch-96) → cargo-deny both graphs (SKIP if absent) → clippy --all-targets -D warnings → test; timed PASS/FAIL/SKIP summary, fail-fast (`--quick` = fmt+ratio+clippy, `--keep-going`, `--skip-deny`)",
     ),
     (
+        "ci",
+        "Linux CI entry (thin workflow): fmt --check → clippy --all-targets -D warnings → test --locked → ratio (--stretch-96) → cargo-deny both graphs; fail-fast, same summary as gate",
+    ),
+    (
         "products",
         "Discover VDT products (TSV; abracadabra / agi Step 0). `--state` adds HEAD/dirty/ahead-behind/last-commit age per repo; `--json` for raw JSON",
     ),
