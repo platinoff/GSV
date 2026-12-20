@@ -1,5 +1,27 @@
 # Промпт наступної сесії (GSV)
 
+## Промпт на 2026-12-20 (сталий стан: GSV закрито; Muse на ліміті до 25-го)
+
+Reality-first: спочатку `git status`, `git branch -a`, `git log --oneline -5`,
+`git remote -v`, `git fetch origin` у кожному репо, яке береш.
+
+- **GSV закрито 2026-12-20:** `main` = `86a7506` (local + origin), `linux-port`
+  видалено. Гейт PASS 664.7 s, доки: [`HANDOFF_NEW_SESSION.md`](HANDOFF_NEW_SESSION.md).
+- **Muse недоступний до 2026-12-25** (ліміт) — нових `linux-port` комітів до того
+  не буде; не чекати на них.
+- **Брати по одному проєкту** з таблиці
+  [`gsv/ECOSYSTEM_HANDOFF_2026-12-18.md`](gsv/ECOSYSTEM_HANDOFF_2026-12-18.md)
+  (розділ «Стан на 2026-12-20»): poolAI → telenetis → rebook → adoreble_wifi →
+  LinFS → llama-rs → rusty-engine → gsv-fruttyfly → ORR_DESKTOP.
+  Кожен: fetch → звірити head → **гейт однією командою** (poolAI `cargo gate` з
+  повним suite, решта `cargo xtask gate`) → зелений: merge + push + видалити
+  `linux-port` + рядок у handoff; червоний: стоп, перша помилка дослівно.
+- **Не чіпати:** RS27-5 (owner gate), owner-gate проєкти (omniroute,
+  coreboard_labs_shop, sport-forcast, gsv-wgpu, mesh-node), `data/*`, `.env*`,
+  ключі. `git add -A` заборонено. Термін — wgpu/WebGPU-вузол.
+
+Нижче — історія попередніх промптів (не переписую).
+
 **План наступної сесії (owner, 2026-12-15):** security-ресерч по станах проєктів
 екосистеми → як правильно вести перевірку безпеки тікетами за GSV-процесом (борд,
 claim/done, evidence) → лише потім код. Контекст: історія poolAI містить справжній

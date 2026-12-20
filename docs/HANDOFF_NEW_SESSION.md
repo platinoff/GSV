@@ -1,5 +1,31 @@
 # Передача контексту новій сесії (GSV)
 
+## Стан на 2026-12-20 (SubQ Windows): GSV закрито, Muse на ліміті до 25-го
+- GSV прийнято повністю: **main = `86a7506`** локально і на `origin` (fast-forward
+  `8f6a5c4..86a7506`, push зроблено). Гілки `linux-port` (remote) і
+  `accept/linux-port` (локальна) видалено, дерево чисте.
+- Гейт на фінальному стані: **`cargo xtask gate` PASS 664.7 s** (fmt 5.6 ·
+  ratio 99.27 % · deny обидва графи 0/0/0 · clippy 8.1 · test 625.6). Банди тієї ж
+  лінії до того: PASS 957.6 s (`b8a4dfc`), 859.0 s (`2ce2710`), 960.9 s (`8f6a5c4`).
+- Швидкість перемикання груп (живий `:9999`, холодний/повторний, с):
+  Ops 2.14/2.62 · Vision 0.23/0.26 · Sprint 0.44/0.65 · Studio 6.31/6.98 ·
+  All 6.74/10.75. Миттєвий відгук вкладки (active + `aria-busy` + `loading <group>…`)
+  працює завжди; All = 40 боксів; консоль без `@click`-помилок (лише favicon 404).
+  Повторні кліки не швидші: TTL кешу 5 с коротший за рендер 6–11 с.
+- **Muse недоступний до 2026-12-25** (ліміт). До того нових комітів у `linux-port`
+  не буде — не чекати й не ганяти fetch по колу.
+- **9 проєктів чекають приймання** (їхні `linux-port` уже в GitHub): poolAI,
+  telenetis, rebook, adoreble_wifi, LinFS, llama-rs, rusty-engine, gsv-fruttyfly,
+  ORR_DESKTOP. По одному: свіжий `git fetch` → звірити head з
+  `docs/gsv/ECOSYSTEM_HANDOFF_2026-12-18.md` → гейт однією командою (poolAI
+  `cargo gate`, решта `cargo xtask gate`) → merge → push → видалити `linux-port`
+  → рядок у handoff. GSV більше не в черзі.
+- **ORR Cursor rules закрито** (10/10; власник сказав «так» 2026-12-19) — старий
+  рядок «ORR rules open» застарілий, не блокуватись.
+- Не чіпати: **RS27-5** (owner gate) і owner-gate проєкти (omniroute,
+  coreboard_labs_shop, sport-forcast, gsv-wgpu, mesh-node). Термін —
+  **wgpu/WebGPU-вузол**, не vGPU.
+
 ## wgpu-вузол і ресурси 2026-12-19, перейменовано 2026-12-20 (Muse Linux, docs-банда)
 - Власник уточнив термін: правильно wgpu, не vGPU — це не віртуальна відеокарта, а WebGPU/wgpu-mesh задачі у браузері слабких вузлів. «Якщо ми будемо менше таких помилок робити то будь якій моделі буде легше розбиратись». Документ перейменовано у `docs/gsv/WGPU_NODE_FORMAT_2026-12-19.md`, заголовки й посилання оновлено; історична цитата власника в документі збережена і позначена як цитата. Snapshot не вміє видаляти файли, тож старий шлях у remote, якщо лишиться, позначено всередині як застарілий з посиланням на новий.
 - Зміст без змін: інвентар (ядро кластера в доступних GSV/poolAI/adoreble_wifi/fruttyfly, gsv-wgpu і mesh-node owner-gate без remote), чесно зламане/невідоме (Pi 4 SD dead за failover-доком 2026-11-20, бекап образу на боксі власника; «5.4»/Iceman у деревах нема — питання власнику списком), формат wgpu-вузла одним envelope: реєстрація/capabilities/proof, lease/requeue/dead-letter/backpressure, golden-x верифікація хабом, HTTPS mkcert `:9443` і токени, бюджет слабкого Wi-Fi хоста, CPU fallback, метрики тротлінгу, які задачі делегувати і як вузол входить у грід.
