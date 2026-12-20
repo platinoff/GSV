@@ -201,7 +201,10 @@ pub fn collect(repo_root: &Path, data_dir: &Path, live_url: Option<&str>) -> Rul
         )),
     }
 
-    // ratio: persisted Rust ratio must satisfy the formal band (95%).
+    // ratio: persisted Rust ratio must satisfy the formal band (95%). The
+    // file is generated and gitignored, so a fresh checkout honestly reports
+    // "not run" instead of a violation; a present-but-below-band file is a
+    // hard gate failure.
     match ratio::load(data_dir) {
         Ok(r) => {
             let stretch = if r.meets_stretch_96 {
@@ -218,6 +221,11 @@ pub fn collect(repo_root: &Path, data_dir: &Path, live_url: Option<&str>) -> Rul
                 ),
             ));
         }
+        Err(_) if !data_dir.join("rust_ratio.json").exists() => checks.push(RuleCheck::soft(
+            "ratio",
+            true,
+            "not run (no data/rust_ratio.json; run `cargo run --bin gsv-loc-audit`)",
+        )),
         Err(e) => checks.push(RuleCheck::hard(
             "ratio",
             false,
@@ -523,10 +531,14 @@ mod tests {
         let (dir, data) = tmp();
         let r = collect(&dir, &data, None);
         assert!(!r.ok, "empty tree must fail hard gates");
-        assert!(["git", "fingerprint", "vision", "ratio"]
+        assert!(["git", "fingerprint", "vision"]
             .iter()
             .all(|id| r.checks.iter().any(|c| c.id == *id && c.gate && !c.ok)));
         assert!(r.checks.iter().any(|c| c.id == "live" && !c.gate));
+        assert!(
+            r.checks.iter().any(|c| c.id == "ratio" && !c.gate && c.ok),
+            "missing generated rust_ratio.json is 'not run', not a violation"
+        );
         assert!(
             r.checks.iter().any(|c| c.id == "rustsec" && c.gate && c.ok),
             "rustsec must be a hard gate, ok on an empty tree (no cache)"
