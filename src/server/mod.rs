@@ -132,6 +132,8 @@ pub fn router(state: AppState) -> Router {
     let pages = Router::new()
         .route("/sw.js", get(api_sw_js))
         .route("/chrome.js", get(api_chrome_js))
+        .route("/favicon.ico", get(api_favicon))
+        .route("/favicon.svg", get(api_favicon))
         .route("/api/sw", get(api_sw))
         .route("/api", get(api_index))
         .route("/api/", get(api_index))
@@ -487,6 +489,27 @@ async fn api_chrome_js() -> Response {
             ("Cache-Control", "no-store"),
         ],
         CHROME_JS,
+    )
+        .into_response()
+}
+
+/// Galaxy star favicon. Browsers request `/favicon.ico` on every shell
+/// load; without this route it was the one 404 in an otherwise clean
+/// console (SubQ Windows check, 2026-12-20). One inline SVG serves both
+/// paths, cacheable for a day.
+async fn api_favicon() -> Response {
+    (
+        StatusCode::OK,
+        [
+            ("Content-Type", "image/svg+xml"),
+            ("Cache-Control", "public, max-age=86400"),
+        ],
+        concat!(
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>",
+            "<rect width='64' height='64' rx='14' fill='#0a0e18'/>",
+            "<path d='M32 8l5.6 18.4L56 32l-18.4 5.6L32 56l-5.6-18.4L8 32l18.4-5.6z' fill='#7eb8ff'/>",
+            "<circle cx='32' cy='32' r='4.5' fill='#eef2ff'/></svg>"
+        ),
     )
         .into_response()
 }

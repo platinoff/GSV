@@ -1051,3 +1051,60 @@ async fn shell_group_switch_fast_feedback() {
         assert!(js.contains(marker), "chrome.js carries {marker}");
     }
 }
+
+/// Owner band 2026-12-20 (SubQ Windows measurements): the flat 5 s wire
+/// TTL was shorter than the Studio/All render itself (6-11 s), so repeat
+/// group switches were never faster than cold ones, and `/favicon.ico`
+/// was the one console 404. The cache is now fresh-TTL (60 s, volatile
+/// boxes 20 s) + stale-while-revalidate with the cached age named in the
+/// group status, Resync clears it server-side, and the favicon is served.
+#[tokio::test]
+async fn shell_group_switch_cache_age_and_favicon() {
+    let (app, _state) = app();
+    // Favicon: both paths answer, shell head links the SVG.
+    for path in ["/favicon.ico", "/favicon.svg"] {
+        let (status, headers, body) = get_full(&app, path).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert_eq!(
+            headers
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default(),
+            "image/svg+xml",
+            "{path} content type"
+        );
+        assert!(body.contains("<svg"), "{path} body is the star svg");
+    }
+    // First Studio render fills the wire cache; the repeat switch must
+    // come from cache and say so (age in the status, never silent).
+    let (status, _page) = get_text(&app, "/?group=studio").await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, page) = get_text(&app, "/?group=studio").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        page.contains("rel=\"icon\"") && page.contains("/favicon.svg"),
+        "shell head links the favicon"
+    );
+    assert!(
+        page.contains("studio · cached") || page.contains("studio · stale"),
+        "repeat switch reports cached age in groupStatus"
+    );
+    for id in ["keep-live", "vdc"] {
+        assert!(
+            page.contains(&format!("id=\"b-{id}\"")),
+            "studio box {id} still rendered from cache"
+        );
+    }
+    // Resync clears the cache: the next render is live again.
+    assert_eq!(
+        post_procedure(&app, "/api/topcoat/ui/resync", "[]").await,
+        StatusCode::OK,
+        "resync procedure"
+    );
+    let (status, page) = get_text(&app, "/?group=studio").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        page.contains("studio · live"),
+        "after Resync the group refetches (live status)"
+    );
+}

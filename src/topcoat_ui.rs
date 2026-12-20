@@ -105,6 +105,7 @@ pub fn router(state: Option<crate::AppState>) -> Router {
                 .route(ide_select)
                 .route(omni_test)
                 .route(update_apply)
+                .route(ui_resync)
                 .with(state);
         }
         builder = builder.layer(RuntimeLayer::new());
@@ -611,35 +612,137 @@ fn cards_in_group(group: &str) -> Vec<&'static Card<'static>> {
     all.iter().filter(|c| c.group == group).collect()
 }
 
-/// Short-lived card-wire cache for group switching.
+/// Card-wire cache for group switching: fresh TTL + stale-while-revalidate.
 ///
 /// A group switch used to re-run every box wire of the target group
 /// sequentially; on the owner's Windows box several wires spawn processes
 /// or walk the filesystem, so the shard took tens of seconds and the click
 /// looked dead (SubQ Windows check, 2026-12-19). Wires now run in parallel
-/// and a switch back within the TTL reuses the last wire. The resync tick
-/// is part of the key, so Resync always refetches; the repo/data roots are
-/// part of the key so tests and other trees never share entries.
-const WIRE_CACHE_TTL: Duration = Duration::from_secs(5);
+/// and a switch back reuses the last wire. The first cache had a flat 5 s
+/// TTL, but SubQ's Windows measurements (2026-12-20) showed Studio/All
+/// renders of 6-11 s: the TTL expired before the render that filled it
+/// had even finished, so repeat switches were no faster than cold ones
+/// (Studio 6.31 cold / 6.98 repeat, All 6.74 / 10.75).
+///
+/// Strategy, per box volatility instead of one blind TTL:
+/// - fresh window (60 s, volatile live boxes 20 s) — longer than the
+///   worst measured group render, served as-is;
+/// - stale window (300 s, volatile 120 s) — served instantly while a
+///   background task revalidates that one wire for the next switch, so a
+///   repeat switch never waits on a heavy wire again;
+/// - past the stale window the wire is refetched in the foreground.
+///
+/// Cached data is never silent: the group status line reports the oldest
+/// cached wire's age (`cached Ns ago` / `stale Ns · refreshing…`), and
+/// Resync clears the cache through the `ui_resync` procedure before the
+/// shard re-runs, so it always refetches. The repo/data roots are part
+/// of the key so tests and other trees never share entries.
+const WIRE_FRESH_TTL: Duration = Duration::from_secs(60);
+const WIRE_FRESH_TTL_VOLATILE: Duration = Duration::from_secs(20);
+const WIRE_STALE_TTL: Duration = Duration::from_secs(300);
+const WIRE_STALE_TTL_VOLATILE: Duration = Duration::from_secs(120);
 
-type WireCacheKey = (String, String, &'static str, u64);
-type WireCacheMap = HashMap<WireCacheKey, (Instant, Option<serde_json::Value>)>;
+/// Boxes whose wire is a live probe (peer/sys state), not a document:
+/// they go stale sooner so keep-live/vdc/sysmon never lag far behind.
+fn wire_ttls(card: &str) -> (Duration, Duration) {
+    match card {
+        "health" | "sysmon" | "keep-live" | "vdc" | "wgpu-cluster" | "mds" | "watchdog" => {
+            (WIRE_FRESH_TTL_VOLATILE, WIRE_STALE_TTL_VOLATILE)
+        }
+        _ => (WIRE_FRESH_TTL, WIRE_STALE_TTL),
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum WireFreshness {
+    Fresh,
+    Stale,
+    Expired,
+}
+
+fn wire_freshness(card: &str, age: Duration) -> WireFreshness {
+    let (fresh, stale) = wire_ttls(card);
+    if age < fresh {
+        WireFreshness::Fresh
+    } else if age < stale {
+        WireFreshness::Stale
+    } else {
+        WireFreshness::Expired
+    }
+}
+
+type WireCacheKey = (String, String, &'static str);
+
+struct WireCacheEntry {
+    at: Instant,
+    wire: Option<serde_json::Value>,
+    /// A background revalidation for this entry is already running.
+    refreshing: bool,
+}
+
+type WireCacheMap = HashMap<WireCacheKey, WireCacheEntry>;
 
 fn wire_cache() -> &'static Mutex<WireCacheMap> {
     static CACHE: OnceLock<Mutex<WireCacheMap>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn wire_cache_get(key: &WireCacheKey) -> Option<Option<serde_json::Value>> {
+/// One cache lookup: the wire to render now (fresh or stale), its age,
+/// and whether the caller must spawn a background revalidation. A stale
+/// entry is handed out at most once per revalidation: the `refreshing`
+/// flag is claimed here so repeat clicks cannot storm the heavy wires.
+struct WireLookup {
+    wire: Option<serde_json::Value>,
+    age: Duration,
+    stale: bool,
+    revalidate: bool,
+}
+
+fn wire_cache_lookup(key: &WireCacheKey) -> Option<WireLookup> {
     let mut guard = wire_cache().lock().ok()?;
-    guard.retain(|_, (at, _)| at.elapsed() < WIRE_CACHE_TTL);
-    guard.get(key).map(|(_, wire)| wire.clone())
+    guard.retain(|_, entry| entry.at.elapsed() < WIRE_STALE_TTL);
+    let entry = guard.get_mut(key)?;
+    let age = entry.at.elapsed();
+    match wire_freshness(key.2, age) {
+        WireFreshness::Expired => None,
+        WireFreshness::Fresh => Some(WireLookup {
+            wire: entry.wire.clone(),
+            age,
+            stale: false,
+            revalidate: false,
+        }),
+        WireFreshness::Stale => {
+            let revalidate = !entry.refreshing;
+            entry.refreshing = true;
+            Some(WireLookup {
+                wire: entry.wire.clone(),
+                age,
+                stale: true,
+                revalidate,
+            })
+        }
+    }
 }
 
 fn wire_cache_put(key: WireCacheKey, wire: Option<serde_json::Value>) {
     if let Ok(mut guard) = wire_cache().lock() {
-        guard.retain(|_, (at, _)| at.elapsed() < WIRE_CACHE_TTL);
-        guard.insert(key, (Instant::now(), wire));
+        guard.retain(|_, entry| entry.at.elapsed() < WIRE_STALE_TTL);
+        guard.insert(
+            key,
+            WireCacheEntry {
+                at: Instant::now(),
+                wire,
+                refreshing: false,
+            },
+        );
+    }
+}
+
+/// Resync invalidation: drop every cached wire of this tree so the next
+/// shard render refetches all of them in the foreground.
+fn wire_cache_clear(repo_root: &str, data_dir: &str) {
+    if let Ok(mut guard) = wire_cache().lock() {
+        guard.retain(|key, _| key.0 != repo_root || key.1 != data_dir);
     }
 }
 
@@ -738,12 +841,16 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
     let tick = signal(cx, || 0u64);
     let state = try_context::<crate::AppState>(cx).cloned();
     let group = active.get();
-    let tick_value = tick.get();
+    let _ = tick.get();
     let group_cards = cards_in_group(&group);
     // Fetch every box wire of the group in parallel: sequentially awaiting
     // process-spawning / filesystem-walking wires summed to tens of
     // seconds on the owner's Windows box. Order is restored by index.
+    // Fresh and stale cache hits render instantly; a stale hit also
+    // spawns one background revalidation for the next switch.
     let mut wires: Vec<Option<serde_json::Value>> = vec![None; group_cards.len()];
+    let mut oldest_cached: Option<Duration> = None;
+    let mut any_stale = false;
     let mut jobs = tokio::task::JoinSet::new();
     for (index, c) in group_cards.iter().enumerate() {
         let cache_key = state.as_ref().map(|state| {
@@ -751,12 +858,23 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
                 state.repo_root.to_string_lossy().into_owned(),
                 state.data_dir.to_string_lossy().into_owned(),
                 c.card,
-                tick_value,
             )
         });
         if let Some(key) = &cache_key {
-            if let Some(cached) = wire_cache_get(key) {
-                wires[index] = cached;
+            if let Some(hit) = wire_cache_lookup(key) {
+                oldest_cached = Some(oldest_cached.map_or(hit.age, |old| old.max(hit.age)));
+                any_stale |= hit.stale;
+                if hit.revalidate {
+                    if let Some(state) = state.clone() {
+                        let key = key.clone();
+                        let card = c.card;
+                        tokio::spawn(async move {
+                            let wire = crate::server::ui_card_wire(&state, card).await;
+                            wire_cache_put(key, wire);
+                        });
+                    }
+                }
+                wires[index] = hit.wire;
                 continue;
             }
         }
@@ -778,6 +896,21 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
             wires[index] = wire;
         }
     }
+    // Cached data is never silent: the status line names the oldest
+    // cached wire's age, or `live` when everything was just fetched.
+    let group_status = match oldest_cached {
+        Some(age) if any_stale => {
+            format!("{group} · stale {}s · refreshing…", age.as_secs())
+        }
+        Some(age) => format!("{group} · cached {}s ago · Resync refreshes", age.as_secs()),
+        None => format!("{group} · live"),
+    };
+    // Resync clears the wire cache server-side first, then bumps the
+    // tick so the shard re-runs and refetches every wire.
+    let resync_click = expr!(async |_e: Event| {
+        ui_resync().await;
+        tick.increment();
+    });
     let mut sections = Vec::new();
     for (c, wire) in group_cards.into_iter().zip(wires) {
         let html = match &wire {
@@ -877,8 +1010,8 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
                     }
                 </div>
                 <button type="button" class=(all_class) data-group-tab="all" @click=$(|_e: Event| active.set("all".to_owned()))>(RawHtml(all_icon))"All"</button>
-                <button type="button" @click=$(|_e: Event| tick.increment())>"Resync"</button>
-                <span class="dim" id="groupStatus" role="status" aria-live="polite">(group) " · " $(tick.get())</span>
+                <button type="button" @click=(resync_click)>"Resync"</button>
+                <span class="dim" id="groupStatus" role="status" aria-live="polite">(group_status)</span>
             </nav>
             <main id="grid">
                 for c in sections {
@@ -1083,6 +1216,22 @@ async fn ranks_review(cx: &Cx) -> topcoat::Result<String> {
         .and_then(|v| v.as_bool())
         .unwrap_or(false)
         .to_string())
+}
+
+/// Resync: clear the group-switch wire cache so the shard re-render
+/// that follows refetches every box wire (guarded like the other
+/// procedures; cache invalidation is a mutation of hub state).
+#[procedure("/api/topcoat/ui/resync")]
+async fn ui_resync(cx: &Cx) -> topcoat::Result<String> {
+    require_mutation(cx)?;
+    let state = try_context::<crate::AppState>(cx)
+        .cloned()
+        .ok_or_else(|| topcoat::Error::msg("no AppState in context"))?;
+    wire_cache_clear(
+        &state.repo_root.to_string_lossy(),
+        &state.data_dir.to_string_lossy(),
+    );
+    Ok("resync".to_string())
 }
 
 /// Mark update available (guarded; same as POST /api/update/notify).
@@ -2671,4 +2820,71 @@ async fn shell_page(cx: &Cx) -> topcoat::Result<impl View + '_> {
             </body>
         </html>
     })
+}
+
+#[cfg(test)]
+mod wire_cache_tests {
+    use super::*;
+
+    /// SubQ's worst Windows group render was All at 10.75 s; the fresh
+    /// window must outlive it or repeat switches can never hit the cache
+    /// (the old flat 5 s TTL expired mid-render).
+    #[test]
+    fn fresh_window_outlives_worst_measured_group_render() {
+        let worst_render = Duration::from_millis(10_750);
+        for card in ["studio-box", "keep-live", "sysmon"] {
+            let (fresh, stale) = wire_ttls(card);
+            assert!(fresh > worst_render, "{card} fresh {fresh:?}");
+            assert!(stale > fresh, "{card} stale window after fresh");
+            assert_eq!(wire_freshness(card, worst_render), WireFreshness::Fresh);
+        }
+    }
+
+    #[test]
+    fn volatile_boxes_go_stale_sooner_than_documents() {
+        let age = Duration::from_secs(30);
+        assert_eq!(wire_freshness("keep-live", age), WireFreshness::Stale);
+        assert_eq!(wire_freshness("sysmon", age), WireFreshness::Stale);
+        assert_eq!(wire_freshness("vision", age), WireFreshness::Fresh);
+        assert_eq!(
+            wire_freshness("keep-live", Duration::from_secs(121)),
+            WireFreshness::Expired
+        );
+        assert_eq!(
+            wire_freshness("vision", Duration::from_secs(121)),
+            WireFreshness::Stale
+        );
+        assert_eq!(
+            wire_freshness("vision", Duration::from_secs(301)),
+            WireFreshness::Expired
+        );
+    }
+
+    #[test]
+    fn stale_hit_claims_one_revalidation_and_clear_drops_the_tree() {
+        let key: WireCacheKey = (
+            "repo-cache-test".to_string(),
+            "data-cache-test".to_string(),
+            "vision",
+        );
+        wire_cache_clear(&key.0, &key.1);
+        assert!(wire_cache_lookup(&key).is_none(), "miss before put");
+        wire_cache_put(key.clone(), Some(serde_json::json!({"ok": true})));
+        let hit = wire_cache_lookup(&key).expect("fresh hit");
+        assert!(!hit.stale && !hit.revalidate);
+        // Age the entry into the stale window: first lookup claims the
+        // background revalidation, the next one must not claim another.
+        if let Ok(mut guard) = wire_cache().lock() {
+            let entry = guard.get_mut(&key).expect("entry");
+            entry.at = Instant::now() - Duration::from_secs(90);
+        }
+        let stale = wire_cache_lookup(&key).expect("stale hit served instantly");
+        assert!(stale.stale && stale.revalidate);
+        assert!(stale.age >= Duration::from_secs(90));
+        let again = wire_cache_lookup(&key).expect("stale hit again");
+        assert!(again.stale && !again.revalidate, "no revalidation storm");
+        // Resync invalidation drops the tree's entries.
+        wire_cache_clear(&key.0, &key.1);
+        assert!(wire_cache_lookup(&key).is_none(), "cleared by resync");
+    }
 }
