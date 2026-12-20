@@ -399,6 +399,21 @@ poolAI) → `--no-ff` merge у базову гілку → push → `linux-port`
   (`3d2db51b5`) — clippy no-features + Playwright admin E2E; llama-rs #79/#77
   — windows job `Check (xtask)` падає на лінкуванні `llama-cpp-sys-2 0.1.161`
   (`ggml_abort`/`ggml_time_us`/`ggml_backend_*` undefined у `json.cpp.obj` тощо).
+- **#1774/#1775 після приймання (`t-1797793901589155800` → `done`):** #1774 ubuntu впав на
+  (1) гонці метрик `galaxy_pricing_oracle` — три тести бампали process-global
+  fresh/stale-лічильники без спільного `global_state_lock`; (2) контракті band
+  s940, який вимагає `migration_advisory_mode` при від'ємному `e2e_ts_loc_reduction`
+  — `rust_ratio.json` перегенеровано без `--migration-advisory`. Виправлено й
+  запушено (`60b464cfa` + canon `efbb71c41`, `cargo gate` PASS 150.7s).
+  #1775 (на тому ж коміті) показав ще два падіння: `job_scheduler_pool_binding`
+  (401 без Bearer-токена після UIX-8.2a auth) і гонку `grid_envelope_lease_integration`
+  (спільний job-store). Перевірка GitHub check-runs на pre-merge `3d2db51b5`:
+  **обидва Test Suite job-и вже були `failure` до merge** ⇒ це пре-існуючі червоні,
+  не регресії приймання. Обидва тести полагоджено (`da72c7234`: токен у запиті;
+  `global_state_lock` на 5 інтеграційних тестах), таргетні прогони 5/5 і 1/1.
+  **Фінальний CI #1776 на `da72c7234`: success** (усі 16 job-ів; ubuntu Test
+  Suite success 20:22–20:54, windows Test Suite success) — перший зелений повний
+  poolAI CI після низки червоних.
 - **Фолоу-ап llama-rs (`t-1797790795977872700` → `done`, `master` `339c4d5`):**
   `xtask loc_ratio` skip-list тепер скіпає untracked/gitignored `vendor` і
   `llama.cpp-master` (додано юніт-тест `loc_ratio_skips_untracked_vendor_checkouts`);
