@@ -16,7 +16,9 @@ Reality-first: спочатку `git status`, `git branch -a`, `git log --onelin
   Кожен: fetch → звірити head → **гейт однією командою** (poolAI `cargo gate` з
   повним suite, решта `cargo xtask gate`) → зелений: merge + push + видалити
   `linux-port` + рядок у handoff; червоний: стоп, перша помилка дослівно.
-- **Не чіпати:** RS27-5 (owner gate), owner-gate проєкти (omniroute,
+- **RS27-5 вирішено 2026-12-20:** Serde adopt · Hyper adopt · Topcoat partial ·
+  Moka partial · Rig defer · Blaze defer/blocked. Linux CI лишається вимкненим
+  до окремого слова власника. Не чіпати: owner-gate проєкти (omniroute,
   coreboard_labs_shop, sport-forcast, gsv-wgpu, mesh-node), `data/*`, `.env*`,
   ключі. `git add -A` заборонено. Термін — wgpu/WebGPU-вузол.
 

@@ -295,8 +295,11 @@ Discovery — не ця таблиця: `cargo xtask products` сканує се
   Rig, Blaze, Topcoat, Serde, Moka, Hyper. Baseline: Serde / Hyper (via
   axum) / Topcoat (default UI since 2026-12-17). Moka / Rig / Blaze —
   measured candidates, жоден не дефолт до owner gate.
-- **RS27-5 owner gate: pending.** Evidence по RS27-1..4 зібрано, рішення по
-  кожному з шести інструментів — за власником.
+- **RS27-5 owner gate: decided 2026-12-20.** Serde adopt · Hyper adopt ·
+  Topcoat partial · Moka partial · Rig defer · Blaze defer/blocked (деталі
+  в [`docs/gsv/GSV_RUST_STANDARDS_2027.md`](docs/gsv/GSV_RUST_STANDARDS_2027.md)).
+  Жодних дефолтів це рішення не перемикає; Linux CI лишається вимкненим до
+  окремого слова власника.
 - **Linux-порт:** гілка `linux-port`, rustls поза Windows, `cargo deny`
   перевіряє обидва графи (windows-gnu + linux-gnu), Linux-гейт зелений.
   Канонічний Windows-гейт (MSYS2, `S:/rust`) лишається merge authority.

@@ -41,8 +41,10 @@ Canon: [`docs/gsv/GSV_RUST_STANDARDS_2027.md`](docs/gsv/GSV_RUST_STANDARDS_2027.
 - **Moka** — optional only: declared `=0.12.16` behind feature
   `chunk-cache-moka` (RS27-2 measured lane), default off.
 - **Rig / Blaze** — candidates only (sandbox/measure first, exact pins);
-  neither is a default. Flipping any default is the **RS27-5 owner gate** —
-  do not decide it in a band.
+  neither is a default. **RS27-5 decided 2026-12-20:** Serde adopt · Hyper
+  adopt · Topcoat partial · Moka partial · Rig defer · Blaze defer/blocked
+  (see [`docs/gsv/GSV_RUST_STANDARDS_2027.md`](docs/gsv/GSV_RUST_STANDARDS_2027.md)).
+  Widening any default still needs its own measured band.
 
 ## Session (`абракадабра` / `abrakadabra` / `agi` — спочатку вибір продукту)
 

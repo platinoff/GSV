@@ -22,7 +22,10 @@
   → рядок у handoff. GSV більше не в черзі.
 - **ORR Cursor rules закрито** (10/10; власник сказав «так» 2026-12-19) — старий
   рядок «ORR rules open» застарілий, не блокуватись.
-- Не чіпати: **RS27-5** (owner gate) і owner-gate проєкти (omniroute,
+- **RS27-5 вирішено 2026-12-20:** Serde adopt · Hyper adopt · Topcoat partial ·
+  Moka partial · Rig defer · Blaze defer/blocked (канон
+  `docs/gsv/GSV_RUST_STANDARDS_2027.md`). Linux CI — окреме слово власника.
+- Не чіпати: owner-gate проєкти (omniroute,
   coreboard_labs_shop, sport-forcast, gsv-wgpu, mesh-node). Термін —
   **wgpu/WebGPU-вузол**, не vGPU.
 

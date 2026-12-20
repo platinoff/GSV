@@ -16,7 +16,7 @@ Plan with sources and phases:
 | **Serde** | Serialization framework (serde-rs, <https://serde.rs/>) | Data interchange baseline: every JSON/TOML wire in every product | In use everywhere | Keep. New types derive `Serialize`/`Deserialize`; no custom wire format without a ticket |
 | **Hyper** | HTTP/1+2 library (hyperium, <https://hyper.rs/>) | HTTP substrate under axum/tower | In use via axum | Keep. The GSV hub's hand-rolled HTTP/1 loop is a deliberate, documented exception (WebSocket push on the raw stream). Never a second server stack in one product |
 | **Topcoat** | Server-rendered full-stack framework with a JS signals runtime, no wasm for UI (tokio-rs, <https://github.com/tokio-rs/topcoat>) | Standard UI framework for every product web UI | Adopted 2026-12-15/16; GSV hub flipped 2026-12-17 (GSV-UI-4) | Pin exactly `=0.12.x` per repo, `topcoat-ui` is the default feature in the GSV hub (`--no-default-features` keeps the legacy monolith), parity before deleting the old UI, wasm stays for compute only |
-| **Moka** | Concurrent in-memory cache, W-TinyLFU (moka-rs, <https://github.com/moka-rs/moka>) | Candidate standard for generic in-process caches | Declared-optional in GSV (RS27-2 lane): `moka =0.12.16`, feature `chunk-cache-moka`, default off; measured comparison landed, adoption still owner-gated (RS27-5) | Adopt only after a measured comparison in the target product (hit ratio + wall). Domain caches with specialized semantics (ExpertCache hot set, KV state) stay custom |
+| **Moka** | Concurrent in-memory cache, W-TinyLFU (moka-rs, <https://github.com/moka-rs/moka>) | Candidate standard for generic in-process caches | Declared-optional in GSV (RS27-2 lane): `moka =0.12.16`, feature `chunk-cache-moka`, default off; RS27-5 decision 2026-12-20: **partial** (no default flip) | Adopt only after a measured comparison in the target product (hit ratio + wall). Domain caches with specialized semantics (ExpertCache hot set, KV state) stay custom |
 | **Rig** | LLM agent framework: 20+ providers, tools, RAG, vector stores; 0.x API churn (0xPlaygrounds, <https://rig.rs/>) | Candidate for AI-agent surfaces and provider-abstraction research | Candidate - OmniRouter owns that role today | Sandbox bin first, exact pin, no replacement of OmniRouter without an owner gate |
 | **Blaze** | Drop-in cargo/rustc replacement for fast incremental builds, self-claimed up to 92x (indexable-inc, <https://github.com/indexable-inc/blaze>) | Experimental build accelerator | Experimental - not installed | Measure in one repo with the full test suite; never the CI default; rollback = restore the toolchain pin |
 
@@ -28,14 +28,24 @@ Plan with sources and phases:
 2. **Owner gate**: after the numbers exist, the owner decides per tool whether
    it becomes a 2027 standard. No tool becomes a default without that gate.
 
-**RS27-5 (2026-12-16, brief refreshed 2026-12-18): decision pending
-(owner).** Evidence is complete for RS27-1..4; see the decision table and
-decision brief in
-[`../superpowers/plans/2026-12-16-rust-2027-standards-adaptation.md`](../superpowers/plans/2026-12-16-rust-2027-standards-adaptation.md)
-("RS27-5 owner gate"). RS27 itself flipped no defaults; the one flip since
-then is Topcoat in the GSV hub, a separate owner decision (GSV-UI-4,
-2026-12-17, `default = ["topcoat-ui"]`). Every other default still waits
-for the owner's per-tool word at RS27-5.
+**RS27-5 (2026-12-16, brief refreshed 2026-12-18, decision recorded
+2026-12-20): owner gate closed.** The owner accepted the brief's
+recommendation for every tool:
+
+| Tool | Owner decision 2026-12-20 | Effect |
+|---|---|---|
+| Serde | **adopt** | Baseline standard; never pin the yanked 1.0.229. No change needed. |
+| Hyper | **adopt** | Baseline HTTP substrate; hub WS loop stays the documented exception. No change needed. |
+| Topcoat | **partial** | Hub default stands (GSV-UI-4); each plugin flips only after its own parity band. No default change now. |
+| Moka | **partial** | Keep `chunk-cache-moka` optional; no default flip (LRU wins at the production budget). |
+| Rig | **defer** | No dependency; adopt the idea only if agentic tool-calling lands. |
+| Blaze | **defer/blocked** | No install, no CI; re-open RS27-4 when an x86_64 artifact exists. |
+
+RS27 itself flipped no defaults; the one flip so far is Topcoat in the GSV
+hub, a separate owner decision (GSV-UI-4, 2026-12-17,
+`default = ["topcoat-ui"]`). Remaining follow-up bands are per-product
+Topcoat parity flips (other repos) and a future RS27-4 re-measure; the
+Linux CI design in the plan stays disabled until the owner says go.
 
 ## Rules
 
@@ -93,11 +103,13 @@ matrix by construction.
 - **Moka:** declared-optional in 1/15 (`gsv`, RS27-2 lane: `moka =0.12.16`
   behind feature `chunk-cache-moka`, default off; update 2026-12-19, the
   2026-12-16 matrix predates the lane). 0/15 default-on / product-adopted -
-  the RS27-2 measured comparison is the data point, the default flip waits
-  for the RS27-5 owner gate.
+  the RS27-2 measured comparison is the data point; RS27-5 owner decision
+  2026-12-20 = **partial**, no default flip.
 - **Rig:** 0/15 - OmniRouter owns the AI-gateway role today; RS27-3 sandboxes it.
+  RS27-5 decision 2026-12-20 = **defer** (idea only, no dependency).
 - **Blaze:** 0/15 and `command -v blaze` = not installed - RS27-4 measures it
-  aside the pinned toolchain.
+  aside the pinned toolchain. RS27-5 decision 2026-12-20 = **defer/blocked**
+  until an x86_64 artifact exists.
 
 Evidence commands (2026-12-16, MSYS2 bash): `rg` over every tracked
 `Cargo.toml` (target/.git excluded) for `serde|hyper|topcoat|topcoat-ui|moka|mini-moka|rig|rig-core`
