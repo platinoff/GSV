@@ -320,3 +320,52 @@ merge у main, видалити linux-port. RS27-5 і owner-gate без влас
   open» у попередньому стані застарілий.
 - Owner-gate без змін: omniroute, coreboard_labs_shop, sport-forcast,
   gsv-wgpu, mesh-node; RS27-5 не чіпався. Термін — wgpu/WebGPU-вузол.
+
+## Приймання `linux-port` 2026-12-20 (SubQ Windows, MSYS2) — 8 проєктів прийнято, rebook відкладено
+
+Тікет борди **`t-1797783565292286700`** (ECO-ACCEPT 2026-12-20) → `done`.
+Усі гейти — на Windows-боксі власника (MSYS2 bash, PATH
+`/c/Users/plati/.cargo/bin:…`, `unset RUSTUP_TOOLCHAIN`; `cargo-deny 0.20.2`
+встановлено, тож deny-кроки справді виконувались, не SKIP). Кожен проєкт:
+`git checkout origin/linux-port` → `cargo xtask gate` (або `cargo gate` у
+poolAI) → `--no-ff` merge у базову гілку → push → `linux-port` видалено
+локально й на remote → рядок у handoff проєкту (окремим комітом, запушено).
+`git add -A` не використовувався; `data/*`, секрети, RS27-5 і owner-gate
+проєкти не чіпалися.
+
+| Проєкт | База | Merge SHA | Handoff HEAD | Гейт (Windows) |
+|---|---|---|---|---|
+| poolAI | `main` | `bce804c18` | `6a6a2cba9` | PASS 249.0s — fmt 6.6 · ratio 95.83% (floor ok) · deny обидва графи ok · clippy 79.8 · lib test 639/0/1 ignored; vision canon sync `9b48a8d5e`/`19ab9088c` (manifest rev 515; FM 514→515) |
+| LinFS | `main` | `0dd302f` | `3f6cdcb` | PASS 167.3s — fmt 3.3 · clippy 57.0 · test 72.9 (усі крейти 0 failed) · deny ok/ok 13.1 · loc-audit 96% stretch |
+| telenetis | `main` | `6d4c843` | `ec2acf1` | PASS 121.5s — fmt 3.5 · clippy 53.3 · test 333/0 (317 lib + 16 integration) · deny ok/ok 9.9+9.9 |
+| llama-rs | `master` | `f3a682a` | `80184a6` | **PASS 37.50s warm** (холодна: clippy 476.58s + test-компіляція 480.89s) — fmt 3.24 · clippy 6.57 · test 5.97 (78/0: 43+11+4+4+9+6+1 doctest) · deny 21.66 ok/ok · ratio 99.50% (rs 6401 + js/json 32) |
+| ORR_DESKTOP | `master` | `2e3c9c0` | `1bc82a8` | PASS 144.6s — fmt 4.1 · clippy 96.7 · test 20.4 (34/0 + 2 ignored perf probes; реальні WGC/GDI/OpenH264/muxide тести) · deny ok/ok 10.0+10.2 |
+| adoreble_wifi | `main` | `0c216fe` | `547edfe` | **PASS 163.8s** повторно з `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu` — fmt 3.8 · clippy 58.9 · test 77.9 (31/0) · deny ok/ok 10.4+9.5 |
+| gsv-fruttyfly | `main` | `7ff944f` | `0ef6b23` | PASS 129.96s — fmt 3.22 · clippy 38.12 · test 66.47 (247/0) · deny 22.15 ok/ok · ratio 95.34% (gate ≥ 95%) |
+| rusty-engine | `main` | `7685df6` | `75bc761` | PASS 81.64s — fmt 4.10 · clippy 22.71 · test 32.60 (416/0 + 47 ignored real-model/pack evidence) · deny 22.23 ok/ok |
+
+**Чесні примітки по двох перших FAIL (не зміни гілки, обидва задокументовано в handoff проєктів):**
+- **llama-rs:** перший прогін упав на `xtask` тесті `loc_ratio_counts_the_rust_share`
+  (17.51% → 29.75%): локальний walk рахує pre-existing gitignored/untracked
+  робочі дерева `vendor/` (203 MB, 2026-12-07, `llama-cpp-2 0.1.162`/`sys 0.1.161`,
+  не в Cargo.lock: lock пінить `0.1.156`/`0.1.161`) і `llama.cpp-master/`
+  (walk пропускає лише `target/.git/.llvm/.cmake`). Гейт повторено з обома,
+  тимчасово перенесеними в `target/accept-local-backup` (потім повернуті на
+  місце, обидва на диску). Окрема банда (не ця): додати `vendor`/`llama.cpp-master`
+  у skip-list `loc_ratio` або прибрати локальні копії. `.github/workflows/ci.yml`
+  свідомо не входив у snapshot (GitHub App без workflows дозволу).
+- **adoreble_wifi:** перший прогін упав на лінкуванні (`link.exe` exit 101):
+  `rust-toolchain.toml` має host-agnostic `channel = "stable"`, а дефолтний
+  rustup-host боксу — `x86_64-pc-windows-msvc` без MSVC build tools. Файл гілка
+  не змінювала; історично проєкт збирається на gnu. Повторено з
+  `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu` — PASS. Власнику: або MSVC
+  build tools, або gnu toolchain (як у GSV).
+
+**Відкладено:**
+- **rebook** — 5 незакомічених файлів owner WIP (`Cargo.lock`, `Cargo.toml`,
+  `src/epub.rs`, `src/shelf.rs`, `src/viewer.rs`) перетинаються з `linux-port`;
+  приймання чекає owner-коміту в rebook.
+- Owner-рішення без змін: RS27-5, telenetis license, rebook genpdf, TLS/mkcert,
+  API keys, ORR MPL exception.
+- poolAI: локальна незакомічена строка власника в `.gitignore`
+  (`+data/poolai-8091.log`) не чіпалась і не стейджилась.
