@@ -369,3 +369,37 @@ poolAI) → `--no-ff` merge у базову гілку → push → `linux-port`
   API keys, ORR MPL exception.
 - poolAI: локальна незакомічена строка власника в `.gitignore`
   (`+data/poolai-8091.log`) не чіпалась і не стейджилась.
+
+## Пост-приймальний CI-аудит і фікс 2026-12-20 (SubQ Windows)
+
+Після merge-ів перевірено GitHub Actions усіх прийнятих репо (API, токен із
+`git credential fill`, `gh` не встановлено):
+- **Зелено:** telenetis #7 (`ec2acf128`), ORR_DESKTOP #17 (`1bc82a8b1`),
+  adoreble_wifi #24 (`547edfeee`), gsv-fruttyfly #11 (`0ef6b232a`),
+  rusty-engine #44 (`75bc76174`). LinFS не має `.github/` (Actions 0 runs).
+- **poolAI CI #1773** (run 50650858360, `main` `6a6a2cba9`): FAIL на блокуючому
+  `Lint with clippy (cloud-sdk feature)` обох ОС — `src/cloud/providers/aws.rs`
+  від банди chrono→jiff 6 передавав jiff `UtcTimestamp` у `AwsSign::new`
+  (`aws-sign-v4 0.3` вимагає `chrono::DateTime<Utc>`, E0308) і кликав
+  `Timestamp::format` (у jiff немає, E0599). **Виправлено** тікетом
+  `t-1797786888418327400` → `done`: first-party SigV4 signer
+  `src/cloud/providers/aws_sigv4.rs` (jiff + `hmac`/`sha2`/`hex`/`reqwest::Url`),
+  `aws-sign-v4` прибрано з `Cargo.toml`/фічі `cloud-sdk`/`Cargo.lock` (−118
+  рядків), `X-Amz-Date` через `strftime`, `deny.toml`-коментар і cloud-доки
+  оновлені; коміти `de6b09196` (фікс) + `948771bd4`/`3c1629f06` (vision canon
+  rev 516). Верифікація Windows: `cargo check --lib --features cloud,cloud-sdk`
+  PASS 475s · `cargo clippy --all-targets --features cloud,cloud-sdk -- -D warnings`
+  PASS 440s · SigV4-тести 2/2 (документований AWS-вектор) · `cargo gate` PASS
+  199.2s (fmt 6.3 · ratio 95.83% floor PASS · deny обидва графи PASS · clippy
+  54.2 · lib 639/0/1 ignored). Новий CI run 50659951590 (#1774) на `3c1629f06`:
+  `Check Features (cloud,cloud-sdk)` success, `Test Suite` ubuntu+windows крок
+  `Lint with clippy (cloud-sdk feature)` пройдено (перейшли до `Build cloud-sdk`),
+  тести ще йшли на момент запису — фінальний результат звірити в Actions.
+- **Пре-існуючі червоні (не від merge, окремі банди):** poolAI #1771
+  (`3d2db51b5`) — clippy no-features + Playwright admin E2E; llama-rs #79/#77
+  — windows job `Check (xtask)` падає на лінкуванні `llama-cpp-sys-2 0.1.161`
+  (`ggml_abort`/`ggml_time_us`/`ggml_backend_*` undefined у `json.cpp.obj` тощо).
+- **Відкладено без змін:** rebook (owner WIP), `origin/linux-port` у rebook,
+  llama-rs локальні `vendor/`/`llama.cpp-master/` (skip-list банда — кандидат),
+  owner-gate (RS27-5, omniroute, coreboard_labs_shop, sport-forcast, gsv-wgpu,
+  mesh-node).
