@@ -399,7 +399,13 @@ poolAI) → `--no-ff` merge у базову гілку → push → `linux-port`
   (`3d2db51b5`) — clippy no-features + Playwright admin E2E; llama-rs #79/#77
   — windows job `Check (xtask)` падає на лінкуванні `llama-cpp-sys-2 0.1.161`
   (`ggml_abort`/`ggml_time_us`/`ggml_backend_*` undefined у `json.cpp.obj` тощо).
+- **Фолоу-ап llama-rs (`t-1797790795977872700` → `done`, `master` `339c4d5`):**
+  `xtask loc_ratio` skip-list тепер скіпає untracked/gitignored `vendor` і
+  `llama.cpp-master` (додано юніт-тест `loc_ratio_skips_untracked_vendor_checkouts`);
+  `cargo xtask gate` PASS 46.58s з обома каталогами на місці (ratio 99.50%,
+  xtask unit 5/5, deny ok/ok). Пре-існуючий CI #79/#77 windows `Check (xtask)`
+  лінк-фейл (`llama-cpp-sys-2 0.1.161` undefined `ggml_*` у `llama.cpp/src/**`)
+  лишається окремою бандою.
 - **Відкладено без змін:** rebook (owner WIP), `origin/linux-port` у rebook,
-  llama-rs локальні `vendor/`/`llama.cpp-master/` (skip-list банда — кандидат),
   owner-gate (RS27-5, omniroute, coreboard_labs_shop, sport-forcast, gsv-wgpu,
   mesh-node).
