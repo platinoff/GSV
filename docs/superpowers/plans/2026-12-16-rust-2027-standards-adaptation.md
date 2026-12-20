@@ -151,7 +151,10 @@ After RS27-5 the owner said go (2026-12-20) and the band landed:
 `t-1797807216546622100`). Local verification on the owner's box:
 `cargo xtask ci` **PASS 960.3s** (fmt 4.7 · clippy 98.0 · test 832.6 ·
 ratio 0.2, rust 99.27% stretch-96 met · deny 24.8, both graphs 0/0/0
-errors). The design (kept for reference):
+errors). First GitHub run exposed a portability bug (rules box treated the
+missing generated `data/rust_ratio.json` as a hard gate); fixed in
+`2188ff8` (ticket `t-1797810197074546400`) and the next Linux CI run on
+`2188ff8` was **success**. The design (kept for reference):
 
 Shape: thin YAML glue, all logic in Rust (`cargo xtask`), matching the
 ratio canon — the workflow only checks out, installs the toolchain,
