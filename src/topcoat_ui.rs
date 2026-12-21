@@ -914,6 +914,146 @@ fn health_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> 
     })
 }
 
+/// One table-card cell: plain (escaped) text or a classed `<span>`.
+enum Cell {
+    Text(String),
+    Span(&'static str, String),
+}
+
+fn cell_text(t: impl Into<String>) -> Cell {
+    Cell::Text(t.into())
+}
+
+/// Bool flag as a classed span: `on` class when true, `off` when false.
+fn cell_flag(v: bool, on: &'static str, off: &'static str) -> Cell {
+    Cell::Span(if v { on } else { off }, v.to_string())
+}
+
+/// Topcoat body for the `watchdog` card (`boxes::ui::render_watchdog`):
+/// heartbeat line + field/value table; every row goes through one [`Cell`].
+fn watchdog_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let path = s(&d["path"]);
+    if path.is_empty() && d.get("pid").is_none() && d.get("last_action").is_none() {
+        return Box::pin(view! { (RawHtml(crate::boxes::ui::empty_html("watchdog"))) });
+    }
+    let heartbeat = if path.is_empty() {
+        "—".to_string()
+    } else {
+        path
+    };
+    let alive = d["alive"].as_bool().unwrap_or(false);
+    let pid = match d.get("pid").and_then(serde_json::Value::as_u64) {
+        Some(v) => v.to_string(),
+        None => "—".to_string(),
+    };
+    let bin_version = {
+        let v = s(&d["bin_version"]);
+        if v.is_empty() {
+            "—".to_string()
+        } else {
+            v
+        }
+    };
+    let crate_version = {
+        let v = s(&d["crate_version"]);
+        if v.is_empty() {
+            "—".to_string()
+        } else {
+            v
+        }
+    };
+    let lag = d["version_lag"].as_bool().unwrap_or(false);
+    let age = if d["age_secs"].is_null() {
+        "—".to_string()
+    } else {
+        d["age_secs"].as_u64().unwrap_or(0).to_string()
+    };
+    let action = s(&d["last_action"]);
+    let action_cls =
+        if action == "lockstep-fail" || action == "lockstep-err" || action == "lockstep-wait" {
+            "warn"
+        } else if action == "lockstep-apply" {
+            "ok"
+        } else {
+            ""
+        };
+    let action_cell = if action.is_empty() {
+        cell_text("—")
+    } else if action_cls.is_empty() {
+        cell_text(action)
+    } else {
+        Cell::Span(action_cls, action)
+    };
+    let consecutive = d["consecutive_failures"].as_u64().unwrap_or(0);
+    let debug_newer = d["debug_newer"].as_bool().unwrap_or(false);
+    let server_debug_newer = d["server_debug_newer"].as_bool().unwrap_or(false);
+    let watchdog_debug_newer = d["watchdog_debug_newer"].as_bool().unwrap_or(false);
+    let telenetis_alive = d["telenetis_alive"].as_bool().unwrap_or(false);
+    let telenetis_debug_newer = d["telenetis_debug_newer"].as_bool().unwrap_or(false);
+    let last_apply = d["last_apply_status"].as_u64().unwrap_or(0);
+    let lockstep_note = {
+        let n = s(&d["lockstep_note"]);
+        if n.is_empty() {
+            "—".to_string()
+        } else {
+            n
+        }
+    };
+    let rows: Vec<(&str, Cell)> = vec![
+        ("alive", cell_flag(alive, "ok", "dim")),
+        ("pid", cell_text(pid)),
+        ("bin_version", cell_text(bin_version)),
+        ("crate_version", cell_text(crate_version)),
+        ("version_lag", cell_flag(lag, "warn", "ok")),
+        ("age_secs", cell_text(age)),
+        ("last_action", action_cell),
+        ("consecutive_failures", cell_text(consecutive.to_string())),
+        ("debug_newer", cell_flag(debug_newer, "warn", "ok")),
+        (
+            "server_debug_newer",
+            cell_flag(server_debug_newer, "warn", "ok"),
+        ),
+        (
+            "watchdog_debug_newer",
+            cell_flag(watchdog_debug_newer, "warn", "ok"),
+        ),
+        ("telenetis_alive", cell_flag(telenetis_alive, "ok", "dim")),
+        (
+            "telenetis_debug_newer",
+            cell_flag(telenetis_debug_newer, "warn", "ok"),
+        ),
+        (
+            "last_apply_status",
+            cell_text(if last_apply == 0 {
+                "—".to_string()
+            } else {
+                last_apply.to_string()
+            }),
+        ),
+        ("lockstep_note", cell_text(lockstep_note)),
+    ];
+    Box::pin(view! {
+        <div class="dim">"heartbeat " <kbd>(heartbeat)</kbd></div>
+        <table>
+            <tr><th>"field"</th><th>"value"</th></tr>
+            for (label, cell) in rows {
+                <tr><td>(label)</td><td>
+                    match cell {
+                        Cell::Text(t) => (t),
+                        Cell::Span(class, t) => <span class=(class)>(t)</span>,
+                    }
+                </td></tr>
+            }
+        </table>
+    })
+}
+
 /// One card body: migrated cards render as Topcoat views, the rest keeps the
 /// legacy string renderer until their own band. Every arm returns the same
 /// [`BoxView`], so the grid loop stays a single expression.
@@ -927,6 +1067,7 @@ fn card_body<'a>(
         "sw" => sw_body(cx, wire),
         "update" => update_body(cx, wire),
         "health" => health_body(cx, wire),
+        "watchdog" => watchdog_body(cx, wire),
         _ => Box::pin(view! { (RawHtml(legacy)) }),
     }
 }

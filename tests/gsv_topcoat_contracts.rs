@@ -932,7 +932,7 @@ async fn shell_migrated_cards_match_the_legacy_card_routes() {
     let (app, _state) = app();
     let (status, page) = get_text(&app, "/?group=ops").await;
     assert_eq!(status, StatusCode::OK);
-    for card in ["sw", "update", "health"] {
+    for card in ["sw", "update", "health", "watchdog"] {
         let (status, legacy) = get_text(&app, &format!("/api/ui/card/{card}")).await;
         assert_eq!(status, StatusCode::OK, "legacy route {card}");
         let section = norm(section_html(&page, card));
