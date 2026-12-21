@@ -1383,6 +1383,217 @@ fn sprint_focus_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxVie
     })
 }
 
+/// Topcoat body for the `vision` card (`boxes::ui::render_vision`): revision
+/// header lines plus the feed table (id, status, title).
+fn vision_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let degraded = d["degraded"].as_bool().unwrap_or(false);
+    let revision = d["revision"].as_u64().unwrap_or(0).to_string();
+    let nodes = d["nodes_count"].as_u64().unwrap_or(0).to_string();
+    let edges = d["edges_count"].as_u64().unwrap_or(0).to_string();
+    let feed: Vec<(String, String, String)> = arr(&d["feed_items"])
+        .iter()
+        .map(|i| (s(&i["id"]), s(&i["status"]), s(&i["title"])))
+        .collect();
+    Box::pin(view! {
+        if degraded {
+            <span class="err">"degraded — snapshot fallback"</span>" "
+        }
+        <div>"Vision rev " <kbd>(revision)</kbd>" · git " <span class="dim">(s(&d["git_head"]))</span>" · updated " <span class="dim">(s(&d["updated_at"]))</span></div>
+        <div class="dim">"nodes " (nodes)" · edges " (edges)" · next " <kbd>(s(&d["next_sprint"]))</kbd>" · last closed " <kbd>(s(&d["last_sprint_closed"]))</kbd></div>
+        if feed.is_empty() {
+            (RawHtml(empty_html("vision feed")))
+        } else {
+            <table>
+                <tr><th>"id"</th><th>"status"</th><th>"title"</th></tr>
+                for (id, st, title) in feed {
+                    <tr>
+                        <td><kbd>(id)</kbd></td>
+                        <td><span class=(if st == "closed" { "ok" } else { "warn" })>(st)</span></td>
+                        <td>(title)</td>
+                    </tr>
+                }
+            </table>
+        }
+    })
+}
+
+/// Topcoat body for the `vision-map` card (`boxes::ui::render_vision_map`):
+/// revision line + legend link, static poster, layer filter chips, edge-kind
+/// counts and the node search form. The chips keep the `data-map-layer` /
+/// `data-action="node-search"` hooks the retained chrome JS owns.
+fn vision_map_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let revision = d["revision"].as_u64().unwrap_or(0).to_string();
+    let nodes = d["nodes_count"].as_u64().unwrap_or(0).to_string();
+    let edges = d["edges_count"].as_u64().unwrap_or(0).to_string();
+    let layers: Vec<(String, String, String, String)> = arr(&d["layers"])
+        .iter()
+        .map(|l| {
+            let id = s(&l["id"]);
+            let name = s(&l["name"]);
+            let tip =
+                format!("Show only layer {id} ({name}) on the galaxy map. Click again to clear.");
+            let label = format!("{id} · {name}");
+            let counts = format!(
+                "nodes {} · edges {}",
+                l["node_count"].as_u64().unwrap_or(0),
+                l["edges_from"].as_u64().unwrap_or(0)
+            );
+            (id, tip, label, counts)
+        })
+        .collect();
+    let kinds: Vec<(String, String)> = arr(&d["edge_kinds"])
+        .iter()
+        .map(|e| (s(&e["kind"]), e["count"].as_u64().unwrap_or(0).to_string()))
+        .collect();
+    let legend_tip = "Open the static L0–L5 legend SVG in a new tab.".to_string();
+    let poster_tip =
+        "Static legend of layers. Live nodes are the chips under this picture.".to_string();
+    let search_tip =
+        "Type a node id, label, or path. Layer filter from the chips still applies.".to_string();
+    let button_tip = "Search vision nodes. Click a result to open Doc Preview.".to_string();
+    Box::pin(view! {
+        <div class="dim">
+            "rev " <kbd>(revision)</kbd>" · nodes " (nodes)" · edges " (edges)" · "
+            <a href="assets/vision.svg" target="_blank" style="font-size:12px" title=(legend_tip.clone()) data-tip=(legend_tip)>"open legend ↗"</a>
+        </div>
+        <p class="dim" style="margin:6px 0 0">"Static layer poster (legend). Live graph = colored chips below — click a layer to filter, then search."</p>
+        <img src="assets/vision.svg" alt="static galaxy poster — six layers from concept (L0) to workspace (L5); not the live node graph" style="width:100%;margin:8px 0;border:1px solid var(--line);border-radius:8px;background:var(--panel2)" title=(poster_tip.clone()) data-tip=(poster_tip)>
+        <div class="vmap">
+            for (id, tip, label, counts) in layers {
+                <div class="vmap-col" data-map-layer=(id) style="cursor:pointer" title=(tip.clone()) data-tip=(tip)>
+                    <div class="vmap-l">(label)</div>
+                    <div class="dim" style="font-size:11px">(counts)</div>
+                </div>
+            }
+        </div>
+        <div class="dim" style="margin-top:6px">
+            "edge kinds: "
+            if kinds.is_empty() {
+                <span class="dim">"—"</span>
+            } else {
+                for (kind, count) in kinds {
+                    <kbd>(kind)</kbd>"×"(count)" "
+                }
+            }
+        </div>
+        <div style="margin-top:8px">
+            <input id="nodeSearchQ" type="text" placeholder="search nodes (id / label / path)" title=(search_tip.clone()) data-tip=(search_tip)>
+            <button type="button" data-action="node-search" style="margin-top:6px" title=(button_tip.clone()) data-tip=(button_tip)>"Search"</button>
+        </div>
+        <div id="b-node-search" style="margin-top:8px"></div>
+    })
+}
+
+/// Topcoat body for the `vision-sync` card (`boxes::ui::render_vision_sync`):
+/// revision line with the drift pill plus node/edge/feed counters.
+fn vision_sync_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let drift_n = arr(&d["drift"]).len();
+    let revision = d["revision"].as_u64().unwrap_or(0).to_string();
+    let nodes = d["nodes_count"].as_u64().unwrap_or(0).to_string();
+    let edges = d["edges_count"].as_u64().unwrap_or(0).to_string();
+    let feed = d["feed_items"].as_u64().unwrap_or(0);
+    Box::pin(view! {
+        <div>
+            "rev " <kbd>(revision)</kbd>" · git " <span class="dim">(s(&d["git_head"]))</span>" · "
+            if drift_n == 0 {
+                <span class="ok">"drift ok"</span>
+            } else {
+                <span class="err">"drift " (drift_n)</span>
+            }
+        </div>
+        <div class="dim">"nodes " (nodes)" · edges " (edges)" · feed " (feed)</div>
+        <div class="dim" style="font-size:11px">(s(&d["synced_at"]))</div>
+    })
+}
+
+/// Topcoat body for the `doc-preview` card (`boxes::ui::render_doc_preview`):
+/// selected node header, sections, and the out/in link tables.
+fn doc_preview_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let n = &d["node"];
+    let node_id = s(&n["id"]);
+    if node_id.is_empty() {
+        return Box::pin(view! { (RawHtml(empty_html("doc preview"))) });
+    }
+    let layer = s(&n["layer"]);
+    let label = s(&n["label"]);
+    let path = s(&n["path"]);
+    let sections: Vec<String> = arr(&n["sections"]).iter().map(s).collect();
+    let link_rows = |key: &str| -> Vec<(String, String, String)> {
+        arr(&d[key])
+            .iter()
+            .map(|l| (s(&l["kind"]), s(&l["node"]["id"]), s(&l["node"]["label"])))
+            .collect()
+    };
+    let out_rows = link_rows("links_out");
+    let in_rows = link_rows("links_in");
+    let out_n = out_rows.len();
+    let in_n = in_rows.len();
+    Box::pin(view! {
+        <div><kbd>(node_id)</kbd>" · " <span class="dim">(layer)</span></div>
+        <div class="dim">(label)</div>
+        <div class="dim">(path)</div>
+        if !sections.is_empty() {
+            <div style="margin-top:4px">
+                "sections: "
+                for sec in sections {
+                    <kbd>(sec)</kbd>" "
+                }
+            </div>
+        }
+        <div style="margin-top:6px" class="dim">"links out " (out_n)" · links in " (in_n)</div>
+        <details style="margin-top:6px">
+            <summary>"out"</summary>
+            <table>
+                <tr><th>"kind"</th><th>"target"</th></tr>
+                if out_rows.is_empty() {
+                    <tr><td><span class="dim">"—"</span></td><td><span class="dim">"—"</span></td></tr>
+                } else {
+                    for (kind, id, label) in out_rows {
+                        <tr><td><kbd>(kind)</kbd></td><td><kbd>(id)</kbd>" " <span class="dim">(label)</span></td></tr>
+                    }
+                }
+            </table>
+        </details>
+        <details style="margin-top:6px">
+            <summary>"in"</summary>
+            <table>
+                <tr><th>"kind"</th><th>"target"</th></tr>
+                if in_rows.is_empty() {
+                    <tr><td><span class="dim">"—"</span></td><td><span class="dim">"—"</span></td></tr>
+                } else {
+                    for (kind, id, label) in in_rows {
+                        <tr><td><kbd>(kind)</kbd></td><td><kbd>(id)</kbd>" " <span class="dim">(label)</span></td></tr>
+                    }
+                }
+            </table>
+        </details>
+    })
+}
+
 /// One card body: migrated cards render as Topcoat views, the rest keeps the
 /// legacy string renderer until their own band. Every arm returns the same
 /// [`BoxView`], so the grid loop stays a single expression.
@@ -1406,6 +1617,10 @@ fn card_body<'a>(
         "preview" => preview_body(cx, wire),
         "terminal" => terminal_body(cx, wire),
         "sprint-focus" => sprint_focus_body(cx, wire),
+        "vision" => vision_body(cx, wire),
+        "vision-map" => vision_map_body(cx, wire),
+        "vision-sync" => vision_sync_body(cx, wire),
+        "doc-preview" => doc_preview_body(cx, wire),
         _ => Box::pin(view! { (RawHtml(legacy)) }),
     }
 }
