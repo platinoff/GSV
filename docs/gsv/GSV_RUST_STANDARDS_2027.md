@@ -105,7 +105,11 @@ matrix by construction.
   behind feature `chunk-cache-moka`, default off; update 2026-12-19, the
   2026-12-16 matrix predates the lane). 0/15 default-on / product-adopted -
   the RS27-2 measured comparison is the data point; RS27-5 owner decision
-  2026-12-20 = **partial**, no default flip.
+  2026-12-20 = **partial**, no default flip. Windows re-measure 2026-12-21
+  (`cargo test --features chunk-cache-moka rs27 -- --nocapture`): 256 MiB
+  LRU ratio 0.8460 / 7.16 s vs Moka 0.7792 / 25.96 s; 8 MiB LRU 0.5367 /
+  77.58 s vs Moka 0.6264 / 58.99 s - same verdict, LRU wins at the
+  production budget.
 - **Rig:** 0/15 - OmniRouter owns the AI-gateway role today; RS27-3 sandboxes it.
   RS27-5 decision 2026-12-20 = **defer** (idea only, no dependency).
 - **Blaze:** 0/15 and `command -v blaze` = not installed - RS27-4 measures it
