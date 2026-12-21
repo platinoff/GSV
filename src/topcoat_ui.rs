@@ -1992,6 +1992,240 @@ fn mcp_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
     })
 }
 
+/// Topcoat body for the `sprint-queue` card (`boxes::ui::render_sprint_queue`):
+/// revision/next/closed line, active line, and the planned table in a details.
+fn sprint_queue_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let rev = s(&d["revision"]);
+    let next = s(&d["next_sprint"]);
+    let last = s(&d["last_sprint_closed"]);
+    let active = s(&d["active_sprint"]);
+    let open_count = d["open_count"].as_u64().unwrap_or(0);
+    let planned: Vec<(String, String, String, String, String)> = arr(&d["planned"])
+        .iter()
+        .map(|p| {
+            let id = s(&p["id"]);
+            let pclass = if id == active {
+                "open"
+            } else if id == next {
+                "next"
+            } else {
+                "closed"
+            };
+            (
+                pclass.to_string(),
+                id,
+                s(&p["status"]),
+                s(&p["category"]),
+                s(&p["title"]),
+            )
+        })
+        .collect();
+    let planned_n = planned.len();
+    Box::pin(view! {
+        <div class="dim">"rev " <kbd>(rev)</kbd>" · next " <span class="sprint-pill">(next)</span>" · last closed " <kbd>(last)</kbd></div>
+        <div>"active " <span class="sprint-pill">(active)</span>" · open " <span class="ok">(open_count)</span></div>
+        <details style="margin-top:6px">
+            <summary>"planned (" (planned_n)")"</summary>
+            <table>
+                <tr><th>"id"</th><th>"status"</th><th>"category"</th><th>"title"</th></tr>
+                for (pclass, id, status, category, title) in planned {
+                    <tr>
+                        <td><span class=(format!("squeue {pclass}"))>(id)</span></td>
+                        <td><span class="squeue-st">(status)</span></td>
+                        <td>(category)</td>
+                        <td>(title)</td>
+                    </tr>
+                }
+            </table>
+        </details>
+    })
+}
+
+/// Topcoat body for the `sprint-progress` card
+/// (`boxes::ui::render_sprint_progress`): revision line, status counters, the
+/// progress bar, and the per-layer table.
+fn sprint_progress_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let rev = s(&d["revision"]);
+    let open = d["open_count"].as_u64().unwrap_or(0);
+    let closed = d["closed_count"].as_u64().unwrap_or(0);
+    let planned = d["planned_count"].as_u64().unwrap_or(0);
+    let total = d["total"].as_u64().unwrap_or(0);
+    let w = d["progress_pct"].as_f64().unwrap_or(0.0).clamp(0.0, 100.0);
+    let bar_width = format!("width:{w}%;height:100%;background:var(--accent)");
+    let bar_pct = format!("{w}% closed");
+    let layers: Vec<(String, String, u64, u64)> = arr(&d["layers"])
+        .iter()
+        .map(|l| {
+            (
+                s(&l["id"]),
+                s(&l["z"]),
+                l["node_count"].as_u64().unwrap_or(0),
+                l["linked_count"].as_u64().unwrap_or(0),
+            )
+        })
+        .collect();
+    Box::pin(view! {
+        <div class="dim">"rev " <kbd>(rev)</kbd></div>
+        <div>"open " <span class="warn">(open)</span>" · closed " <span class="ok">(closed)</span>" · planned " <span class="dim">(planned)</span>" · total " <span class="dim">(total)</span></div>
+        <div style="background:var(--line);border-radius:6px;height:10px;margin:6px 0;overflow:hidden"><div style=(bar_width)></div></div>
+        <div class="dim">(bar_pct)</div>
+        <table>
+            <tr><th>"layer"</th><th>"z"</th><th>"nodes"</th><th>"linked"</th></tr>
+            for (id, z, nodes, linked) in layers {
+                <tr>
+                    <td><kbd>(id)</kbd></td>
+                    <td>(z)</td>
+                    <td><span class="dim">(nodes)</span></td>
+                    <td><span class="ok">(linked)</span></td>
+                </tr>
+            }
+        </table>
+    })
+}
+
+/// Topcoat body for the `sprint-map` card (`boxes::ui::render_sprint_map`):
+/// revision line, module table, edge-kind chips, and the links table.
+fn sprint_map_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let rev = s(&d["revision"]);
+    let nodes = d["nodes_count"].as_u64().unwrap_or(0);
+    let next = s(&d["next_sprint"]);
+    let last = s(&d["last_sprint_closed"]);
+    let modules: Vec<(String, String, u64)> = arr(&d["modules"])
+        .iter()
+        .map(|m| {
+            (
+                s(&m["id"]),
+                s(&m["layer"]),
+                m["targets"].as_u64().unwrap_or(0),
+            )
+        })
+        .collect();
+    let kinds: Vec<(String, u64)> = arr(&d["kinds"])
+        .iter()
+        .map(|k| (s(&k["kind"]), k["count"].as_u64().unwrap_or(0)))
+        .collect();
+    let links: Vec<(String, String, String)> = arr(&d["links"])
+        .iter()
+        .map(|l| (s(&l["kind"]), s(&l["from"]["id"]), s(&l["to"]["id"])))
+        .collect();
+    let links_n = links.len();
+    Box::pin(view! {
+        <div class="dim">"rev " <kbd>(rev)</kbd>" · nodes " (nodes)" · next " <kbd>(next)</kbd>" · last closed " <kbd>(last)</kbd></div>
+        <table>
+            <tr><th>"module"</th><th>"layer"</th><th>"targets"</th></tr>
+            for (id, layer, targets) in modules {
+                <tr>
+                    <td><kbd>(id)</kbd></td>
+                    <td>(layer)</td>
+                    <td><span class="ok">(targets)</span></td>
+                </tr>
+            }
+        </table>
+        <div class="dim" style="margin-top:6px">"kinds: "
+            for (kind, count) in kinds {
+                <kbd>(kind)</kbd>"×"(count)" "
+            }
+        </div>
+        <details style="margin-top:6px">
+            <summary>"links (" (links_n)")"</summary>
+            <table>
+                <tr><th>"kind"</th><th>"from"</th><th>"→"</th><th>"to"</th></tr>
+                for (kind, from, to) in links {
+                    <tr>
+                        <td><kbd>(kind)</kbd></td>
+                        <td>(from)</td>
+                        <td>"→"</td>
+                        <td>(to)</td>
+                    </tr>
+                }
+            </table>
+        </details>
+    })
+}
+
+/// Topcoat body for the `sprint-board` card (`boxes::ui::render_sprint_board`):
+/// revision/next/active line, counters, progress bar, and one details table per
+/// board column.
+fn sprint_board_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let rev = s(&d["revision"]);
+    let next = s(&d["next_sprint"]);
+    let active = s(&d["active_sprint"]);
+    let open = d["open_count"].as_u64().unwrap_or(0);
+    let closed = d["closed_count"].as_u64().unwrap_or(0);
+    let total = d["total"].as_u64().unwrap_or(0);
+    let w = d["progress_pct"].as_f64().unwrap_or(0.0).clamp(0.0, 100.0);
+    let bar_width = format!("width:{w}%;height:100%;background:var(--accent)");
+    let bar_pct = format!("{w}% closed");
+    type BoardEntry = (String, String, String, String);
+    type BoardColumn = (String, u64, Vec<BoardEntry>);
+    let columns: Vec<BoardColumn> = arr(&d["columns"])
+        .iter()
+        .map(|c| {
+            let entries: Vec<BoardEntry> = arr(&c["entries"])
+                .iter()
+                .map(|e| {
+                    let id = s(&e["id"]);
+                    let status = s(&e["status"]);
+                    let pclass = if id == active {
+                        "open"
+                    } else if status == "closed" {
+                        "closed"
+                    } else {
+                        ""
+                    };
+                    (pclass.to_string(), id, status, s(&e["title"]))
+                })
+                .collect();
+            (s(&c["name"]), c["count"].as_u64().unwrap_or(0), entries)
+        })
+        .collect();
+    Box::pin(view! {
+        <div class="dim">"rev " <kbd>(rev)</kbd>" · next " <span class="sprint-pill">(next)</span>" · active " <span class="sprint-pill">(active)</span></div>
+        <div>"open " <span class="warn">(open)</span>" · closed " <span class="ok">(closed)</span>" · total " <span class="dim">(total)</span></div>
+        <div style="background:var(--line);border-radius:6px;height:10px;margin:6px 0;overflow:hidden"><div style=(bar_width)></div></div>
+        <div class="dim">(bar_pct)</div>
+        for (name, count, entries) in columns {
+            <details style="margin-top:6px">
+                <summary>(name)" ("(count)")"</summary>
+                <table>
+                    <tr><th>"id"</th><th>"status"</th><th>"title"</th></tr>
+                    for (pclass, id, status, title) in entries {
+                        <tr>
+                            <td><span class=(format!("squeue {pclass}"))>(id)</span></td>
+                            <td><span class="squeue-st">(status)</span></td>
+                            <td>(title)</td>
+                        </tr>
+                    }
+                </table>
+            </details>
+        }
+    })
+}
+
 /// One card body: migrated cards render as Topcoat views, the rest keeps the
 /// legacy string renderer until their own band. Every arm returns the same
 /// [`BoxView`], so the grid loop stays a single expression.
@@ -2023,6 +2257,10 @@ fn card_body<'a>(
         "products" => products_body(cx, wire),
         "sysmon" => sysmon_body(cx, wire),
         "mcp" => mcp_body(cx, wire),
+        "sprint-queue" => sprint_queue_body(cx, wire),
+        "sprint-progress" => sprint_progress_body(cx, wire),
+        "sprint-map" => sprint_map_body(cx, wire),
+        "sprint-board" => sprint_board_body(cx, wire),
         _ => Box::pin(view! { (RawHtml(legacy)) }),
     }
 }
