@@ -762,6 +762,94 @@ fn sw_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
     })
 }
 
+/// Topcoat body for the `update` card (`boxes::ui::render_update`): field/value
+/// table straight from the wire.
+fn update_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let version = s(&d["version"]);
+    let crate_version = {
+        let v = s(&d["crate_version"]);
+        if v.is_empty() {
+            "—".to_string()
+        } else {
+            v
+        }
+    };
+    let lag = d["version_lag"].as_bool().unwrap_or(false);
+    let lag_class = if lag { "warn" } else { "ok" };
+    let head = {
+        let h = s(&d["git_head"]);
+        if h.is_empty() {
+            "—".to_string()
+        } else {
+            h
+        }
+    };
+    let repo = s(&d["github_repo"]);
+    let latest = s(&d["github_latest"]);
+    let ahead = d["github_ahead"].as_bool().unwrap_or(false);
+    let ahead_class = if ahead { "warn" } else { "ok" };
+    let hint = {
+        let h = s(&d["update_hint"]);
+        if h.is_empty() {
+            "—".to_string()
+        } else {
+            h
+        }
+    };
+    let can_apply = d["can_apply"].as_bool().unwrap_or(false);
+    let can_apply_class = if can_apply { "ok" } else { "dim" };
+    let avail = d["update_available"].as_bool().unwrap_or(false);
+    let avail_class = if avail { "warn" } else { "ok" };
+    let binary_mtime = d["binary_mtime"].as_u64().unwrap_or(0);
+    let newest_src_mtime = d["newest_src_mtime"].as_u64().unwrap_or(0);
+    let live_copy = d["live_copy"].as_bool().unwrap_or(false);
+    let live_class = if live_copy { "ok" } else { "dim" };
+    Box::pin(view! {
+        <table>
+            <tr><th>"field"</th><th>"value"</th></tr>
+            <tr><td>"version"</td><td>(version)</td></tr>
+            <tr><td>"crate_version"</td><td>(crate_version)</td></tr>
+            <tr><td>"version_lag"</td><td><span class=(lag_class)>(lag)</span></td></tr>
+            <tr><td>"git_head"</td><td>(head)</td></tr>
+            <tr><td>"github"</td><td>
+                if repo.is_empty() { "—" } else {
+                    <kbd>(repo)</kbd>
+                    if !latest.is_empty() { " v" (latest) }
+                }
+            </td></tr>
+            <tr><td>"github_ahead"</td><td><span class=(ahead_class)>(ahead)</span></td></tr>
+            <tr><td>"hint"</td><td>(hint)</td></tr>
+            <tr><td>"can_apply"</td><td><span class=(can_apply_class)>(can_apply)</span></td></tr>
+            <tr><td>"update_available"</td><td><span class=(avail_class)>(avail)</span></td></tr>
+            <tr><td>"binary_mtime"</td><td>(binary_mtime)</td></tr>
+            <tr><td>"newest_src_mtime"</td><td>(newest_src_mtime)</td></tr>
+            <tr><td>"live_copy"</td><td><span class=(live_class)>(live_copy)</span></td></tr>
+        </table>
+    })
+}
+
+/// One card body: migrated cards render as Topcoat views, the rest keeps the
+/// legacy string renderer until their own band. Every arm returns the same
+/// [`BoxView`], so the grid loop stays a single expression.
+fn card_body<'a>(
+    cx: &'a Cx,
+    card: &str,
+    wire: Option<&serde_json::Value>,
+    legacy: String,
+) -> BoxView<'a> {
+    match card {
+        "sw" => sw_body(cx, wire),
+        "update" => update_body(cx, wire),
+        _ => Box::pin(view! { (RawHtml(legacy)) }),
+    }
+}
+
 #[shard("/galaxy/grid")]
 async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
     let active = signal(cx, move || group);
@@ -921,11 +1009,7 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
                             if !c.hint.is_empty() { <span class="hint">(c.hint)</span> }
                         </h2>
                         <div class="body" id=(c.body_id)>
-                            if c.card == "sw" {
-                                (sw_body(cx, c.wire.as_ref()))
-                            } else {
-                                (Box::pin(view! { (RawHtml(c.html)) }) as BoxView<'_>)
-                            }
+                            (card_body(cx, &c.card, c.wire.as_ref(), c.html))
                             (RawHtml(c.events))
                         </div>
                     </section>

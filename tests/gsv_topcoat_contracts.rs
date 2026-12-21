@@ -872,11 +872,11 @@ async fn topcoat_shell_composes_the_migrated_pieces() {
     );
 }
 
-/// First card migrated off the legacy string renderer (2026-12-21): the
-/// shell's `sw` box must carry the same data markers as the axum card route
-/// (`render_card("sw", wire)`), only the markup source changed.
+/// Cards migrated off the legacy string renderer (2026-12-21): each shell box
+/// must carry the same data markers as the axum card route
+/// (`render_card(name, wire)`), only the markup source changed.
 #[tokio::test]
-async fn shell_sw_card_matches_the_legacy_card_route() {
+async fn shell_migrated_cards_match_the_legacy_card_routes() {
     fn tag_texts(html: &str, tag: &str) -> Vec<String> {
         let open = format!("<{tag}>");
         let close = format!("</{tag}>");
@@ -897,26 +897,30 @@ async fn shell_sw_card_matches_the_legacy_card_route() {
         let end = page[i..].find("</section>").expect("section end") + i;
         &page[start..end]
     }
+    // The Topcoat view emits double-quoted attributes, the legacy renderer
+    // single-quoted ones: compare with quotes normalized.
+    fn norm(html: &str) -> String {
+        html.replace('"', "'")
+    }
 
     let (app, _state) = app();
-    let (status, legacy) = get_text(&app, "/api/ui/card/sw").await;
-    assert_eq!(status, StatusCode::OK);
     let (status, page) = get_text(&app, "/?group=ops").await;
     assert_eq!(status, StatusCode::OK);
-    let section = section_html(&page, "sw");
-    for kbd in tag_texts(&legacy, "kbd") {
-        assert!(
-            section.contains(&format!("<kbd>{kbd}</kbd>")),
-            "sw section carries kbd {kbd}: {section}"
-        );
-    }
-    let cells = tag_texts(&legacy, "td");
-    assert!(!cells.is_empty(), "legacy sw table has url rows");
-    for td in cells {
-        assert!(
-            section.contains(&format!("<td>{td}</td>")),
-            "sw section carries td {td}: {section}"
-        );
+    for card in ["sw", "update"] {
+        let (status, legacy) = get_text(&app, &format!("/api/ui/card/{card}")).await;
+        assert_eq!(status, StatusCode::OK, "legacy route {card}");
+        let section = norm(section_html(&page, card));
+        for tag in ["kbd", "td", "th"] {
+            let markers = tag_texts(&legacy, tag);
+            assert!(!markers.is_empty(), "{card} legacy render has {tag}");
+            for marker in markers {
+                let wanted = norm(&format!("<{tag}>{marker}</{tag}>"));
+                assert!(
+                    section.contains(&wanted),
+                    "{card} section carries {wanted}: {section}"
+                );
+            }
+        }
     }
 }
 

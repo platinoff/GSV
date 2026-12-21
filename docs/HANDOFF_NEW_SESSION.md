@@ -4,10 +4,12 @@
 - `chrome_live` більше не рендериться окремим `<header class=topcoat-chrome>` у shell: GPU-режим (Eco/FX/Ms з `aria-pressed`) і Power-меню (Soft sync Vision / Reload UI) тепер у `header-actions` шарду `header_live`, туди ж переїхало mode-following зореполе (`#starfield`). `/galaxy-chrome` parity-сторінка та її shard-контракт без змін.
 - Контракти `gsv_topcoat_contracts` **28/28** (оновлено shell-маркери: `gpuModes`/`btnPower`/`powerMenu`, рівно одне зореполе, без `topcoat-chrome`). `cargo xtask gate` **PASS 774.6s** (fmt 5.0 · ratio PASS · deny 22.5 обидва графи · clippy 25.4 · test 721.6).
 - Тікет `t-1797814208170903400` → `done`.
-- **Компонентизація тіл боксів, пілот (`t-1797869025428547200`):** `sw`-картка тепер справжній
-  Topcoat-компонент (`sw_body` → `BoxView`, `LiveCard` тримає wire), решта карток — legacy
-  `render_card`. Parity-контракт `shell_sw_card_matches_the_legacy_card_route` звіряє kbd/td
-  маркери з `/api/ui/card/sw`. `cargo xtask gate` **PASS 878.3s**.
+- **Компонентизація тіл боксів (`t-1797869025428547200`, `t-1797874110245844700`):** `LiveCard`
+  тримає wire, а `card_body(cx, card, wire, legacy)` повертає `BoxView` на кожну картку: `sw` і
+  `update` вже справжні Topcoat-view, решта — legacy `render_card` до своєї банди.
+  Узагальнений parity-контракт `shell_migrated_cards_match_the_legacy_card_routes` звіряє
+  kbd/td/th маркери (нормалізація лапок) з `/api/ui/card/{name}`. `cargo xtask gate`
+  **PASS 878.3s** (sw) / **PASS 830.2s** (update).
 
 ## Стан на 2026-12-20 (SubQ Windows): GSV закрито, Muse на ліміті до 25-го
 - GSV прийнято повністю: **main = `86a7506`** локально і на `origin` (fast-forward
