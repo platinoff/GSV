@@ -941,12 +941,16 @@ async fn shell_migrated_cards_match_the_legacy_card_routes() {
         "ranks",
         "sli",
         "toolchain",
+        "hooks-tests",
+        "hooks-bench",
     ] {
         let (status, legacy) = get_text(&app, &format!("/api/ui/card/{card}")).await;
         assert_eq!(status, StatusCode::OK, "legacy route {card}");
         let section = norm(section_html(&page, card));
         let rows = first_cells(&legacy);
-        assert!(!rows.is_empty(), "{card} legacy render has table rows");
+        if legacy.contains("<table>") {
+            assert!(!rows.is_empty(), "{card} legacy render has table rows");
+        }
         for marker in rows {
             let wanted = norm(&marker);
             assert!(

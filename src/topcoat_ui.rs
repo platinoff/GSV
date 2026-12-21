@@ -1278,6 +1278,59 @@ fn toolchain_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'
     })
 }
 
+/// Topcoat body for the `hooks-tests` card (`boxes::ui::render_hooks_tests`):
+/// status line, optional diagnostics span and the test-bin list.
+fn hooks_tests_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let status = s(&d["status"]);
+    let bins = arr(&d["test_bins"]);
+    let bin_count = bins.len();
+    let joined = bins.iter().take(30).map(s).collect::<Vec<_>>().join(" · ");
+    let diag = &d["diagnostics"];
+    let has_diag = !diag.is_null();
+    let warnings = diag["warnings"].as_u64().unwrap_or(0);
+    let errors = diag["errors"].as_u64().unwrap_or(0);
+    let diag_class = if errors > 0 { "err" } else { "ok" };
+    Box::pin(view! {
+        <div class="dim">"status: " <kbd>(status)</kbd>" · test bins: " (bin_count)</div>
+        if has_diag {
+            <div>"diagnostics: " <span class=(diag_class)>"warnings " (warnings)" · errors " (errors)</span></div>
+        }
+        <div style="margin-top:6px" class="dim">(joined)</div>
+    })
+}
+
+/// Topcoat body for the `hooks-bench` card (`boxes::ui::render_hooks_bench`).
+fn hooks_bench_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let status = s(&d["status"]);
+    let dirs = arr(&d["criterion_dirs"]);
+    let dir_count = dirs.len();
+    let joined = dirs.iter().map(s).collect::<Vec<_>>().join(" · ");
+    let sp = &d["speed_index"];
+    let has_sp = !sp.is_null();
+    let test_ci_ok = sp["test_ci_ok"].as_bool().unwrap_or(false);
+    let wall_class = if test_ci_ok { "ok" } else { "err" };
+    let wall = sp["test_ci_wall_secs"].as_f64().unwrap_or(0.0);
+    Box::pin(view! {
+        <div class="dim">"status: " <kbd>(status)</kbd>" · criterion dirs: " (dir_count)</div>
+        if has_sp {
+            <div>"test-ci wall: " <span class=(wall_class)>(wall)"s"</span></div>
+        }
+        <div style="margin-top:6px" class="dim">(joined)</div>
+    })
+}
+
 /// One card body: migrated cards render as Topcoat views, the rest keeps the
 /// legacy string renderer until their own band. Every arm returns the same
 /// [`BoxView`], so the grid loop stays a single expression.
@@ -1296,6 +1349,8 @@ fn card_body<'a>(
         "ranks" => ranks_body(cx, wire),
         "sli" => sli_body(cx, wire),
         "toolchain" => toolchain_body(cx, wire),
+        "hooks-tests" => hooks_tests_body(cx, wire),
+        "hooks-bench" => hooks_bench_body(cx, wire),
         _ => Box::pin(view! { (RawHtml(legacy)) }),
     }
 }
