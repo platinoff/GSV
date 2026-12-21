@@ -1204,6 +1204,80 @@ fn ranks_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
     })
 }
 
+/// Topcoat body for the `sli` card (`boxes::ui::render_sli`): used/unused
+/// counters plus the catalog table (mark, command, kind, description).
+fn sli_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let c = &d["catalog"];
+    let used = c["used_count"].as_u64().unwrap_or(0);
+    let unused = c["unused_count"].as_u64().unwrap_or(0);
+    let entries: Vec<(bool, String, String, String)> = arr(&c["entries"])
+        .iter()
+        .map(|e| {
+            (
+                e["used"].as_bool().unwrap_or(false),
+                s(&e["name"]),
+                s(&e["kind"]),
+                s(&e["description"]),
+            )
+        })
+        .collect();
+    if entries.is_empty() {
+        return Box::pin(view! {
+            <div class="dim">"used " (used)" · unused (new SLI candidates) " (unused)</div>
+            (RawHtml(empty_html("sli entries")))
+        });
+    }
+    Box::pin(view! {
+        <div class="dim">"used " (used)" · unused (new SLI candidates) " (unused)</div>
+        <table>
+            <tr><th>""</th><th>"cmd"</th><th>"kind"</th><th>"desc"</th></tr>
+            for (is_used, name, kind, desc) in entries {
+                <tr>
+                    <td><span class=(if is_used { "ok" } else { "dim" })>(if is_used { "●" } else { "○" })</span></td>
+                    <td><kbd>(name)</kbd></td>
+                    <td>(kind)</td>
+                    <td><span class="dim">(desc)</span></td>
+                </tr>
+            }
+        </table>
+    })
+}
+
+/// Topcoat body for the `toolchain` card (`boxes::ui::render_toolchain`).
+fn toolchain_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let rows: Vec<(String, String, String)> = arr(&d["entries"])
+        .iter()
+        .map(|e| (s(&e["tool"]), s(&e["version"]), s(&e["source"])))
+        .collect();
+    if rows.is_empty() {
+        return Box::pin(view! { (RawHtml(empty_html("toolchain entries"))) });
+    }
+    Box::pin(view! {
+        <table>
+            <tr><th>"tool"</th><th>"version"</th><th>"source"</th></tr>
+            for (tool, version, source) in rows {
+                <tr>
+                    <td><kbd>(tool)</kbd></td>
+                    <td>(version)</td>
+                    <td><span class="dim">(source)</span></td>
+                </tr>
+            }
+        </table>
+    })
+}
+
 /// One card body: migrated cards render as Topcoat views, the rest keeps the
 /// legacy string renderer until their own band. Every arm returns the same
 /// [`BoxView`], so the grid loop stays a single expression.
@@ -1220,6 +1294,8 @@ fn card_body<'a>(
         "watchdog" => watchdog_body(cx, wire),
         "fingerprints" => fingerprints_body(cx, wire),
         "ranks" => ranks_body(cx, wire),
+        "sli" => sli_body(cx, wire),
+        "toolchain" => toolchain_body(cx, wire),
         _ => Box::pin(view! { (RawHtml(legacy)) }),
     }
 }
