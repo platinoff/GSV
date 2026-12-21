@@ -2560,15 +2560,28 @@ async fn galaxy_header(cx: &Cx) -> topcoat::Result<impl View + '_> {
     })
 }
 
-/// Batch 44: the header meta line, the vision trail and the update badge
-/// (`refreshMeta` + `refreshTrail` inline JS) render on the server from the
-/// same health and vision wires the axum routes use.
+/// Batch 44 + chrome merge (2026-12-21): the header meta line, the vision
+/// trail, the update badge and the chrome controls (GPU mode cycle, Power
+/// menu, mode-following starfield) render on the server from the same
+/// health and vision wires the axum routes use. One header, no separate
+/// `topcoat-chrome` row in the shell (owner screenshot parity).
 #[shard("/galaxy/header")]
 async fn header_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let tick = signal(cx, || 0u64);
     let _ = tick.get();
     let auto = signal(cx, || false);
     let auto_val = auto.get();
+    let gpu = signal(cx, || "fx".to_string());
+    let gpu_val = gpu.get();
+    let power_open = signal(cx, || false);
+    let power_val = power_open.get();
+    let power_class = if power_val {
+        "power-menu open"
+    } else {
+        "power-menu"
+    };
+    let expanded = power_val.to_string();
+    let starfield = format!("/api/vision/starfield.svg?mode={gpu_val}");
     let state = try_context::<crate::AppState>(cx).cloned();
     let (meta, trail, update_style) = match &state {
         Some(s) => {
@@ -2610,6 +2623,7 @@ async fn header_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     };
     Ok(view! {
         <header class="topcoat-header">
+            <img id="starfield" src=(starfield) alt="" aria-hidden="true" />
             <h1>"Galaxy StarWalker Vision"</h1>
             <span class="meta" role="status" aria-live="polite">(meta)</span>
             <span class="meta" role="status" aria-live="polite">(trail)</span>
@@ -2623,12 +2637,25 @@ async fn header_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                     <button type="button" data-action="type-up" aria-label="Larger text">"A+"</button>
                 </span>
                 <a href="/?group=ops#b-about"><button type="button" aria-label="Open About guide">"About"</button></a>
+                <span id="gpuModes" class="gpu-modes" role="group" aria-label="GPU mode">
+                    <button type="button" class="badge gpu" data-gpu-mode="eco" aria-pressed=((gpu_val == "eco").to_string()) @click=$(|_e: Event| gpu.set("eco".to_owned()))>"Eco"</button>
+                    <button type="button" class="badge gpu" data-gpu-mode="fx" aria-pressed=((gpu_val == "fx").to_string()) @click=$(|_e: Event| gpu.set("fx".to_owned()))>"FX"</button>
+                    <button type="button" class="badge gpu" data-gpu-mode="ms" aria-pressed=((gpu_val == "ms").to_string()) @click=$(|_e: Event| gpu.set("ms".to_owned()))>"Ms"</button>
+                </span>
                 <button type="button" class="badge" aria-pressed=(auto_val.to_string()) @click=$(|_e: Event| auto.toggle())>"Auto"</button>
                 <button type="button" @click=$(|_e: Event| tick.increment())>"Resync"</button>
                 <button type="button" @click=$(async |_e: Event| {
                     update_notify().await;
                     tick.increment();
                 })>"notify update"</button>
+                <button id="btnPower" class="badge" type="button" aria-haspopup="true" aria-expanded=(expanded) aria-label="Vision power menu" @click=$(|_e: Event| power_open.toggle())>"Power"</button>
+                <div id="powerMenu" class=(power_class) role="menu" aria-label="Vision power">
+                    <button type="button" role="menuitem" @click=$(async |_e: Event| {
+                        vision_sync().await;
+                        tick.increment();
+                    })>"Soft sync Vision"</button>
+                    <button type="button" role="menuitem" @click=$(|_e: Event| tick.increment())>"Reload UI"</button>
+                </div>
             </div>
             <span class="dim">"renders " $(tick.get())</span>
         </header>
@@ -2662,7 +2689,6 @@ async fn shell_page(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 <div class="nebula" aria-hidden="true"></div>
                 rss_ticker_live()
                 header_live()
-                chrome_live()
                 <div id="panelDock" class="panel-dock" aria-label="Collapsed panels — click to restore"></div>
                 grid_live(group: group)
                 <div id="toast" role="status" aria-live="polite"></div>

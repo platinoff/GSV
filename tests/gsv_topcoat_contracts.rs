@@ -778,8 +778,10 @@ async fn topcoat_chrome_shard_follows_signals() {
     assert!(html.contains("aria-expanded=\"true\""), "{html}");
 }
 
-/// Batch 44: the header shard renders the health meta and the vision trail
-/// from the same wires as /api/health and /api/vision.
+/// Batch 44 + chrome merge (2026-12-21): the header shard renders the
+/// health meta and the vision trail from the same wires as /api/health and
+/// /api/vision, and owns the merged chrome controls (GPU cycle, Power menu,
+/// mode-following starfield).
 #[tokio::test]
 async fn topcoat_header_shard_renders_meta_and_trail() {
     let (app, _state) = app();
@@ -800,6 +802,16 @@ async fn topcoat_header_shard_renders_meta_and_trail() {
         page.contains(next),
         "vision trail carries the next sprint: {page}"
     );
+    for marker in [
+        "id=\"gpuModes\"",
+        "data-gpu-mode=\"fx\"",
+        "id=\"btnPower\"",
+        "id=\"powerMenu\"",
+        "aria-expanded=\"false\"",
+        "mode=fx",
+    ] {
+        assert!(page.contains(marker), "header carries {marker}: {page}");
+    }
 }
 
 /// Batch 45: the assembled Topcoat shell composes the migrated chrome,
@@ -812,7 +824,6 @@ async fn topcoat_shell_composes_the_migrated_pieces() {
     for marker in [
         "rss-ticker-track",
         "Galaxy StarWalker Vision",
-        "topcoat-chrome",
         "group-switch",
         "data-card=\"sprint-board\"",
         // Legacy-shell layout migrated to Topcoat (owner screenshot):
@@ -831,9 +842,26 @@ async fn topcoat_shell_composes_the_migrated_pieces() {
         "header-actions",
         "notify update",
         "loopback",
+        // Chrome controls merged into header-actions (2026-12-21): one
+        // header, GPU mode group + Power menu, mode-following starfield.
+        "id=\"gpuModes\"",
+        "data-gpu-mode=\"fx\"",
+        "id=\"btnPower\"",
+        "id=\"powerMenu\"",
+        "power-menu",
+        "mode=fx",
     ] {
         assert!(page.contains(marker), "shell carries {marker}: {page}");
     }
+    assert!(
+        !page.contains("topcoat-chrome"),
+        "the separate chrome header is merged into header-actions: {page}"
+    );
+    assert_eq!(
+        page.matches("id=\"starfield\"").count(),
+        1,
+        "exactly one mode-following starfield: {page}"
+    );
     assert!(
         !page.contains("data-card=\"health\""),
         "the sprint group stays out of the ops cards"
