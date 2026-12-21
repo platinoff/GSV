@@ -1,5 +1,17 @@
 # Промпт наступної сесії (GSV)
 
+## Промпт на 2026-12-22 (продовження після сесії 2026-12-21)
+
+Reality-first: спочатку `git status`, `git branch -a`, `git log --oneline -5`, `git remote -v`, `git fetch origin` у кожному репо, яке береш. Потім `cargo xtask products --state` у GSV.
+
+- **Контекст:** приймання `linux-port` 9/9 завершено (гілки видалено); poolAI CI зелений (#1776); llama-rs CI зелений (#82); RS27-5 вирішено (Serde/Hyper adopt · Topcoat/Moka partial · Rig/Blaze defer/blocked); Linux CI увімкнено і зелений (`cargo xtask ci` + `.github/workflows/linux-ci.yml`).
+- **Черга:**
+  1. **Topcoat-компонентизація:** мігрувати решту 27 з 40 dashboard-карток по патерну `card_body` у `src/topcoat_ui.rs` (кожна картка = один match-arm + рядок у parity-списку `shell_migrated_cards_match_the_legacy_card_routes` у `tests/gsv_topcoat_contracts.rs`). Вже зроблено 13: sw, update, health, watchdog, fingerprints, ranks, sli, toolchain, hooks-tests, hooks-bench, preview, terminal, sprint-focus. Решта йде через legacy `render_card` до своєї банди.
+  2. Кожна банда: `cargo xtask gate` → один коміт у GSV → тікет на борді → Linux CI success.
+  3. Після міграції: live-деплой поточної збірки в `target/live` (зараз `:9999` = ручна збірка від 19 грудня) і візуальна перевірка власником → видалення parity-сторінок `/galaxy*`.
+- **Owner-gated, не чіпати без слова власника:** UIX-8.1 (blocked на борді), telenetis license, rebook genpdf, TLS/mkcert, API keys, ORR MPL, RS27-4 (Blaze x86_64-артефакт).
+- **Не чіпати:** poolAI `.gitignore` owner line, llama-rs `vendor/`, mesh-node (owner-gate), `data/*`, `.env*`, ключі. `git add -A` заборонено.
+
 ## Промпт на 2026-12-20 (сталий стан: GSV закрито; Muse на ліміті до 25-го)
 
 Reality-first: спочатку `git status`, `git branch -a`, `git log --oneline -5`,
