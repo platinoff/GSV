@@ -361,11 +361,16 @@ poolAI) → `--no-ff` merge у базову гілку → push → `linux-port`
   `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu` — PASS. Власнику: або MSVC
   build tools, або gnu toolchain (як у GSV).
 
+**rebook прийнято 2026-12-21 (останній з 9):** owner WIP закомічено як
+`86e1721` (zip 8.6→9.9, адаптація epub/shelf/viewer; fmt чисто, clippy без
+помилок, `cargo test` 167/0), потім merge `origin/linux-port` (`998c626`) —
+`f075138`. 5 конфліктних WIP-файлів вирішено на користь гілки: вона несе ту
+саму zip-адаптацію на **9.10**, вже гейтовану на Linux. `cargo xtask gate`
+**PASS 85.8s** (fmt · clippy · test · deny ok). `master` запушено,
+`origin/linux-port` видалено.
+
 **Відкладено:**
-- **rebook** — 5 незакомічених файлів owner WIP (`Cargo.lock`, `Cargo.toml`,
-  `src/epub.rs`, `src/shelf.rs`, `src/viewer.rs`) перетинаються з `linux-port`;
-  приймання чекає owner-коміту в rebook.
-- Owner-рішення без змін: RS27-5, telenetis license, rebook genpdf, TLS/mkcert,
+- Owner-рішення без змін: telenetis license, rebook genpdf, TLS/mkcert,
   API keys, ORR MPL exception.
 - poolAI: локальна незакомічена строка власника в `.gitignore`
   (`+data/poolai-8091.log`) не чіпалась і не стейджилась.
@@ -421,6 +426,9 @@ poolAI) → `--no-ff` merge у базову гілку → push → `linux-port`
   xtask unit 5/5, deny ok/ok). Пре-існуючий CI #79/#77 windows `Check (xtask)`
   лінк-фейл (`llama-cpp-sys-2 0.1.161` undefined `ggml_*` у `llama.cpp/src/**`)
   лишається окремою бандою.
-- **Відкладено без змін:** rebook (owner WIP), `origin/linux-port` у rebook,
-  owner-gate (RS27-5, omniroute, coreboard_labs_shop, sport-forcast, gsv-wgpu,
-  mesh-node).
+- **llama-rs CI-лінк-фейл розібрано й закрито 2026-12-21 (`t-1797859030374344700` → `done`):**
+  корінь — застарілий `patches/llama-cpp-sys-2-0.1.161/build.rs.patch` без ggml-rename хунка
+  (CI збирав без нього → `extract_lib_names` викидав ggml-архіви → undefined `ggml_*`).
+  Патч перегенеровано (`llama-rs` `169d2bb`, round-trip проти pristine доведено), CI #82 = success.
+- **Відкладено без змін:** owner-gate (omniroute, coreboard_labs_shop,
+  sport-forcast, gsv-wgpu, mesh-node).
