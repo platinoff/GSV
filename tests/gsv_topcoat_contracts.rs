@@ -872,6 +872,54 @@ async fn topcoat_shell_composes_the_migrated_pieces() {
     );
 }
 
+/// First card migrated off the legacy string renderer (2026-12-21): the
+/// shell's `sw` box must carry the same data markers as the axum card route
+/// (`render_card("sw", wire)`), only the markup source changed.
+#[tokio::test]
+async fn shell_sw_card_matches_the_legacy_card_route() {
+    fn tag_texts(html: &str, tag: &str) -> Vec<String> {
+        let open = format!("<{tag}>");
+        let close = format!("</{tag}>");
+        let mut out = Vec::new();
+        let mut rest = html;
+        while let Some(i) = rest.find(&open) {
+            let after = &rest[i + open.len()..];
+            let Some(j) = after.find(&close) else { break };
+            out.push(after[..j].to_string());
+            rest = &after[j + close.len()..];
+        }
+        out
+    }
+    fn section_html<'a>(page: &'a str, card: &str) -> &'a str {
+        let marker = format!("data-card=\"{card}\"");
+        let i = page.find(&marker).expect("card section");
+        let start = page[..i].rfind("<section").unwrap_or(i);
+        let end = page[i..].find("</section>").expect("section end") + i;
+        &page[start..end]
+    }
+
+    let (app, _state) = app();
+    let (status, legacy) = get_text(&app, "/api/ui/card/sw").await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, page) = get_text(&app, "/?group=ops").await;
+    assert_eq!(status, StatusCode::OK);
+    let section = section_html(&page, "sw");
+    for kbd in tag_texts(&legacy, "kbd") {
+        assert!(
+            section.contains(&format!("<kbd>{kbd}</kbd>")),
+            "sw section carries kbd {kbd}: {section}"
+        );
+    }
+    let cells = tag_texts(&legacy, "td");
+    assert!(!cells.is_empty(), "legacy sw table has url rows");
+    for td in cells {
+        assert!(
+            section.contains(&format!("<td>{td}</td>")),
+            "sw section carries td {td}: {section}"
+        );
+    }
+}
+
 /// Owner correction 2026-12-19: not cards but boxes as before — every box
 /// expands/collapses, shows its events inside, and the left-nav buttons
 /// anchor the site to the box. Registry == shell, per box.

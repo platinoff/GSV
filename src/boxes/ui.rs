@@ -53,12 +53,12 @@ pub fn bar(pct: f64) -> String {
 }
 
 /// Consistent error-state marker (HTML fragment).
-fn err_html(msg: &str) -> String {
+pub(crate) fn err_html(msg: &str) -> String {
     format!("<span class='err'>{}</span>", esc(msg))
 }
 
 /// Consistent empty-state marker (HTML fragment).
-fn empty_html(label: &str) -> String {
+pub(crate) fn empty_html(label: &str) -> String {
     format!("<div class='dim'>{label} — no data</div>")
 }
 
@@ -160,7 +160,7 @@ body .card[data-card=about]{display:flex;flex-direction:column}
 }
 
 /// `Some(msg)` when the wire explicitly reports `ok:false` (missing `ok` = ok).
-fn not_ok(d: &Value) -> Option<String> {
+pub(crate) fn not_ok(d: &Value) -> Option<String> {
     if d.get("ok").and_then(Value::as_bool) == Some(false) {
         Some(
             d.get("error")
@@ -173,7 +173,7 @@ fn not_ok(d: &Value) -> Option<String> {
     }
 }
 
-fn s(v: &Value) -> String {
+pub(crate) fn s(v: &Value) -> String {
     v.as_str().unwrap_or("").to_string()
 }
 
@@ -189,7 +189,7 @@ fn f(v: &Value) -> f64 {
     v.as_f64().unwrap_or(0.0)
 }
 
-fn arr(v: &Value) -> Vec<Value> {
+pub(crate) fn arr(v: &Value) -> Vec<Value> {
     v.as_array().cloned().unwrap_or_default()
 }
 

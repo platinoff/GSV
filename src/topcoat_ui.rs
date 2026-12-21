@@ -25,7 +25,7 @@ use topcoat::{
     context::{try_context, Cx},
     router::{page, Router},
     runtime::{expr, procedure, shard, signal, Event, RuntimeLayer, SCRIPT},
-    view::{component, view, NodeViewParts, PartsWriter, View},
+    view::{component, view, BoxView, NodeViewParts, PartsWriter, View},
 };
 
 const HUB_METRICS: &str = "http://127.0.0.1:9999/api/sys/metrics";
@@ -581,6 +581,7 @@ struct LiveCard {
     hint: String,
     html: String,
     events: String,
+    wire: Option<serde_json::Value>,
 }
 
 /// Every Galaxy card parsed once from the original shell. The shell is a
@@ -732,6 +733,35 @@ fn box_events_html(wire: Option<&serde_json::Value>) -> String {
 /// The group signal replaces `setGroup` (the buttons set it, the shard
 /// re-runs on the server) and the tick signal replaces the resync loop: every
 /// card body is fetched from the same wire the axum card routes use.
+/// Topcoat body for the `sw` card - the first card migrated off the legacy
+/// string renderer (`boxes::ui::render_sw`). Same markup, built as a view over
+/// the wire; every other card keeps the legacy renderer until its own band.
+fn sw_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let urls = arr(&d["urls"]);
+    if urls.is_empty() {
+        return Box::pin(view! { (RawHtml(empty_html("sw precache"))) });
+    }
+    let cache = s(&d["cache"]);
+    let script = s(&d["script"]);
+    let count = urls.len();
+    let rows: Vec<String> = urls.iter().map(s).collect();
+    Box::pin(view! {
+        <div class="dim">"cache " <kbd>(cache)</kbd>" · script " <kbd>(script)</kbd>" · "(count)" urls"</div>
+        <table>
+            <tr><th>"url"</th></tr>
+            for row in rows {
+                <tr><td>(row)</td></tr>
+            }
+        </table>
+    })
+}
+
 #[shard("/galaxy/grid")]
 async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
     let active = signal(cx, move || group);
@@ -795,6 +825,7 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
             hint: c.hint.to_string(),
             html,
             events: box_events_html(wire.as_ref()),
+            wire,
         });
     }
     // Sidebar like the legacy shell (owner screenshot): every group with a
@@ -889,7 +920,14 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
                             (c.title)
                             if !c.hint.is_empty() { <span class="hint">(c.hint)</span> }
                         </h2>
-                        <div class="body" id=(c.body_id)>(RawHtml(c.html))(RawHtml(c.events))</div>
+                        <div class="body" id=(c.body_id)>
+                            if c.card == "sw" {
+                                (sw_body(cx, c.wire.as_ref()))
+                            } else {
+                                (Box::pin(view! { (RawHtml(c.html)) }) as BoxView<'_>)
+                            }
+                            (RawHtml(c.events))
+                        </div>
                     </section>
                 }
             </main>
