@@ -4,13 +4,13 @@
 - `chrome_live` більше не рендериться окремим `<header class=topcoat-chrome>` у shell: GPU-режим (Eco/FX/Ms з `aria-pressed`) і Power-меню (Soft sync Vision / Reload UI) тепер у `header-actions` шарду `header_live`, туди ж переїхало mode-following зореполе (`#starfield`). `/galaxy-chrome` parity-сторінка та її shard-контракт без змін.
 - Контракти `gsv_topcoat_contracts` **28/28** (оновлено shell-маркери: `gpuModes`/`btnPower`/`powerMenu`, рівно одне зореполе, без `topcoat-chrome`). `cargo xtask gate` **PASS 774.6s** (fmt 5.0 · ratio PASS · deny 22.5 обидва графи · clippy 25.4 · test 721.6).
 - Тікет `t-1797814208170903400` → `done`.
-- **Компонентизація тіл боксів (`t-1797869025428547200`, `t-1797874110245844700`, `t-1797876033127233500`, `t-1797880100715845000`):** `LiveCard`
-  тримає wire, а `card_body(cx, card, wire, legacy)` повертає `BoxView` на кожну картку: `sw`, `update`, `health` і `watchdog` вже справжні Topcoat-view, решта — legacy `render_card` до своєї банди.
+- **Компонентизація тіл боксів (`t-1797869025428547200`, `t-1797874110245844700`, `t-1797876033127233500`, `t-1797880100715845000`, `t-1797881982717516800`):** `LiveCard`
+  тримає wire, а `card_body(cx, card, wire, legacy)` повертає `BoxView` на кожну картку: `sw`, `update`, `health`, `watchdog`, `fingerprints` і `ranks` вже справжні Topcoat-view, решта — legacy `render_card` до своєї банди.
   Для табличних карток введено `Cell` (`Text | Span(class, text)`) з одним `match` у циклі рядків —
   патерн для більшості решти карток. Узагальнений parity-контракт `shell_migrated_cards_match_the_legacy_card_routes` звіряє стабільні
   маркери (перша клітинка кожного рядка + kbd; value-клітинки типу uptime/client_errors/disk free
   дрейфують між запитами) з `/api/ui/card/{name}`. `cargo xtask gate`
-  **PASS 878.3s** (sw) / **830.2s** (update) / **831.1s** (health) / **868.2s** (watchdog).
+  **PASS 878.3s** (sw) / **830.2s** (update) / **831.1s** (health) / **868.2s** (watchdog) / **833.4s** (fingerprints+ranks).
 
 ## Стан на 2026-12-20 (SubQ Windows): GSV закрито, Muse на ліміті до 25-го
 - GSV прийнято повністю: **main = `86a7506`** локально і на `origin` (fast-forward

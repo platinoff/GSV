@@ -1054,6 +1054,156 @@ fn watchdog_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a
     })
 }
 
+/// Topcoat body for the `fingerprints` card (`boxes::ui::render_fingerprints`):
+/// dim summary lines (conditional) plus the 7-column table.
+fn fingerprints_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let fps = arr(&d["fingerprints"]);
+    if fps.is_empty() {
+        return Box::pin(view! { (RawHtml(empty_html("fingerprints"))) });
+    }
+    let count = fps.len();
+    let server = s(&d["server_product"]);
+    let server_ver = s(&d["server_version"]);
+    let selected = s(&d["selected"]);
+    let sel_ver = {
+        let v = s(&d["selected_version"]);
+        if v.is_empty() {
+            "—".to_string()
+        } else {
+            v
+        }
+    };
+    let cross = d["cross_product"].as_bool().unwrap_or(false);
+    let selected_class = if cross { "err" } else { "dim" };
+    let rows: Vec<Vec<String>> = fps
+        .iter()
+        .map(|f| {
+            let product = s(&f["product"]);
+            vec![
+                if product.is_empty() {
+                    "gsv".to_string()
+                } else {
+                    product
+                },
+                s(&f["ts"]),
+                s(&f["ide"]),
+                s(&f["model"]),
+                s(&f["agent"]),
+                s(&f["version"]),
+                s(&f["summary"]),
+            ]
+        })
+        .collect();
+    Box::pin(view! {
+        <div class="dim">(count)" fingerprints · " <kbd>"docs/gsv/fingerprints.jsonl"</kbd></div>
+        if !server.is_empty() {
+            <div class="dim">"server " <kbd>(server)</kbd>" v" (server_ver)</div>
+        }
+        if !selected.is_empty() {
+            <div class=(selected_class)>"selected " <kbd>(selected)</kbd>" v" (sel_ver) if cross { " · not GSV crate version" }</div>
+        }
+        <table>
+            <tr><th>"product"</th><th>"ts"</th><th>"ide"</th><th>"model"</th><th>"agent"</th><th>"ver"</th><th>"summary"</th></tr>
+            for row in rows {
+                <tr>
+                    for cell in row {
+                        <td>(cell)</td>
+                    }
+                </tr>
+            }
+        </table>
+    })
+}
+
+/// Topcoat body for the `ranks` card (`boxes::ui::render_ranks`): static
+/// legend, conditional host/role line, the review button, roster and ladder
+/// tables (roster has an honest empty state).
+fn ranks_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let role = s(&d["chat_role"]);
+    let host_title = s(&d["host_title"]);
+    let roster = arr(&d["roster"]);
+    let roster_rows: Vec<Vec<String>> = roster
+        .iter()
+        .map(|r| {
+            vec![
+                s(&r["display_title"]),
+                format!("L{}", r["level"].as_u64().unwrap_or(0)),
+                s(&r["actor"]),
+                s(&r["ide"]),
+                if r["telegram_set"].as_bool().unwrap_or(false) {
+                    format!("…{}", s(&r["telegram_tail"]))
+                } else {
+                    "—".to_string()
+                },
+                format!(
+                    "{}/{}",
+                    r["done_ok"].as_u64().unwrap_or(0),
+                    r["done_bad"].as_u64().unwrap_or(0)
+                ),
+            ]
+        })
+        .collect();
+    let ladder = arr(&d["ladder"]);
+    let ladder_rows: Vec<Vec<String>> = ladder
+        .iter()
+        .map(|r| {
+            vec![
+                r["level"].as_u64().unwrap_or(0).to_string(),
+                s(&r["title"]),
+                s(&r["it"]),
+                s(&r["army"]),
+            ]
+        })
+        .collect();
+    Box::pin(view! {
+        <div class="dim">"Jun-nub is L0. Channel bot admin displays marshal-orchestrator."</div>
+        if !host_title.is_empty() {
+            <div>"channel host " <kbd>(host_title)</kbd>" · role " <kbd>(role)</kbd></div>
+        } else if !role.is_empty() {
+            <div class="dim">"role " <kbd>(role)</kbd></div>
+        }
+        <div class="set-actions"><button type="button" data-action="ranks-review">"review failed tests"</button></div>
+        if roster_rows.is_empty() {
+            (RawHtml(empty_html("roster")))
+        } else {
+            <table>
+                <tr><th>"title"</th><th>"lv"</th><th>"actor"</th><th>"ide"</th><th>"tg"</th><th>"ok/bad"</th></tr>
+                for row in roster_rows {
+                    <tr>
+                        for cell in row {
+                            <td>(cell)</td>
+                        }
+                    </tr>
+                }
+            </table>
+        }
+        if !ladder_rows.is_empty() {
+            <table>
+                <tr><th>"L"</th><th>"mix"</th><th>"IT"</th><th>"army"</th></tr>
+                for row in ladder_rows {
+                    <tr>
+                        for cell in row {
+                            <td>(cell)</td>
+                        }
+                    </tr>
+                }
+            </table>
+        }
+    })
+}
+
 /// One card body: migrated cards render as Topcoat views, the rest keeps the
 /// legacy string renderer until their own band. Every arm returns the same
 /// [`BoxView`], so the grid loop stays a single expression.
@@ -1068,6 +1218,8 @@ fn card_body<'a>(
         "update" => update_body(cx, wire),
         "health" => health_body(cx, wire),
         "watchdog" => watchdog_body(cx, wire),
+        "fingerprints" => fingerprints_body(cx, wire),
+        "ranks" => ranks_body(cx, wire),
         _ => Box::pin(view! { (RawHtml(legacy)) }),
     }
 }
