@@ -1,5 +1,48 @@
 # Передача контексту новій сесії (GSV)
 
+## План наступної сесії (складено 2026-12-21, SubQ Windows) — продовження з цього handoff
+
+### Аналіз зробленого (канон 2027 + екосистема)
+- **Приймання `linux-port`: 9/9 продуктів** змерджено й запушено, гілки видалено.
+  Сталі HEAD на 2026-12-21 (`cargo xtask products --state`): GSV `fd318a3` ·
+  poolAI `da72c7234` · LinFS `3f6cdcb` · telenetis `ec2acf1` · llama-rs `169d2bb` ·
+  rebook `f075138` · ORR_DESKTOP `1bc82a8` · omniroute `b6347a2` (release/v3.8.50) ·
+  rusty-engine `75bc761` · sport-forcast `3798780` · gsv-fruttyfly `0ef6b23` ·
+  coreboard_labs_shop `e3efb7f` · adoreble_wifi `547edfe` · gsv-wgpu `4ca98f9` /
+  mesh-node `53bf494` (owner-gate, без remote). Ahead/behind: нуль усюди.
+- **poolAI CI повернуто в зелений** (#1776 success): first-party SigV4 замість
+  `aws-sign-v4`, серіалізація pricing-метрик тестів, `rust_ratio.json` з
+  `--migration-advisory`, Bearer-токен у job-binding тесті, спільний lock у
+  lease-тестах. Пре-існуючі червоні класифіковано за check-runs pre-merge `3d2db51b5`.
+- **llama-rs CI #82 success**: корінь лінк-фейлу — застарілий `build.rs.patch`
+  (без ggml-rename); `loc_ratio` skip-list для `vendor/` і `llama.cpp-master/`.
+- **RS27-5 вирішено** (Serde/Hyper adopt · Topcoat/Moka partial · Rig/Blaze
+  defer/blocked) і **Linux CI увімкнено** (`cargo xtask ci` + тонкий
+  `.github/workflows/linux-ci.yml`); перший же run після fix-у `2188ff8` — success.
+- **Topcoat-компонентизація:** `card_body` dispatcher + `BoxView`; мігровано
+  **13/45** карток (sw, update, health, watchdog, fingerprints, ranks, sli,
+  toolchain, hooks-tests, hooks-bench, preview, terminal, sprint-focus) з
+  узагальненим parity-контрактом.
+- **Moka vs LRU на Windows** відтворено: 256 MiB LRU 0.8460/7.16s vs Moka
+  0.7792/25.96s; 8 MiB LRU 0.5367/77.58s vs Moka 0.6264/58.99s — висновок
+  незмінний, дефолт не перемикається.
+
+### Черга наступної сесії (по порядку)
+1. **Topcoat:** мігрувати решту 32 картки по патерну `card_body` + рядок у
+   parity-списку (групи ops/vision/sprint/studio); після візуальної перевірки
+   власником — прибрати parity-сторінки `/galaxy*`.
+2. **Live-деплой поточної збірки** в `target/live` (`cargo build` + live-swap),
+   щоб власник бачив нові картки на `:9999` (зараз там вручну піднята збірка
+   19 грудня).
+3. **poolAI:** слідкувати за CI; нові флейки лікувати тим самим підходом
+   (спільний lock / актуальні дані, не послаблення).
+4. **Owner-gated, чекають слова власника:** UIX-8.1 unblock на борді,
+   telenetis license, rebook genpdf, TLS/mkcert, API keys, ORR MPL,
+   RS27-4 re-open коли з'явиться x86_64 Blaze-артефакт.
+5. **Не чіпати:** poolAI `.gitignore` owner line, llama-rs `vendor/`
+   (untracked), mesh-node (owner-gate).
+- S0 наступної сесії як звичайно: disk → `git fetch` → цей handoff + NEXT + FM §5.12.
+
 ## 2026-12-21 (SubQ Windows): chrome-контролі злито в header-actions
 - `chrome_live` більше не рендериться окремим `<header class=topcoat-chrome>` у shell: GPU-режим (Eco/FX/Ms з `aria-pressed`) і Power-меню (Soft sync Vision / Reload UI) тепер у `header-actions` шарду `header_live`, туди ж переїхало mode-following зореполе (`#starfield`). `/galaxy-chrome` parity-сторінка та її shard-контракт без змін.
 - Контракти `gsv_topcoat_contracts` **28/28** (оновлено shell-маркери: `gpuModes`/`btnPower`/`powerMenu`, рівно одне зореполе, без `topcoat-chrome`). `cargo xtask gate` **PASS 774.6s** (fmt 5.0 · ratio PASS · deny 22.5 обидва графи · clippy 25.4 · test 721.6).
