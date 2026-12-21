@@ -1594,6 +1594,404 @@ fn doc_preview_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView
     })
 }
 
+/// Topcoat body for the `tracker` card (`boxes::ui::render_tracker`): sprint
+/// counters line plus the records table (kind, label, status, at).
+fn tracker_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let sp = &d["sprints"];
+    let open = arr(&sp["open"]).len();
+    let closed = arr(&sp["closed"]).len();
+    let total = sp["total"].as_u64().unwrap_or(0);
+    let next_raw = s(&sp["next"]);
+    let next = if next_raw.is_empty() {
+        "—".to_string()
+    } else {
+        next_raw
+    };
+    let rows: Vec<(String, String, String, String)> = arr(&d["records"])
+        .iter()
+        .map(|r| (s(&r["kind"]), s(&r["label"]), s(&r["status"]), s(&r["at"])))
+        .collect();
+    Box::pin(view! {
+        <div class="dim">"open " (open)" · closed " (closed)" · total " (total)" · next " <kbd>(next)</kbd></div>
+        if rows.is_empty() {
+            (RawHtml(empty_html("tracker records")))
+        } else {
+            <table>
+                <tr><th>"kind"</th><th>"label"</th><th>"status"</th><th>"at"</th></tr>
+                for (kind, label, status, at) in rows {
+                    <tr>
+                        <td>(kind)</td>
+                        <td>(label)</td>
+                        <td>(status)</td>
+                        <td><span class="dim">(at)</span></td>
+                    </tr>
+                }
+            </table>
+        }
+    })
+}
+
+/// Topcoat body for the `products` card (`boxes::ui::render_products`):
+/// selected product line, the product table with select/open actions, and the
+/// scan summary line.
+fn products_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let products = arr(&d["products"]);
+    if products.is_empty() {
+        return Box::pin(view! { (RawHtml(empty_html("products"))) });
+    }
+    let count = products.len();
+    let selected = s(&d["selected"]);
+    let selected_bit = if selected.is_empty() {
+        "—".to_string()
+    } else {
+        selected
+    };
+    let rows: Vec<(String, String, String, String, bool)> = products
+        .iter()
+        .map(|p| {
+            let id = s(&p["id"]);
+            let role = s(&p["role"]);
+            let kind = s(&p["kind"]);
+            let role_bit = if role.is_empty() {
+                kind
+            } else {
+                format!("{role} · {kind}")
+            };
+            (
+                id,
+                s(&p["name"]),
+                role_bit,
+                s(&p["target_dir"]),
+                p["registered"].as_bool().unwrap_or(false),
+            )
+        })
+        .collect();
+    let select_tip = "Make this the active VDT product for this server.".to_string();
+    let open_tip = "Open this product folder in Explorer or Cursor.".to_string();
+    let scan_exists = d["scan"].is_object();
+    let scan_role = s(&d["scan"]["role"]);
+    let scan_git = s(&d["scan"]["git_head"]);
+    let scan_cargo = s(&d["scan"]["cargo_name"]);
+    let scan_target = s(&d["scan"]["target_dir"]);
+    let scan_live = s(&d["scan"]["live_dir"]);
+    let scan_handoff = d["scan"]["handoff_exists"].as_bool().unwrap_or(false);
+    Box::pin(view! {
+        <div class="dim">"selected " <kbd>(selected_bit)</kbd>" · " (count)" products"</div>
+        <table>
+            <tr><th>"id"</th><th>"name"</th><th>"role"</th><th>"target"</th><th>"reg"</th><th>""</th><th>""</th></tr>
+            for (id, name, role_bit, target, registered) in rows {
+                <tr>
+                    <td><kbd>(id.clone())</kbd></td>
+                    <td>(name)</td>
+                    <td>(role_bit)</td>
+                    <td>(target)</td>
+                    <td>
+                        if registered {
+                            <span class="ok">"yes"</span>
+                        } else {
+                            <span class="dim">"no"</span>
+                        }
+                    </td>
+                    <td><button type="button" data-action="product-select" data-product-id=(id.clone()) title=(select_tip.clone()) data-tip=(select_tip.clone())>"select"</button></td>
+                    <td><button type="button" data-action="product-open" data-product-id=(id) title=(open_tip.clone()) data-tip=(open_tip.clone())>"open"</button></td>
+                </tr>
+            }
+        </table>
+        if scan_exists {
+            <div class="dim">"scan " <kbd>(scan_role)</kbd>" · git " <kbd>(scan_git)</kbd>" · cargo " <kbd>(scan_cargo)</kbd>" · target " <kbd>(scan_target)</kbd>
+                if !scan_live.is_empty() {
+                    " · live " <kbd>(scan_live)</kbd>
+                }
+                " · handoff " (if scan_handoff { "yes" } else { "no" })
+            </div>
+        }
+    })
+}
+
+/// Topcoat body for the `sysmon` card (`boxes::ui::render_sysmon`): hub CPU/RAM
+/// line, disk and mesh lines when present, and the top-RSS table.
+fn sysmon_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let hub = &d["hub"];
+    if hub.is_null() {
+        return Box::pin(view! { (RawHtml(empty_html("sysmon"))) });
+    }
+    let version = {
+        let v = s(&hub["version"]);
+        if v.is_empty() {
+            "unknown".to_string()
+        } else {
+            v
+        }
+    };
+    let cpu = format!("{:.1}", hub["cpu_pct"].as_f64().unwrap_or(0.0));
+    let ncpus = hub["ncpus"].as_u64().unwrap_or(0);
+    let physical = hub["physical_cores"].as_u64().unwrap_or(0);
+    let ram_used = hub["ram_used_mb"].as_u64().unwrap_or(0);
+    let ram_total = hub["ram_total_mb"].as_u64().unwrap_or(0);
+    let ram_load = hub["ram_load_pct"].as_u64().unwrap_or(0);
+    let uptime = hub["uptime_secs"].as_u64().unwrap_or(0);
+    let disk = match (hub["disk_free_gb"].as_f64(), hub["disk_total_gb"].as_f64()) {
+        (Some(free), Some(total)) => Some((
+            format!("{free:.1}"),
+            format!("{total:.1}"),
+            hub["disk_used_pct"]
+                .as_f64()
+                .map(|v| format!("{v:.1}% used"))
+                .unwrap_or_else(|| "used —".into()),
+            hub["disk_read_mbps"]
+                .as_f64()
+                .map(|v| format!("read {v:.1} MB/s"))
+                .unwrap_or_else(|| "read —".into()),
+        )),
+        _ => None,
+    };
+    let has_disk = disk.is_some();
+    let (disk_free, disk_total, disk_used, disk_read) = disk.unwrap_or_default();
+    let mesh = if d["mesh"].is_null() {
+        None
+    } else {
+        Some((
+            d["mesh"]["alive"].as_u64().unwrap_or(0),
+            d["mesh"]["total"].as_u64().unwrap_or(0),
+            d["mesh"]["ready_alive"].as_u64().unwrap_or(0),
+            d["mesh"]["tasks_done"].as_u64().unwrap_or(0),
+            d["mesh"]["tasks_failed"].as_u64().unwrap_or(0),
+        ))
+    };
+    let has_mesh = mesh.is_some();
+    let (mesh_alive, mesh_total, mesh_ready, mesh_done, mesh_failed) = mesh.unwrap_or_default();
+    let top: Vec<(String, String, String)> = arr(&hub["top_rss"])
+        .iter()
+        .map(|p| {
+            (
+                p["pid"].as_u64().unwrap_or(0).to_string(),
+                s(&p["name"]),
+                format!("{} MB", p["rss_mb"].as_u64().unwrap_or(0)),
+            )
+        })
+        .collect();
+    Box::pin(view! {
+        <div class="dim">"sysmon · cpu " (cpu)"% (" (ncpus)" cpus · " (physical)" physical) · ram " (ram_used)"/"(ram_total)" MB (load " (ram_load)"%) · uptime " (uptime)" s · version " (version)</div>
+        if has_disk {
+            <div class="dim">"disk " (disk_free)"/"(disk_total)" GB free · " (disk_used)" · " (disk_read)" · full panel " <a href="/sys">"/sys"</a></div>
+        }
+        if has_mesh {
+            <div class="dim">"mesh peers alive " (mesh_alive)"/"(mesh_total)" · ready " (mesh_ready)" · tasks done " (mesh_done)" · failed " (mesh_failed)</div>
+        }
+        if top.is_empty() {
+            <div class="dim">"top processes — none reported"</div>
+        } else {
+            <div class="dim">"top processes by RSS"</div>
+            <table>
+                <tr><th>"pid"</th><th>"name"</th><th>"rss"</th></tr>
+                for (pid, name, rss) in top {
+                    <tr><td>(pid)</td><td>(name)</td><td>(rss)</td></tr>
+                }
+            </table>
+        }
+    })
+}
+
+/// Topcoat body for the `mcp` card (`boxes::ui::render_mcp`): catalog banner,
+/// protocol feature line, stdio/version/sandbox lines, and the tool/resource/
+/// prompt tables.
+fn mcp_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let tools_raw = arr(&d["tools"]);
+    if tools_raw.is_empty() && s(&d["name"]).is_empty() {
+        return Box::pin(view! { (RawHtml(empty_html("mcp"))) });
+    }
+    let count = d["tool_count"]
+        .as_u64()
+        .unwrap_or(0)
+        .max(tools_raw.len() as u64);
+    let resources_raw = arr(&d["resources"]);
+    let prompts_raw = arr(&d["prompts"]);
+    let resource_count = d["resource_count"]
+        .as_u64()
+        .unwrap_or(0)
+        .max(resources_raw.len() as u64);
+    let prompt_count = d["prompt_count"]
+        .as_u64()
+        .unwrap_or(0)
+        .max(prompts_raw.len() as u64);
+    let names = |items: &[serde_json::Value]| -> Vec<String> {
+        items
+            .iter()
+            .map(|t| t.as_str().map(str::to_string).unwrap_or_else(|| s(t)))
+            .collect()
+    };
+    let tools = names(&tools_raw);
+    let resources = names(&resources_raw);
+    let prompts = names(&prompts_raw);
+    let catalog_stale = d["catalog_stale"].as_bool().unwrap_or(false);
+    let catalog_hint = {
+        let hint = s(&d["catalog_hint"]);
+        if hint.is_empty() {
+            "restart Cursor — agent refresh does not re-list tools".to_string()
+        } else {
+            hint
+        }
+    };
+    let name = s(&d["name"]);
+    let protocol = s(&d["protocol"]);
+    let logging = d["logging"].as_bool().unwrap_or(false);
+    let log_level_raw = s(&d["log_level"]);
+    let logging_shown = logging || !log_level_raw.is_empty();
+    let log_level = if log_level_raw.is_empty() {
+        "on".to_string()
+    } else {
+        log_level_raw
+    };
+    let completions = d["completions"].as_bool().unwrap_or(false);
+    let subscribe = d["subscribe"].as_bool().unwrap_or(false);
+    let subscription_count = d["subscription_count"].as_u64().unwrap_or(0);
+    let sse = d["sse"].as_bool().unwrap_or(false) || d["streamable"].as_bool().unwrap_or(false);
+    let list_changed = d["tools_list_changed"].as_bool().unwrap_or(false);
+    let catalog_notify = d["catalog_notify"].as_bool().unwrap_or(false);
+    let listed = d["listed_tool_count"].as_u64().unwrap_or(0);
+    let sessions = d["sessions"].as_bool().unwrap_or(false);
+    let session_count = d["session_count"].as_u64().unwrap_or(0);
+    let keep_hint = s(&d["keep_live_summary"]["hint"]);
+    let stdio = s(&d["stdio"]);
+    let stdio_live = s(&d["stdio_live"]);
+    let http = s(&d["http"]);
+    let http_url = s(&d["http_url"]);
+    let version = s(&d["version"]);
+    let crate_version = s(&d["crate_version"]);
+    let version_lag = d["version_lag"].as_bool().unwrap_or(false);
+    let sandbox = s(&d["sandbox"]);
+    let stdio_bit = if stdio.is_empty() {
+        "—".to_string()
+    } else {
+        stdio
+    };
+    let live_bit = if stdio_live.is_empty() {
+        "—".to_string()
+    } else {
+        stdio_live
+    };
+    let http_bit = if http.is_empty() {
+        "—".to_string()
+    } else {
+        http
+    };
+    let version_bit = if version.is_empty() {
+        "—".to_string()
+    } else {
+        version
+    };
+    let url_bit = if http_url.is_empty() {
+        "—".to_string()
+    } else {
+        http_url
+    };
+    let stdio_line = stdio_bit != "—" || live_bit != "—" || http_bit != "—";
+    let version_line = version_bit != "—" || url_bit != "—";
+    Box::pin(view! {
+        if catalog_stale {
+            <div class="set-banner" role="status">(catalog_hint)</div>
+        }
+        <div class="dim">
+            (name)" · "(protocol)" · tools " (count)" · resources " (resource_count)" · prompts " (prompt_count)
+            if logging_shown {
+                " · logging " <kbd>(log_level)</kbd>
+            }
+            if completions {
+                " · completions"
+            }
+            if subscribe {
+                " · subscribe " <kbd>(subscription_count)</kbd>
+            }
+            if sse {
+                " · sse"
+            }
+            if list_changed {
+                " · listChanged"
+            }
+            if catalog_notify {
+                " · catalogNotify · listed " <kbd>(listed)</kbd>"/"<kbd>(count)</kbd>
+            }
+            if catalog_stale {
+                " · " <span class="warn">"restart Cursor"</span>
+            }
+            if sessions {
+                " · sessions " <kbd>(session_count)</kbd>
+            }
+            if !keep_hint.is_empty() {
+                " · keep-live " <kbd>(keep_hint)</kbd>
+            }
+        </div>
+        if stdio_line {
+            <div>"stdio " <kbd>(stdio_bit)</kbd>" · live " <kbd>(live_bit)</kbd>" · http " <kbd>(http_bit)</kbd></div>
+        }
+        if version_line {
+            <div>
+                "ver " <kbd>(version_bit)</kbd>
+                if !crate_version.is_empty() {
+                    " · crate " <kbd>(crate_version)</kbd>
+                    if version_lag {
+                        " " <span class="warn">"lag"</span>
+                    }
+                }
+                " · url " <kbd>(url_bit)</kbd>
+            </div>
+        }
+        if !sandbox.is_empty() {
+            <div>"sandbox " <kbd>(sandbox)</kbd></div>
+        }
+        if tools.is_empty() {
+            (RawHtml(empty_html("mcp tools")))
+        } else {
+            <table>
+                <tr><th>"tool"</th></tr>
+                for name in tools {
+                    <tr><td><kbd>(name)</kbd></td></tr>
+                }
+            </table>
+        }
+        if !resources.is_empty() {
+            <table>
+                <tr><th>"resource"</th></tr>
+                for name in resources {
+                    <tr><td><kbd>(name)</kbd></td></tr>
+                }
+            </table>
+        }
+        if !prompts.is_empty() {
+            <table>
+                <tr><th>"prompt"</th></tr>
+                for name in prompts {
+                    <tr><td><kbd>(name)</kbd></td></tr>
+                }
+            </table>
+        }
+    })
+}
+
 /// One card body: migrated cards render as Topcoat views, the rest keeps the
 /// legacy string renderer until their own band. Every arm returns the same
 /// [`BoxView`], so the grid loop stays a single expression.
@@ -1621,6 +2019,10 @@ fn card_body<'a>(
         "vision-map" => vision_map_body(cx, wire),
         "vision-sync" => vision_sync_body(cx, wire),
         "doc-preview" => doc_preview_body(cx, wire),
+        "tracker" => tracker_body(cx, wire),
+        "products" => products_body(cx, wire),
+        "sysmon" => sysmon_body(cx, wire),
+        "mcp" => mcp_body(cx, wire),
         _ => Box::pin(view! { (RawHtml(legacy)) }),
     }
 }

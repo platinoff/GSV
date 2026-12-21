@@ -951,6 +951,10 @@ async fn shell_migrated_cards_match_the_legacy_card_routes() {
         "vision-map",
         "vision-sync",
         "doc-preview",
+        "tracker",
+        "products",
+        "sysmon",
+        "mcp",
     ] {
         let (status, legacy) = get_text(&app, &format!("/api/ui/card/{card}")).await;
         assert_eq!(status, StatusCode::OK, "legacy route {card}");
