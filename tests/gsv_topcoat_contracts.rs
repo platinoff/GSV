@@ -930,7 +930,8 @@ async fn shell_migrated_cards_match_the_legacy_card_routes() {
     }
 
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/?group=ops").await;
+    // `all` so cards from every group (ops, vision, sprint, studio) are present.
+    let (status, page) = get_text(&app, "/?group=all").await;
     assert_eq!(status, StatusCode::OK);
     for card in [
         "sw",
@@ -943,6 +944,9 @@ async fn shell_migrated_cards_match_the_legacy_card_routes() {
         "toolchain",
         "hooks-tests",
         "hooks-bench",
+        "preview",
+        "terminal",
+        "sprint-focus",
     ] {
         let (status, legacy) = get_text(&app, &format!("/api/ui/card/{card}")).await;
         assert_eq!(status, StatusCode::OK, "legacy route {card}");

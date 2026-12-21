@@ -1331,6 +1331,58 @@ fn hooks_bench_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView
     })
 }
 
+/// Topcoat body for the `preview` card (`boxes::ui::render_preview`).
+fn preview_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let path = s(&d["path"]);
+    if path.is_empty() {
+        return Box::pin(view! { (RawHtml(empty_html("preview"))) });
+    }
+    let ext = s(&d["extension"]);
+    Box::pin(view! {
+        <div class="dim">"preview " <kbd>(path)</kbd> if !ext.is_empty() { " · " (ext) }</div>
+    })
+}
+
+/// Topcoat body for the `terminal` card (`boxes::ui::render_terminal`).
+fn terminal_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let n = arr(&d["whitelist"]).len();
+    if n == 0 {
+        return Box::pin(view! { (RawHtml(empty_html("terminal"))) });
+    }
+    Box::pin(view! {
+        <div class="dim">"whitelist " (n)" commands · POST /api/terminal"</div>
+    })
+}
+
+/// Topcoat body for the `sprint-focus` card (`boxes::ui::render_sprint_focus`).
+fn sprint_focus_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let active = s(&d["active_sprint"]);
+    if active.is_empty() {
+        return Box::pin(view! { (RawHtml(empty_html("sprint focus"))) });
+    }
+    Box::pin(view! {
+        <div>"focus " <kbd>(active)</kbd>" · " <span class="dim">"GET /api/vision/sprint-focus.svg"</span></div>
+    })
+}
+
 /// One card body: migrated cards render as Topcoat views, the rest keeps the
 /// legacy string renderer until their own band. Every arm returns the same
 /// [`BoxView`], so the grid loop stays a single expression.
@@ -1351,6 +1403,9 @@ fn card_body<'a>(
         "toolchain" => toolchain_body(cx, wire),
         "hooks-tests" => hooks_tests_body(cx, wire),
         "hooks-bench" => hooks_bench_body(cx, wire),
+        "preview" => preview_body(cx, wire),
+        "terminal" => terminal_body(cx, wire),
+        "sprint-focus" => sprint_focus_body(cx, wire),
         _ => Box::pin(view! { (RawHtml(legacy)) }),
     }
 }
