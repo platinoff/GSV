@@ -834,6 +834,86 @@ fn update_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> 
     })
 }
 
+/// Topcoat body for the `health` card (`boxes::ui::render_health`): field/value
+/// table from the wire; keep_live rows are one loop over the service list.
+fn health_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let name = s(&d["name"]);
+    let product = s(&d["product"]);
+    let version = s(&d["version"]);
+    let crate_version = {
+        let v = s(&d["crate_version"]);
+        if v.is_empty() {
+            "—".to_string()
+        } else {
+            v
+        }
+    };
+    let lag = d["version_lag"].as_bool().unwrap_or(false);
+    let lag_class = if lag { "warn" } else { "ok" };
+    let ahead = d["github_ahead"].as_bool().unwrap_or(false);
+    let ahead_class = if ahead { "warn" } else { "ok" };
+    let selected = s(&d["selected_product"]);
+    let sel_version = s(&d["selected_version"]);
+    let uptime = d["uptime_secs"].as_u64().unwrap_or(0);
+    let ok = d["ok"].as_bool().unwrap_or(false);
+    let avail = d["update_available"].as_bool().unwrap_or(false);
+    let avail_class = if avail { "warn" } else { "ok" };
+    let watchdog = d["watchdog_alive"].as_bool().unwrap_or(false);
+    let watchdog_class = if watchdog { "ok" } else { "dim" };
+    let client_errors = d["client_errors"].as_u64().unwrap_or(0);
+    let errors_class = if client_errors > 0 { "warn" } else { "ok" };
+    let keep: Vec<(String, bool)> = ["gsv", "telenetis", "llama_rs", "rusty", "omniroute"]
+        .iter()
+        .map(|k| {
+            (
+                format!("keep_live.{k}"),
+                d["keep_live"][*k]["alive"].as_bool().unwrap_or(false),
+            )
+        })
+        .collect();
+    let disk_ok = d["disk_ok"].as_bool().unwrap_or(false);
+    let disk_ok_class = if disk_ok { "ok" } else { "warn" };
+    let disk_free = if d["disk_free_gb"].is_null() {
+        "—".to_string()
+    } else {
+        d["disk_free_gb"].as_u64().unwrap_or(0).to_string()
+    };
+    let disk_target = d["disk_target_gb"].as_u64().unwrap_or(0);
+    Box::pin(view! {
+        <table>
+            <tr><th>"field"</th><th>"value"</th></tr>
+            <tr><td>"name"</td><td>(name)</td></tr>
+            <tr><td>"product"</td><td>(product)</td></tr>
+            <tr><td>"version"</td><td>(version)</td></tr>
+            <tr><td>"crate_version"</td><td>(crate_version)</td></tr>
+            <tr><td>"version_lag"</td><td><span class=(lag_class)>(lag)</span></td></tr>
+            <tr><td>"github_ahead"</td><td><span class=(ahead_class)>(ahead)</span></td></tr>
+            <tr><td>"selected"</td><td>
+                if selected.is_empty() { "—" } else {
+                    <kbd>(selected)</kbd> " v" (sel_version)
+                }
+            </td></tr>
+            <tr><td>"uptime_secs"</td><td>(uptime)</td></tr>
+            <tr><td>"ok"</td><td><span class="ok">(ok)</span></td></tr>
+            <tr><td>"update_available"</td><td><span class=(avail_class)>(avail)</span></td></tr>
+            <tr><td>"watchdog"</td><td><span class=(watchdog_class)>(watchdog)</span></td></tr>
+            <tr><td>"client_errors"</td><td><span class=(errors_class)>(client_errors)</span></td></tr>
+            for (label, alive) in keep {
+                <tr><td>(label)</td><td><span class=(if alive { "ok" } else { "dim" })>(alive)</span></td></tr>
+            }
+            <tr><td>"disk_ok"</td><td><span class=(disk_ok_class)>(disk_ok)</span></td></tr>
+            <tr><td>"disk_free_gb"</td><td>(disk_free)</td></tr>
+            <tr><td>"disk_target_gb"</td><td>(disk_target)</td></tr>
+        </table>
+    })
+}
+
 /// One card body: migrated cards render as Topcoat views, the rest keeps the
 /// legacy string renderer until their own band. Every arm returns the same
 /// [`BoxView`], so the grid loop stays a single expression.
@@ -846,6 +926,7 @@ fn card_body<'a>(
     match card {
         "sw" => sw_body(cx, wire),
         "update" => update_body(cx, wire),
+        "health" => health_body(cx, wire),
         _ => Box::pin(view! { (RawHtml(legacy)) }),
     }
 }

@@ -903,23 +903,54 @@ async fn shell_migrated_cards_match_the_legacy_card_routes() {
         html.replace('"', "'")
     }
 
+    // Only stable markers: the first cell of every legacy table row (field
+    // labels) plus kbd text. Value cells of cards like `health` carry live
+    // numbers (uptime, client_errors, disk free) that drift between requests.
+    fn first_cells(html: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut rest = html;
+        while let Some(i) = rest.find("<tr>") {
+            let row = &rest[i + 4..];
+            let end = row.find("</tr>").unwrap_or(row.len());
+            let row = &row[..end];
+            for tag in ["td", "th"] {
+                let open = format!("<{tag}>");
+                let close = format!("</{tag}>");
+                if let Some(j) = row.find(&open) {
+                    let after = &row[j + open.len()..];
+                    if let Some(k) = after.find(&close) {
+                        out.push(format!("<{tag}>{}</{tag}>", &after[..k]));
+                        break;
+                    }
+                }
+            }
+            rest = &row[end..];
+        }
+        out
+    }
+
     let (app, _state) = app();
     let (status, page) = get_text(&app, "/?group=ops").await;
     assert_eq!(status, StatusCode::OK);
-    for card in ["sw", "update"] {
+    for card in ["sw", "update", "health"] {
         let (status, legacy) = get_text(&app, &format!("/api/ui/card/{card}")).await;
         assert_eq!(status, StatusCode::OK, "legacy route {card}");
         let section = norm(section_html(&page, card));
-        for tag in ["kbd", "td", "th"] {
-            let markers = tag_texts(&legacy, tag);
-            assert!(!markers.is_empty(), "{card} legacy render has {tag}");
-            for marker in markers {
-                let wanted = norm(&format!("<{tag}>{marker}</{tag}>"));
-                assert!(
-                    section.contains(&wanted),
-                    "{card} section carries {wanted}: {section}"
-                );
-            }
+        let rows = first_cells(&legacy);
+        assert!(!rows.is_empty(), "{card} legacy render has table rows");
+        for marker in rows {
+            let wanted = norm(&marker);
+            assert!(
+                section.contains(&wanted),
+                "{card} section carries {wanted}: {section}"
+            );
+        }
+        for kbd in tag_texts(&legacy, "kbd") {
+            let wanted = norm(&format!("<kbd>{kbd}</kbd>"));
+            assert!(
+                section.contains(&wanted),
+                "{card} section carries {wanted}: {section}"
+            );
         }
     }
 }
