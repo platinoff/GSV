@@ -2086,16 +2086,24 @@ fn dir_size_bytes(path: &Path) -> u64 {
     let Ok(rd) = fs::read_dir(path) else {
         return 0;
     };
-    rd.flatten()
-        .map(|e| {
-            let p = e.path();
-            if p.is_dir() {
-                dir_size_bytes(&p)
-            } else {
-                e.metadata().map(|m| m.len()).unwrap_or(0)
-            }
-        })
-        .sum()
+    let mut total = 0u64;
+    for e in rd.flatten() {
+        // `DirEntry::file_type` is free: it comes from the directory
+        // enumeration itself (on Windows the metadata is already in the
+        // returned buffer). `Path::is_dir` would stat every entry a second
+        // time, which doubled the cold `target/` scan in the mds bench.
+        let is_dir = match e.file_type() {
+            Ok(ft) if ft.is_symlink() => e.path().is_dir(),
+            Ok(ft) => ft.is_dir(),
+            Err(_) => false,
+        };
+        if is_dir {
+            total += dir_size_bytes(&e.path());
+        } else {
+            total += e.metadata().map(|m| m.len()).unwrap_or(0);
+        }
+    }
+    total
 }
 
 #[cfg(windows)]
