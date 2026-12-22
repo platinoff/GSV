@@ -972,6 +972,8 @@ async fn shell_migrated_cards_match_the_legacy_card_routes() {
         "ide",
         "about",
         "telegram",
+        "settings",
+        "tickets",
     ] {
         let (status, legacy) = get_text(&app, &format!("/api/ui/card/{card}")).await;
         assert_eq!(status, StatusCode::OK, "legacy route {card}");

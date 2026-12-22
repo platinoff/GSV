@@ -3603,6 +3603,437 @@ fn telegram_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a
     })
 }
 
+/// Topcoat body for the `settings` card (`boxes::ui::render_settings`): the
+/// pill head and the owner form (channel, users, token, workflows, jail, mode,
+/// role, chat kind, caps, lease, poll) with the save action.
+fn settings_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let token_set = d["token_set"].as_bool().unwrap_or(false);
+    let channel = s(&d["godfather"]["channel_id"]);
+    let is_empty = !token_set && channel.is_empty();
+    let source = {
+        let v = s(&d["source"]);
+        if v.is_empty() {
+            "none".to_string()
+        } else {
+            v
+        }
+    };
+    let jail = {
+        let v = s(&d["jail"]["id"]);
+        if v.is_empty() {
+            "local".to_string()
+        } else {
+            v
+        }
+    };
+    let mode = {
+        let v = s(&d["tickets"]["mode"]);
+        if v.is_empty() {
+            "solo".to_string()
+        } else {
+            v
+        }
+    };
+    let role = {
+        let r = s(&d["tickets"]["chat_role"]);
+        if r.is_empty() {
+            "local".to_string()
+        } else {
+            r
+        }
+    };
+    let chat_kind = {
+        let v = s(&d["tickets"]["chat_kind"]);
+        if v.is_empty() {
+            "channel".to_string()
+        } else {
+            v
+        }
+    };
+    let role_stored = {
+        let v = s(&d["godfather"]["role"]);
+        if v.is_empty() {
+            "auto".to_string()
+        } else {
+            v
+        }
+    };
+    let squad_cap = d["tickets"]["squad_cap"].as_u64().unwrap_or(0);
+    let member_count = d["tickets"]["member_count"].as_u64().unwrap_or(0);
+    let bot_slot = d["tickets"]["bot_slot_cap"].as_u64().unwrap_or(0);
+    let squad_override = d["tickets"]["squad_cap_override"].as_u64().unwrap_or(0);
+    let lease_raw = d["tickets"]["lease_secs"].as_u64().unwrap_or(0);
+    let lease = if lease_raw == 0 { 300 } else { lease_raw };
+    let users_join = arr(&d["godfather"]["allowed_user_ids"])
+        .iter()
+        .filter_map(|v| v.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let poll = d["godfather"]["poll"].as_bool().unwrap_or(false);
+    let enabled_ids: Vec<String> = arr(&d["workflows"]["enabled"])
+        .iter()
+        .filter_map(|v| v.as_str())
+        .map(str::to_string)
+        .collect();
+    let extra_join = enabled_ids
+        .iter()
+        .map(String::as_str)
+        .filter(|id| !crate::boxes::settings::WORKFLOW_IDS.contains(id))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let workflow_chips: Vec<(String, bool)> = crate::boxes::settings::WORKFLOW_IDS
+        .iter()
+        .map(|id| (id.to_string(), enabled_ids.iter().any(|e| e == id)))
+        .collect();
+    let options = |pairs: &[(&str, &str)], current: &str| -> Vec<(String, bool)> {
+        pairs
+            .iter()
+            .map(|(val, _)| (val.to_string(), *val == current))
+            .collect()
+    };
+    let mode_opts = options(&[("solo", "solo"), ("squad", "squad")], &mode);
+    let role_opts = options(
+        &[
+            ("auto", "auto"),
+            ("host", "host (admin)"),
+            ("mate", "mate (member)"),
+            ("guest", "guest"),
+            ("local", "local (no channel)"),
+        ],
+        &role_stored,
+    );
+    let kind_opts = options(
+        &[
+            ("channel", "channel"),
+            ("group", "group"),
+            ("supergroup", "supergroup"),
+        ],
+        &chat_kind,
+    );
+    let tok_ph = if token_set {
+        "token set — paste to replace"
+    } else {
+        "bot token"
+    };
+    Box::pin(view! {
+        if is_empty {
+            (RawHtml(empty_html("settings")))
+        }
+        <div class="set-head">
+            <span class=(if token_set { "pill ok" } else { "pill warn" })>(if token_set { "token set" } else { "token unset" })</span>
+            <span class="pill">"source " (source)</span>
+            <span class="pill">"jail " (jail.clone())</span>
+            <span class="pill">"mode " (mode)</span>
+            <span class="pill">"role " (role)</span>
+            <span class="pill">"cap " (squad_cap)" · n=" (member_count)" · " (chat_kind)" · bots " (bot_slot)</span>
+        </div>
+        <div class="set-form">
+            <label class="set-field"><span>"Channel"</span><input id="setChannel" type="text" value=(channel) placeholder="@channel or -100… chat id" aria-label="Godfather channel id" autocomplete="off"></label>
+            <label class="set-field"><span>"Allowed user ids"</span><input id="setUsers" type="text" value=(users_join) placeholder="comma-separated Telegram user ids" aria-label="allowed Telegram user ids" autocomplete="off"></label>
+            <label class="set-field"><span>"Bot token"</span><input id="setToken" type="password" value="" placeholder=(tok_ph) aria-label="Godfather bot token" autocomplete="new-password"></label>
+            <div class="set-field">
+                <span>"Workflows"</span>
+                <div class="set-wf">
+                    for (id, checked) in workflow_chips {
+                        <label class="chip">
+                            if checked {
+                                <input type="checkbox" name="setWf" value=(id.clone()) checked="checked">" " (id)
+                            } else {
+                                <input type="checkbox" name="setWf" value=(id.clone())>" " (id)
+                            }
+                        </label>
+                    }
+                </div>
+            </div>
+            <label class="set-field"><span>"Extra workflow ids"</span><input id="setWorkflows" type="text" value=(extra_join) placeholder="optional extra ids" aria-label="co-workflow ids" autocomplete="off"></label>
+            <div class="set-row">
+                <label class="set-field"><span>"Jail"</span><input id="setJail" type="text" value=(jail) placeholder="jail id" aria-label="jail id" autocomplete="off"></label>
+                <label class="set-field"><span>"Mode"</span>
+                    <select id="setMode" aria-label="ticket mode">
+                        for (val, is_sel) in mode_opts {
+                            if is_sel {
+                                <option value=(val.clone()) selected="selected">(val)</option>
+                            } else {
+                                <option value=(val.clone())>(val)</option>
+                            }
+                        }
+                    </select>
+                </label>
+            </div>
+            <div class="set-row">
+                <label class="set-field"><span>"Channel role"</span>
+                    <select id="setRole" aria-label="Godfather channel role">
+                        for (val, is_sel) in role_opts {
+                            if is_sel {
+                                <option value=(val.clone()) selected="selected">(val)</option>
+                            } else {
+                                <option value=(val.clone())>(val)</option>
+                            }
+                        }
+                    </select>
+                </label>
+                <label class="set-field"><span>"Chat kind"</span>
+                    <select id="setChatKind" aria-label="Godfather chat kind">
+                        for (val, is_sel) in kind_opts {
+                            if is_sel {
+                                <option value=(val.clone()) selected="selected">(val)</option>
+                            } else {
+                                <option value=(val.clone())>(val)</option>
+                            }
+                        }
+                    </select>
+                </label>
+            </div>
+            <div class="set-row">
+                <label class="set-field"><span>"Members (0 = live)"</span><input id="setMemberCount" type="number" min="0" value=(member_count) placeholder="channel members" aria-label="Godfather member count" autocomplete="off"></label>
+                <label class="set-field"><span>"Squad override (0 = members)"</span><input id="setSquadCap" type="number" min="0" value=(squad_override) placeholder="0 = members" aria-label="squad cap override" autocomplete="off"></label>
+                <label class="set-field"><span>"Lease seconds"</span><input id="setLease" type="number" min="0" value=(lease) placeholder="300" aria-label="ticket lease seconds" autocomplete="off"></label>
+            </div>
+            <label class="chip">
+                if poll {
+                    <input id="setPoll" type="checkbox" checked="checked">" poll Godfather"
+                } else {
+                    <input id="setPoll" type="checkbox">" poll Godfather"
+                }
+            </label>
+            <div class="set-actions"><button type="button" data-action="settings-save" title="Write Godfather channel, workflows, jail, and squad cap. Token is never echoed back." data-tip="Write Godfather channel, workflows, jail, and squad cap. Token is never echoed back.">"Save"</button></div>
+        </div>
+        <div class="dim">"owner POST · token never shown again · file " <kbd>"data/gsv_settings.json"</kbd></div>
+    })
+}
+
+/// Topcoat body for the `tickets` card (`boxes::ui::render_tickets`): the
+/// board intro, bench/next lines, federation, the four status tables with
+/// their claim/done/error/reclaim actions, and the scenario/create forms.
+fn tickets_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    struct TicketRow {
+        title: String,
+        id: String,
+        owner_gated: bool,
+        show_owner_kbd: bool,
+        show_claim: bool,
+        show_prog: bool,
+        show_id: bool,
+        lease_until: u64,
+        jail: String,
+    }
+    let tickets = arr(&d["tickets"]);
+    let tickets_empty = tickets.is_empty();
+    let mode = {
+        let v = s(&d["mode"]);
+        if v.is_empty() {
+            "solo".to_string()
+        } else {
+            v
+        }
+    };
+    let online_n = arr(&d["online"]).len();
+    let squad_cap = d["squad_cap"].as_u64().unwrap_or(0);
+    let bot_slot = d["bot_slot_cap"].as_u64().unwrap_or(0);
+    let bench_line = s(&d["bench"]["line"]);
+    let next_hint = s(&d["next"]["hint"]);
+    let next_tool = s(&d["next"]["tool"]);
+    let next_title = s(&d["next"]["title"]);
+    let next_id = s(&d["next"]["ticket_id"]);
+    let next_shown = !(next_hint.is_empty() && next_tool.is_empty());
+    let jail_id = {
+        let v = s(&d["jail_id"]);
+        if v.is_empty() {
+            "local".to_string()
+        } else {
+            v
+        }
+    };
+    let role = {
+        let r = s(&d["chat_role"]);
+        if r.is_empty() {
+            "local".to_string()
+        } else {
+            r
+        }
+    };
+    let federation: Vec<(String, String, String, String)> = arr(&d["federation"])
+        .iter()
+        .map(|p| {
+            (
+                s(&p["jail_id"]),
+                s(&p["actor"]),
+                s(&p["ide"]),
+                s(&p["rank_title"]),
+            )
+        })
+        .collect();
+    let env_hint = s(&d["env"]["hint"]);
+    let columns: Vec<(String, bool, Vec<TicketRow>)> = ["open", "in_progress", "done", "blocked"]
+        .iter()
+        .map(|col| {
+            let rows: Vec<TicketRow> = tickets
+                .iter()
+                .filter(|t| s(&t["status"]) == *col)
+                .map(|t| {
+                    let id = s(&t["id"]);
+                    let owner_gated = t["owner_gated"].as_bool() == Some(true);
+                    let show_owner_kbd = owner_gated && *col == "open";
+                    let show_claim = !owner_gated && *col == "open" && !id.is_empty();
+                    let show_prog = *col == "in_progress" && !id.is_empty();
+                    let show_id = !show_owner_kbd && !show_claim && !show_prog;
+                    TicketRow {
+                        title: s(&t["title"]),
+                        id,
+                        owner_gated,
+                        show_owner_kbd,
+                        show_claim,
+                        show_prog,
+                        show_id,
+                        lease_until: t["lease_until"].as_u64().unwrap_or(0),
+                        jail: s(&t["claimed_jail"]),
+                    }
+                })
+                .collect();
+            let empty = rows.is_empty();
+            (col.to_string(), empty, rows)
+        })
+        .collect();
+    let scenarios = arr(&d["scenarios"]);
+    let scenario_opts: Vec<(String, String)> = scenarios
+        .iter()
+        .map(|sc| (s(&sc["id"]), s(&sc["title"])))
+        .collect();
+    let scenario_rows: Vec<(String, String, String)> = scenarios
+        .iter()
+        .map(|sc| (s(&sc["id"]), s(&sc["title"]), s(&sc["workflow"])))
+        .collect();
+    let has_scenarios = !scenario_rows.is_empty();
+    Box::pin(view! {
+        <div class="dim">"open tickets are the board"</div>
+        <div class="dim">"hook · " <kbd>"run mcp bot hook up scenario"</kbd>" · band / plan / github"</div>
+        if bench_line.is_empty() {
+            <div class="dim">"scenario bench · " <kbd>"gsv_tickets_bench"</kbd></div>
+        } else {
+            <div class="dim">"last bench " <kbd>(bench_line)</kbd></div>
+        }
+        if next_shown {
+            <div class="dim">"next " <kbd>(next_hint)</kbd>" · " <kbd>(next_tool)</kbd>
+                if !next_title.is_empty() {
+                    " · " (next_title)
+                }
+            </div>
+        } else {
+            <div class="dim">"next · " <kbd>"gsv_tickets_next"</kbd></div>
+        }
+        if next_id.is_empty() {
+            <button type="button" data-action="tickets-next" title="Ask the board for the next MCP tool to run." data-tip="Ask the board for the next MCP tool to run.">"next action"</button>
+        } else {
+            <button type="button" data-action="tickets-next" data-ticket-id=(next_id) title="Ask the board for the next MCP tool to run." data-tip="Ask the board for the next MCP tool to run.">"next action"</button>
+        }
+        <div class="dim">"mode " <kbd>(mode)</kbd>" · role " <kbd>(role)</kbd>" · online " <kbd>(online_n)</kbd>"/"<kbd>(squad_cap)</kbd>" · jail " <kbd>(jail_id)</kbd>" · bots " <kbd>(bot_slot)</kbd></div>
+        if federation.is_empty() {
+            <div class="dim">"federation · heartbeats " <kbd>"kind:presence"</kbd>" · claims " <kbd>"kind:claim"</kbd>" · closes " <kbd>"kind:done"</kbd>" · releases " <kbd>"kind:reclaim"</kbd></div>
+        } else {
+            <div class="dim">"federation"</div>
+            <table>
+                <tr><th>"jail"</th><th>"actor"</th><th>"ide"</th><th>"rank"</th></tr>
+                for (jail, actor, ide, rank) in federation {
+                    <tr><td>(jail)</td><td>(actor)</td><td>(ide)</td><td>(rank)</td></tr>
+                }
+            </table>
+        }
+        if !env_hint.is_empty() {
+            <div class="dim">"join " <kbd>(env_hint)</kbd></div>
+        }
+        if tickets_empty {
+            (RawHtml(empty_html("tickets")))
+        }
+        for (col, empty, rows) in columns {
+            <div class="dim">(col)</div>
+            <table>
+                <tr><th>"title"</th><th>"id"</th></tr>
+                if empty {
+                    <tr><td><span class="dim">"—"</span></td><td><span class="dim">"—"</span></td></tr>
+                } else {
+                    for TicketRow { title, id, owner_gated, show_owner_kbd, show_claim, show_prog, show_id, lease_until, jail } in rows {
+                        <tr>
+                            <td>
+                                if owner_gated {
+                                    <span class="badge off" title="Owner decision required; free-lane workers cannot claim this row.">"owner-gated"</span>" " (title)" "
+                                } else {
+                                    (title)
+                                }
+                            </td>
+                            <td>
+                                if show_owner_kbd {
+                                    <kbd>"owner-gated"</kbd>
+                                }
+                                if show_claim {
+                                    <button type="button" data-action="tickets-claim" data-ticket-id=(id.clone()) title="Take this open ticket. Solo auto-claims when one worker is online." data-tip="Take this open ticket. Solo auto-claims when one worker is online.">"claim"</button>
+                                }
+                                if show_prog {
+                                    <button type="button" data-action="tickets-done" data-ticket-id=(id.clone()) title="Mark this ticket done." data-tip="Mark this ticket done.">"done"</button>" "
+                                    <button type="button" data-action="tickets-error" data-ticket-id=(id.clone()) title="Block this ticket with an error." data-tip="Block this ticket with an error.">"error"</button>" "
+                                    <button type="button" data-action="tickets-reclaim" data-ticket-id=(id.clone()) title="Release a stale lease back to open." data-tip="Release a stale lease back to open.">"reclaim"</button>" "
+                                    <span class="dim">
+                                        if lease_until == 0 {
+                                            "lease —"
+                                        } else {
+                                            "lease " <kbd>(lease_until)</kbd>
+                                        }
+                                        if !jail.is_empty() {
+                                            " · jail " <kbd>(jail)</kbd>
+                                        }
+                                    </span>
+                                }
+                                if show_id {
+                                    <kbd>(id)</kbd>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </table>
+        }
+        if has_scenarios {
+            <div class="dim">"scenarios"</div>
+            <select id="tixScenario" aria-label="scenario id" title="Scenario from ticket_scenarios.json." data-tip="Scenario from ticket_scenarios.json.">
+                for (sid, title) in scenario_opts {
+                    <option value=(sid.clone())>(if title.is_empty() { sid } else { title })</option>
+                }
+            </select>
+            <button type="button" data-action="tickets-from-scenario" data-scenario-from="select" title="Create the selected scenario's tickets on the board." data-tip="Create the selected scenario's tickets on the board.">"add"</button>
+            <button type="button" data-action="tickets-walk" data-scenario-from="select" title="Create missing rows, then claim and close them in order." data-tip="Create missing rows, then claim and close them in order.">"walk"</button>
+            <button type="button" data-action="tickets-hook" data-scenario-from="select" title="Parse the selected scenario into tickets from the catalog." data-tip="Parse the selected scenario into tickets from the catalog.">"hook"</button>
+            <table>
+                <tr><th>"id"</th><th>"title"</th><th>"workflow"</th></tr>
+                for (sid, title, wf) in scenario_rows {
+                    <tr><td>(sid)</td><td>(title)</td><td>(wf)</td></tr>
+                }
+            </table>
+        }
+        <div class="dim">"create"</div>
+        <input id="tixTitle" type="text" value="" placeholder="ticket title" aria-label="ticket title" title="Short title for a new board ticket." data-tip="Short title for a new board ticket.">
+        <input id="tixBody" type="text" value="" placeholder="body" aria-label="ticket body" title="Optional body / acceptance notes." data-tip="Optional body / acceptance notes.">
+        <input id="tixProduct" type="text" value="gsv" placeholder="product" aria-label="product" title="Registered product id (gsv, poolai, …)." data-tip="Registered product id (gsv, poolai, …).">
+        <button type="button" data-action="tickets-create" title="Add a ticket to the git JSONL board." data-tip="Add a ticket to the git JSONL board.">"Create"</button>
+        <button type="button" data-action="tickets-presence" title="Tell the board this MCP worker is online." data-tip="Tell the board this MCP worker is online.">"I'm online"</button>
+        <button type="button" data-action="tickets-walk" title="Create missing scenario tickets and walk them in order." data-tip="Create missing scenario tickets and walk them in order.">"solo walk"</button>
+        <button type="button" data-action="tickets-bench" title="Time a create+walk of abrakadabra-session." data-tip="Time a create+walk of abrakadabra-session.">"record scenario bench"</button>
+        <input id="tixHook" type="text" value="run mcp bot hook up scenario band 177" placeholder="hook phrase" aria-label="hook phrase" title="Phrase like: run mcp bot hook up scenario band 177." data-tip="Phrase like: run mcp bot hook up scenario band 177.">
+        <button type="button" data-action="tickets-hook" title="Parse a roadmap or plan into tickets." data-tip="Parse a roadmap or plan into tickets.">"hook phrase"</button>
+        <button type="button" data-action="tickets-hook" data-hook-source="github" title="Import open GitHub issues onto the board." data-tip="Import open GitHub issues onto the board.">"hook GitHub"</button>
+    })
+}
+
 /// One card body: migrated cards render as Topcoat views, the rest keeps the
 /// legacy string renderer until their own band. Every arm returns the same
 /// [`BoxView`], so the grid loop stays a single expression.
@@ -3651,6 +4082,8 @@ fn card_body<'a>(
         "ide" => ide_body(cx, wire),
         "about" => about_body(cx, wire),
         "telegram" => telegram_body(cx, wire),
+        "settings" => settings_body(cx, wire),
+        "tickets" => tickets_body(cx, wire),
         _ => Box::pin(view! { (RawHtml(legacy)) }),
     }
 }
