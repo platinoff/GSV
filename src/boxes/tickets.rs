@@ -1260,9 +1260,29 @@ fn create_with_workflow(
     workflow: &str,
     scenario: &str,
 ) -> Result<Ticket, TicketError> {
+    let mut out = create_many_with_workflow(
+        repo_root,
+        &[(title.to_string(), body.to_string())],
+        product,
+        workflow,
+        scenario,
+    )?;
+    Ok(out.remove(0))
+}
+
+/// Create every step in one board pass (one lock, one read, one write).
+fn create_many_with_workflow(
+    repo_root: &Path,
+    steps: &[(String, String)],
+    product: &str,
+    workflow: &str,
+    scenario: &str,
+) -> Result<Vec<Ticket>, TicketError> {
+    if steps.is_empty() {
+        return Ok(Vec::new());
+    }
     let _board = board_lock();
-    let title = title.trim();
-    if title.is_empty() {
+    if steps.iter().any(|(title, _)| title.trim().is_empty()) {
         return Err(TicketError::BadRequest("title required".into()));
     }
     let product = {
@@ -1278,25 +1298,29 @@ fn create_with_workflow(
     }
     let path = tickets_path(repo_root);
     let mut tickets = read_tickets(&path)?;
-    let ticket = Ticket {
-        id: new_id(),
-        ts: now_rfc3339(),
-        title: title.to_string(),
-        body: body.trim().to_string(),
-        status: "open".into(),
-        claimed_by: None,
-        product: product.to_string(),
-        workflow: workflow.trim().to_string(),
-        scenario: scenario.trim().to_string(),
-        lease_until: None,
-        claimed_jail: String::new(),
-        fm_ref: String::new(),
-        owner_gated: false,
-        extra: BTreeMap::new(),
-    };
-    tickets.push(ticket.clone());
+    let mut out = Vec::with_capacity(steps.len());
+    for (title, body) in steps {
+        let ticket = Ticket {
+            id: new_id(),
+            ts: now_rfc3339(),
+            title: title.trim().to_string(),
+            body: body.trim().to_string(),
+            status: "open".into(),
+            claimed_by: None,
+            product: product.to_string(),
+            workflow: workflow.trim().to_string(),
+            scenario: scenario.trim().to_string(),
+            lease_until: None,
+            claimed_jail: String::new(),
+            fm_ref: String::new(),
+            owner_gated: false,
+            extra: BTreeMap::new(),
+        };
+        tickets.push(ticket.clone());
+        out.push(ticket);
+    }
     write_tickets(&path, &tickets)?;
-    Ok(ticket)
+    Ok(out)
 }
 
 fn scenario_steps(sc: &TicketScenario) -> Vec<(String, String)> {
@@ -1346,17 +1370,13 @@ pub fn create_band_from_scenario(
     } else {
         product_override.trim()
     };
-    let mut out = Vec::new();
-    for (title, body) in scenario_steps(&sc) {
-        out.push(create_with_workflow(
-            repo_root,
-            &title,
-            &body,
-            product,
-            &sc.workflow,
-            &sc.id,
-        )?);
-    }
+    let out = create_many_with_workflow(
+        repo_root,
+        &scenario_steps(&sc),
+        product,
+        &sc.workflow,
+        &sc.id,
+    )?;
     if out.is_empty() {
         return Err(TicketError::BadRequest("scenario has no tickets".into()));
     }
@@ -1921,6 +1941,18 @@ pub fn claim_with(
     presence: Option<&PresenceStore>,
 ) -> Result<Ticket, TicketError> {
     let _ = reclaim_stale(repo_root, data_dir);
+    claim_no_reclaim(repo_root, data_dir, id, who, presence)
+}
+
+/// [`claim_with`] minus the board-wide stale reclaim, for callers that just
+/// reclaimed (walks). Reclaiming per row re-reads the whole board each time.
+fn claim_no_reclaim(
+    repo_root: &Path,
+    data_dir: &Path,
+    id: &str,
+    who: ClaimedBy,
+    presence: Option<&PresenceStore>,
+) -> Result<Ticket, TicketError> {
     set_status(
         repo_root,
         data_dir,
@@ -2114,11 +2146,22 @@ pub fn try_dispatch(
     presence: &PresenceStore,
     seed: u64,
 ) -> Result<Option<Ticket>, TicketError> {
+    let _ = reclaim_stale(repo_root, data_dir);
+    try_dispatch_no_reclaim(repo_root, data_dir, id, presence, seed)
+}
+
+/// [`try_dispatch`] minus the board-wide stale reclaim (walk already reclaimed).
+fn try_dispatch_no_reclaim(
+    repo_root: &Path,
+    data_dir: &Path,
+    id: &str,
+    presence: &PresenceStore,
+    seed: u64,
+) -> Result<Option<Ticket>, TicketError> {
     let file = settings::load_result(data_dir).map_err(TicketError::Io)?;
     if !settings::ticket_claim_enabled(&file) {
         return Ok(None);
     }
-    let _ = reclaim_stale(repo_root, data_dir);
     let online = online_local(presence);
     let mode = resolve_mode(&file);
     let Some(who) = pick_assignee(mode, &online, seed).map(Presence::as_claimed) else {
@@ -2408,20 +2451,22 @@ pub fn solo_walk(
     for (i, t) in open.into_iter().enumerate() {
         let (claimed, phase) = match mode {
             TicketMode::Squad => match presence {
-                Some(store) => match try_dispatch(repo_root, data_dir, &t.id, store, i as u64)? {
-                    Some(c) => (c, "assigned"),
-                    None => (
-                        claim_with(repo_root, data_dir, &t.id, who.clone(), presence)?,
-                        "claimed",
-                    ),
-                },
+                Some(store) => {
+                    match try_dispatch_no_reclaim(repo_root, data_dir, &t.id, store, i as u64)? {
+                        Some(c) => (c, "assigned"),
+                        None => (
+                            claim_no_reclaim(repo_root, data_dir, &t.id, who.clone(), presence)?,
+                            "claimed",
+                        ),
+                    }
+                }
                 None => (
-                    claim_with(repo_root, data_dir, &t.id, who.clone(), presence)?,
+                    claim_no_reclaim(repo_root, data_dir, &t.id, who.clone(), presence)?,
                     "claimed",
                 ),
             },
             TicketMode::Solo => (
-                claim_with(repo_root, data_dir, &t.id, who.clone(), presence)?,
+                claim_no_reclaim(repo_root, data_dir, &t.id, who.clone(), presence)?,
                 "claimed",
             ),
         };
