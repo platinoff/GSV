@@ -294,7 +294,7 @@
       // spinner and the grid dims immediately — the owner must see the
       // click landed instead of "nothing happened" (2026-12-19).
       const tab = e.target.closest("[data-group-tab]");
-      if (tab) {
+      if (tab && !tab.classList.contains("active")) {
         const wanted = tab.getAttribute("data-group-tab");
         document.querySelectorAll("[data-group-tab]").forEach((t) => {
           t.classList.toggle("active", t === tab);
@@ -304,7 +304,6 @@
         document.body.classList.add("group-switching");
         const status = $("groupStatus");
         if (status) status.textContent = "loading " + wanted + "…";
-        const oldGrid = $("grid");
         const done = () => {
           document.body.classList.remove("group-switching");
           document.querySelectorAll("[data-group-tab][aria-busy]").forEach((t) =>
@@ -312,20 +311,38 @@
           );
         };
         if (window.MutationObserver) {
-          const observer = new MutationObserver(() => {
+          // The Topcoat runtime morphs the shard content in place: the grid
+          // element normally survives a re-render (verified 2026-12-22), so an
+          // identity check ("grid !== oldGrid") never fired and the dim lasted
+          // the full 30 s fallback. A mutation inside the grid (or its own
+          // replacement) is the render-complete signal.
+          const observer = new MutationObserver((records) => {
             const grid = $("grid");
             const activeTab = document.querySelector("[data-group-tab].active");
             if (
-              grid &&
-              grid !== oldGrid &&
-              activeTab &&
-              activeTab.getAttribute("data-group-tab") === wanted
+              !grid ||
+              !activeTab ||
+              activeTab.getAttribute("data-group-tab") !== wanted
             ) {
+              return;
+            }
+            const landed = records.some((rec) => {
+              if (rec.target === grid || grid.contains(rec.target)) return true;
+              return Array.from(rec.addedNodes || []).some(
+                (n) => n.contains && n.contains(grid)
+              );
+            });
+            if (landed) {
               observer.disconnect();
               done();
             }
           });
-          observer.observe(document.body, { childList: true, subtree: true });
+          observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            characterData: true,
+          });
           setTimeout(() => {
             observer.disconnect();
             done();

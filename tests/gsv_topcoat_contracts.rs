@@ -781,4 +781,14 @@ async fn shell_group_switch_fast_feedback() {
     for marker in ["data-group-tab", "group-switching", "aria-busy", "loading "] {
         assert!(js.contains(marker), "chrome.js carries {marker}");
     }
+    // 2026-12-22: the dim clears on the shard's in-place morph, not on grid
+    // element identity (the runtime preserves matching elements, so the old
+    // identity check only ever cleared via the 30 s fallback timeout).
+    for marker in [
+        "records.some",
+        "grid.contains(rec.target)",
+        "activeTab.getAttribute(\"data-group-tab\") !== wanted",
+    ] {
+        assert!(js.contains(marker), "render-complete signal: {marker}");
+    }
 }
