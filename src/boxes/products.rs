@@ -84,34 +84,19 @@ fn slug_of(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn ecosystem_role(kit_root: &Path, path: &Path) -> &'static str {
-    if canon_key(kit_root) == canon_key(path) {
-        "host"
-    } else {
-        "plugin"
-    }
+/// Per-`discover` constants: the kit's canonical key and the lowercased
+/// PRODUCTS.md text. Rebuilt once per call instead of once per row.
+struct DiscoverCtx {
+    kit_key: String,
+    products_md: String,
 }
 
-fn is_nested_plugin(kit_root: &Path, path: &Path) -> bool {
-    if ecosystem_role(kit_root, path) != "plugin" {
-        return false;
-    }
-    let root = canon_key(kit_root);
-    let child = canon_key(path);
-    child.starts_with(&format!("{root}/"))
-}
-
-fn target_dir_of(path: &Path) -> String {
-    let base = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    display_path(&base.join("target"))
-}
-
-fn live_dir_of(role: &str, path: &Path) -> Option<String> {
-    if role == "host" {
-        let base = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        Some(display_path(&base.join("target/live")))
-    } else {
-        None
+fn discover_ctx(kit_root: &Path) -> DiscoverCtx {
+    DiscoverCtx {
+        kit_key: canon_key(kit_root),
+        products_md: fs::read_to_string(kit_root.join("docs/gsv/PRODUCTS.md"))
+            .unwrap_or_default()
+            .to_ascii_lowercase(),
     }
 }
 
@@ -131,11 +116,9 @@ pub fn kit_skill_leaked_into_plugins(kit_root: &Path) -> Vec<String> {
         .collect()
 }
 
-fn is_registered(kit_root: &Path, id: &str) -> bool {
-    let text = fs::read_to_string(kit_root.join("docs/gsv/PRODUCTS.md")).unwrap_or_default();
-    let needle = format!("| **{id}**");
-    text.to_ascii_lowercase()
-        .contains(&needle.to_ascii_lowercase())
+fn is_registered(ctx: &DiscoverCtx, id: &str) -> bool {
+    let needle = format!("| **{id}**").to_ascii_lowercase();
+    ctx.products_md.contains(&needle)
 }
 
 fn has_git(path: &Path) -> bool {
@@ -174,15 +157,24 @@ fn sibling_git_dirs(kit_root: &Path) -> Vec<PathBuf> {
     };
     let mut out: Vec<PathBuf> = rd
         .flatten()
+        .filter(|e| {
+            let p = e.path();
+            // file_type comes from the enumeration; only symlinks pay a stat.
+            let is_dir = match e.file_type() {
+                Ok(ft) if ft.is_symlink() => p.is_dir(),
+                Ok(ft) => ft.is_dir(),
+                Err(_) => false,
+            };
+            is_dir && has_git(&p)
+        })
         .map(|e| e.path())
-        .filter(|p| p.is_dir() && has_git(p))
         .collect();
     out.sort();
     out
 }
 
 fn push_row(
-    kit_root: &Path,
+    ctx: &DiscoverCtx,
     path: &Path,
     source: &str,
     seen: &mut HashSet<String>,
@@ -191,8 +183,11 @@ fn push_row(
     if !path.is_dir() {
         return;
     }
-    let key = canon_key(path);
-    if !seen.insert(key) {
+    // One canonicalize per row: the dedup key, display path, role/nested test
+    // and target/live dirs all reuse it (previously ~6 canonicalize calls).
+    let canon = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let key = display_path(&canon).to_lowercase();
+    if !seen.insert(key.clone()) {
         return;
     }
     let name = path
@@ -212,20 +207,21 @@ fn push_row(
     } else {
         "folder"
     };
-    let role = ecosystem_role(kit_root, path);
+    let role = if key == ctx.kit_key { "host" } else { "plugin" };
+    let nested = role == "plugin" && key.starts_with(&format!("{}/", ctx.kit_key));
     out.push(ProductRow {
-        registered: is_registered(kit_root, &id),
+        registered: is_registered(ctx, &id),
         id,
         name,
-        path: display_path(&fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())),
+        path: display_path(&canon),
         kind: kind.into(),
         source: source.into(),
         git,
         cargo,
         role: role.into(),
-        nested: is_nested_plugin(kit_root, path),
-        target_dir: target_dir_of(path),
-        live_dir: live_dir_of(role, path),
+        nested,
+        target_dir: display_path(&canon.join("target")),
+        live_dir: (role == "host").then(|| display_path(&canon.join("target/live"))),
     });
 }
 
@@ -319,15 +315,16 @@ pub fn wiring_status(root: &Path) -> String {
 }
 
 pub fn discover(kit_root: &Path) -> Vec<ProductRow> {
+    let ctx = discover_ctx(kit_root);
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for p in workspace_paths(kit_root) {
-        push_row(kit_root, &p, "workspace", &mut seen, &mut out);
+        push_row(&ctx, &p, "workspace", &mut seen, &mut out);
     }
     for p in sibling_git_dirs(kit_root) {
-        push_row(kit_root, &p, "sibling", &mut seen, &mut out);
+        push_row(&ctx, &p, "sibling", &mut seen, &mut out);
     }
-    push_row(kit_root, kit_root, "kit", &mut seen, &mut out);
+    push_row(&ctx, kit_root, "kit", &mut seen, &mut out);
     out
 }
 
