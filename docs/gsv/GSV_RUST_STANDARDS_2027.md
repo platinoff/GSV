@@ -88,7 +88,7 @@ GSV-UI-4 and default off in the plugin repos.
 | **gsv-fruttyfly** | declared (workspace) | transitive | `=0.12.1` optional, `fruttyfly-lab` | - | - | - | Topcoat wrapped |
 | **coreboard_labs_shop** | declared | transitive | `=0.12.1` optional | - | - | - | Topcoat wrapped |
 | **adoreble_wifi** | declared (workspace) | transitive | `=0.12.1` optional, `adoreble-api` | - | - | - | Topcoat wrapped |
-| **mesh-node** | declared | transitive | - | - | - | - | web surface present, Topcoat not wrapped |
+| **mesh-node** | declared | transitive | - | - | - | - | no web surface (native mesh worker agent: std + blocking reqwest) - nothing to wrap |
 
 `platinoff-profile` also appears in `cargo xtask products` but as an
 **unregistered `git`-kind** sibling: no `Cargo.toml`, so it is outside this
@@ -103,8 +103,8 @@ matrix by construction.
   it directly - the hub's hand-rolled HTTP/1 loop stays the documented exception.
 - **Topcoat:** optional in 9/15 (`gsv`, `poolai`, `linfs`, `telenetis`,
   `gsv-fruttyfly`, `coreboard_labs_shop`, `adoreble_wifi`, `sport-forcast`, and
-  `rebook` since 2026-12-22); the other web surface (`mesh-node`) waits for its
-  own wrapping band. Update 2026-12-17 (GSV-UI-4, owner option A): the GSV hub flipped
+  `rebook` since 2026-12-22); `mesh-node` has no web surface (native mesh
+  worker agent), so there is nothing to wrap there. Update 2026-12-17 (GSV-UI-4, owner option A): the GSV hub flipped
   `topcoat-ui` on by default; the plugin repos keep it default off
   until their own per-product parity band. Update 2026-12-22:
   `sport-forcast` completed its parity band and flipped `topcoat-ui` to
