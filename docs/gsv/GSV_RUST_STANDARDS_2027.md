@@ -84,7 +84,7 @@ GSV-UI-4 and default off in the plugin repos.
 | **omniroute** | declared (`omniroute-compression`) | - | - | - | - | - | no hyper in lock |
 | **rusty-engine** | transitive | - | - | - | - | - | inference engine; no hyper in lock |
 | **gsv-wgpu** | transitive | - | - | - | - | - | wasm/compute crate; no hyper in lock |
-| **sport-forcast** | declared | transitive | - | - | - | - | web surface present, Topcoat not wrapped |
+| **sport-forcast** | declared | transitive | `=0.12.1` optional, `topcoat-ui` (default off) | - | - | - | Topcoat wrapped 2026-12-22: Topcoat owns `/`+`/welcome`, axum stays for `/health`; parity tests |
 | **gsv-fruttyfly** | declared (workspace) | transitive | `=0.12.1` optional, `fruttyfly-lab` | - | - | - | Topcoat wrapped |
 | **coreboard_labs_shop** | declared | transitive | `=0.12.1` optional | - | - | - | Topcoat wrapped |
 | **adoreble_wifi** | declared (workspace) | transitive | `=0.12.1` optional, `adoreble-api` | - | - | - | Topcoat wrapped |
@@ -101,10 +101,10 @@ matrix by construction.
 - **Hyper:** transitive in 10/15 (HTTP substrate); absent in `llama-rs`,
   `orr_desktop`, `omniroute`, `rusty-engine`, `gsv-wgpu`. No product declares
   it directly - the hub's hand-rolled HTTP/1 loop stays the documented exception.
-- **Topcoat:** optional in 7/15 (`gsv`, `poolai`, `linfs`, `telenetis`,
-  `gsv-fruttyfly`, `coreboard_labs_shop`, `adoreble_wifi`); the other web
-  surfaces (`rebook`, `sport-forcast`, `mesh-node`) wait for their own wrapping
-  band. Update 2026-12-17 (GSV-UI-4, owner option A): the GSV hub flipped
+- **Topcoat:** optional in 8/15 (`gsv`, `poolai`, `linfs`, `telenetis`,
+  `gsv-fruttyfly`, `coreboard_labs_shop`, `adoreble_wifi`, `sport-forcast` since
+  2026-12-22); the other web surfaces (`rebook`, `mesh-node`) wait for their own
+  wrapping band. Update 2026-12-17 (GSV-UI-4, owner option A): the GSV hub flipped
   `topcoat-ui` on by default; the plugin repos still keep it default off
   until their own per-product parity band.
 - **Moka:** declared-optional in 1/15 (`gsv`, RS27-2 lane: `moka =0.12.16`

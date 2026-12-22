@@ -197,10 +197,11 @@ in its own GSV bands:
   cache (`14dd325`), then the busy dim cleared on the shard's in-place morph
   instead of grid identity (`9d141ec`: cold ~1.8-2.0 s, warm 223 ms, same-tab
   26 ms; previously the 30 s fallback).
-- Still open per this plan: Topcoat parity flips in the plugin repos (rebook,
-  sport-forcast and mesh-node are not wrapped; the rest keep it default off),
-  Moka stays the optional measured lane, Rig stays a sandbox in poolAI, and
-  Blaze waits for an x86_64 artifact before RS27-4 can re-open.
+- Still open per this plan: Topcoat parity flips in the plugin repos (rebook and
+  mesh-node are not wrapped; sport-forcast wrapped 2026-12-22 behind the
+  default-off feature; the rest keep it default off), Moka stays the optional
+  measured lane, Rig stays a sandbox in poolAI, and Blaze waits for an x86_64
+  artifact before RS27-4 can re-open.
 
 ## Constraints
 
