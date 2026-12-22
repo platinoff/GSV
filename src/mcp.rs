@@ -2057,8 +2057,9 @@ async fn tool_terminal(state: &AppState, args: &Value) -> Value {
     // spawn_blocking: same rule as POST /api/terminal — a long whitelisted
     // command must not park a tokio worker (the box caps execution time).
     let data_dir = state.data_dir.clone();
+    let repo_root = state.repo_root.clone();
     let resp = match tokio::task::spawn_blocking(move || {
-        let resp = terminal::run(&command);
+        let resp = terminal::run_in(&repo_root, &command);
         terminal::audit(&resp, &data_dir);
         resp
     })

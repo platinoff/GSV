@@ -5567,7 +5567,6 @@ async fn header_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
         "power-menu"
     };
     let expanded = power_val.to_string();
-    let starfield = format!("/api/vision/starfield.svg?mode={gpu_val}");
     let state = try_context::<crate::AppState>(cx).cloned();
     let (meta, trail, update_style) = match &state {
         Some(s) => {
@@ -5609,7 +5608,6 @@ async fn header_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     };
     Ok(view! {
         <header class="topcoat-header">
-            <img id="starfield" src=(starfield) alt="" aria-hidden="true" />
             <h1>"Galaxy StarWalker Vision"</h1>
             <span class="meta" role="status" aria-live="polite">(meta)</span>
             <span class="meta" role="status" aria-live="polite">(trail)</span>
@@ -5668,6 +5666,10 @@ async fn shell_page(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 <a class="skip" href="#grid">"Skip to cards"</a>
                 <div class="galaxy-backdrop" aria-hidden="true"><img id="galaxyBackdrop" src="/api/vision/galaxy.svg" alt=""></div>
                 <div class="nebula" aria-hidden="true"></div>
+                // Full-viewport starfield stays at body level, like the legacy
+                // shell: inside the header its fixed layer is confined by the
+                // header's backdrop-filter (and would paint over the cards).
+                <img id="starfield" src="/api/vision/starfield.svg?mode=fx" alt="" aria-hidden="true" />
                 rss_ticker_live()
                 header_live()
                 <div id="panelDock" class="panel-dock" aria-label="Collapsed panels — click to restore"></div>

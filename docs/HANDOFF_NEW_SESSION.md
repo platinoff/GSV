@@ -1,5 +1,10 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-22 (SubQ Windows): starfield → body level + terminal cwd pinned
+- **Хедер:** `#starfield` жив усередині `<header>`, а `backdrop-filter` хедера робить його containing block для `position:fixed` → зореполе стискалось у смугу хедера 80px і там обрізалось. Повернуто на рівень body у `shell_page` (легасі-місце); контракт пінить рівно одне зореполе **перед** хедером. GPU-кнопки лишились (бейдж/aria-pressed); mode-following у зірках прибрано разом із переносом.
+- **Термінал:** `bash -lc` спавнився без cwd → MSYS2 login-профіль робив `cd $HOME`, тож repo-relative `ls`/`cat`/cargo залежали від оточення; гейт флейкнув на `terminal_ls_absolute_path_blocked_relative_allowed`. `prepare()` тепер пінить дитину в `repo_root` + `CHERE_INVOKING=1`; `terminal::run_in` замість `run`; MCP-термінал передає `state.repo_root`.
+- Гейти банди: прогін 1 **FAIL 745.9s** (термінальний флейк → cwd-фікс вище), прогін 2 **FAIL 727.6s** (застарілий пін header-shard `mode=fx` → оновлено контракт), фінальний **PASS 589.8s** (fmt 4.7 · ratio 99.29% · deny 20.3 · clippy 8.2 · test 556.4, `RUST_TEST_THREADS=2`). Тікет `t-1797911386463625400`.
+
 ## 2026-12-22 (SubQ Windows): Topcoat 40/40 + parity-сторінки прибрано
 - Компонентизація завершена: усі **40/40** dashboard-карток через `card_body` (7 банд цього дренажу, кожна з повним `cargo xtask gate` PASS); parity-контракт 40/40; 26 topcoat + 33 UI контракти зелені.
 - Live `:9999` оновлено з поточної збірки (стара ручна збірка 19 грудня зупинена); parity-сторінки `/galaxy*` видалено, shard-ендпоінти лишились для runtime сигналів shell.

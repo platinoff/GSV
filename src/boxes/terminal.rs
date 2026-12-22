@@ -11,6 +11,7 @@
 //! guard keeps it that way if it ever joins).
 
 use std::io::Read;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -258,14 +259,33 @@ fn run_with_timeout(
     (exit, stdout, stderr)
 }
 
-/// Execute a whitelisted command via MSYS2 bash (best effort); returns stderr
-/// when bash is unavailable. Bounded by [`EXEC_TIMEOUT`].
-pub fn execute(command: &str) -> (Option<i32>, String, String) {
-    execute_with_timeout(command, EXEC_TIMEOUT)
+/// Point the child at an explicit working directory (the repo root) and keep
+/// the MSYS2 login profile from `cd`-ing to `$HOME`: without `CHERE_INVOKING`,
+/// `bash -lc` starts in `/home/<user>`, so repo-relative `ls`/`cat` and cargo
+/// runs would silently see the wrong tree.
+fn prepare(mut cmd: Command, dir: Option<&Path>) -> Command {
+    if let Some(dir) = dir {
+        cmd.current_dir(dir);
+    }
+    if cfg!(windows) {
+        cmd.env("CHERE_INVOKING", "1");
+    }
+    cmd
 }
 
-/// [`execute`] with an explicit cap (tests use a short one).
-fn execute_with_timeout(command: &str, timeout: Duration) -> (Option<i32>, String, String) {
+/// Execute a whitelisted command via MSYS2 bash (best effort), relative to
+/// `dir` when given; returns stderr when bash is unavailable. Bounded by
+/// [`EXEC_TIMEOUT`].
+pub fn execute_in(dir: Option<&Path>, command: &str) -> (Option<i32>, String, String) {
+    execute_with_timeout(dir, command, EXEC_TIMEOUT)
+}
+
+/// [`execute_in`] with an explicit cap (tests use a short one).
+fn execute_with_timeout(
+    dir: Option<&Path>,
+    command: &str,
+    timeout: Duration,
+) -> (Option<i32>, String, String) {
     // cargo via hidden terminal must not fall back to default.bash (which flashes).
     // Run cargo directly via absolute path with CREATE_NO_WINDOW, no bash involved.
     let trimmed = command.trim_start();
@@ -283,7 +303,7 @@ fn execute_with_timeout(command: &str, timeout: Duration) -> (Option<i32>, Strin
                 cmd.arg(a);
             }
         }
-        return run_with_timeout(cmd, timeout, "cargo exe not available");
+        return run_with_timeout(prepare(cmd, dir), timeout, "cargo exe not available");
     }
     let bash = if cfg!(windows) {
         "C:/msys64/usr/bin/bash.exe"
@@ -306,16 +326,16 @@ fn execute_with_timeout(command: &str, timeout: Duration) -> (Option<i32>, Strin
     } else {
         "bash not available for SLI terminal"
     };
-    run_with_timeout(cmd, timeout, unavailable)
+    run_with_timeout(prepare(cmd, dir), timeout, unavailable)
 }
 
-/// Full terminal run: validate → execute → audit → respond.
-pub fn run(command: &str) -> TerminalResponse {
+/// Full terminal run in `repo_root`: validate → execute → respond.
+pub fn run_in(repo_root: &Path, command: &str) -> TerminalResponse {
     let started = Instant::now();
     let validated = validate(command);
     let (allowed, (exit, stdout, stderr)) = match validated {
         Ok(_) => {
-            let r = execute(command);
+            let r = execute_in(Some(repo_root), command);
             (true, r)
         }
         Err(msg) => (false, (None, String::new(), msg)),
@@ -339,7 +359,7 @@ pub fn run_and_audit(
     repo_root: &std::path::Path,
     data_dir: &std::path::Path,
 ) -> TerminalResponse {
-    let resp = run(command);
+    let resp = run_in(repo_root, command);
     let mut tracker = crate::tracker::TrackerStore::load(repo_root, data_dir).unwrap_or_default();
     let status = if resp.allowed && resp.exit_code == Some(0) {
         "closed"
@@ -407,7 +427,7 @@ mod tests {
 
     #[test]
     fn run_echo_is_allowed() {
-        let resp = run("echo gsv");
+        let resp = run_in(Path::new("."), "echo gsv");
         assert!(resp.allowed);
         assert_eq!(resp.exit_code, Some(0));
         assert!(resp.stdout.contains("gsv"));
@@ -440,7 +460,8 @@ mod tests {
         // `sleep` is not whitelisted; execute_with_timeout is the raw runner
         // under run(), exercised directly with a short cap.
         let started = Instant::now();
-        let (exit, _stdout, stderr) = execute_with_timeout("sleep 30", Duration::from_millis(200));
+        let (exit, _stdout, stderr) =
+            execute_with_timeout(None, "sleep 30", Duration::from_millis(200));
         assert_eq!(exit, None);
         assert!(stderr.contains("timed out"), "{stderr}");
         assert!(
@@ -452,7 +473,7 @@ mod tests {
 
     #[test]
     fn run_injection_is_blocked_without_execution() {
-        let resp = run("echo safe; echo bad");
+        let resp = run_in(Path::new("."), "echo safe; echo bad");
         assert!(!resp.allowed);
         assert!(resp.stderr.contains("forbidden"));
     }

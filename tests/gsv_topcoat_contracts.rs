@@ -562,8 +562,8 @@ async fn topcoat_chrome_shard_follows_signals() {
 
 /// Batch 44 + chrome merge (2026-12-21): the header shard renders the
 /// health meta and the vision trail from the same wires as /api/health and
-/// /api/vision, and owns the merged chrome controls (GPU cycle, Power menu,
-/// mode-following starfield).
+/// /api/vision, and owns the merged chrome controls (GPU cycle, Power menu).
+/// The starfield is a body-level layer (2026-12-22 fix), not a header child.
 #[tokio::test]
 async fn topcoat_header_shard_renders_meta_and_trail() {
     let (app, _state) = app();
@@ -590,10 +590,13 @@ async fn topcoat_header_shard_renders_meta_and_trail() {
         "id=\"btnPower\"",
         "id=\"powerMenu\"",
         "aria-expanded=\"false\"",
-        "mode=fx",
     ] {
         assert!(page.contains(marker), "header carries {marker}: {page}");
     }
+    assert!(
+        !page.contains("id=\"starfield\""),
+        "the starfield stays a body-level layer, never a header child: {page}"
+    );
 }
 
 /// Batch 45: the assembled Topcoat shell composes the migrated chrome,
@@ -625,7 +628,9 @@ async fn topcoat_shell_composes_the_migrated_pieces() {
         "notify update",
         "loopback",
         // Chrome controls merged into header-actions (2026-12-21): one
-        // header, GPU mode group + Power menu, mode-following starfield.
+        // header with the GPU mode group + Power menu. The starfield is a
+        // body-level full-viewport layer (2026-12-22 fix): inside the
+        // backdrop-filter header its fixed layer collapsed to the header band.
         "id=\"gpuModes\"",
         "data-gpu-mode=\"fx\"",
         "id=\"btnPower\"",
@@ -642,7 +647,15 @@ async fn topcoat_shell_composes_the_migrated_pieces() {
     assert_eq!(
         page.matches("id=\"starfield\"").count(),
         1,
-        "exactly one mode-following starfield: {page}"
+        "exactly one starfield: {page}"
+    );
+    let starfield_at = page
+        .find("id=\"starfield\"")
+        .expect("shell carries a starfield");
+    let header_at = page.find("<header").expect("shell carries a header");
+    assert!(
+        starfield_at < header_at,
+        "the starfield is a body-level layer before the header, not a header child: {page}"
     );
     assert!(
         !page.contains("data-card=\"health\""),
