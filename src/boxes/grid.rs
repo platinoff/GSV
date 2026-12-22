@@ -630,30 +630,39 @@ impl GridBox {
             .map_err(|e| format!("{path}: {e}"))
     }
 
-    /// Fetch the five fleet endpoints. On any failure the previous topology is
-    /// **kept** (ALLBGP stays announced) and only `poolai_alive`/`last_error`
-    /// go stale. Persists + pushes a history entry when data changed.
-    /// Returns `Some(payload)` when the change key moved (SSE-worthy).
+    /// Fetch the five fleet endpoints **in parallel** (a down poolAI must cost
+    /// one 900 ms connect timeout, not five in a row). On any failure the
+    /// previous topology is **kept** (ALLBGP stays announced) and only
+    /// `poolai_alive`/`last_error` go stale. Persists + pushes a history entry
+    /// when data changed. Returns `Some(payload)` when the change key moved
+    /// (SSE-worthy).
     pub async fn refresh(&self) -> Option<Value> {
         let mut next = self.store.read().await.clone();
         let mut errors: Vec<String> = Vec::new();
-        match self.get_json("topology/nodes").await {
+        let (nodes, workers, vnodes, seats, status) = tokio::join!(
+            self.get_json("topology/nodes"),
+            self.get_json("workers"),
+            self.get_json("discovery/virtual-nodes"),
+            self.get_json("grid/telegram-seats"),
+            self.get_json("status"),
+        );
+        match nodes {
             Ok(v) => next.nodes = v,
             Err(e) => errors.push(e),
         }
-        match self.get_json("workers").await {
+        match workers {
             Ok(v) => next.workers = dedup_workers(&v),
             Err(e) => errors.push(e),
         }
-        match self.get_json("discovery/virtual-nodes").await {
+        match vnodes {
             Ok(v) => next.virtual_nodes = v,
             Err(e) => errors.push(e),
         }
-        match self.get_json("grid/telegram-seats").await {
+        match seats {
             Ok(v) => next.seats = v,
             Err(e) => errors.push(e),
         }
-        match self.get_json("status").await {
+        match status {
             Ok(v) => next.status = v,
             Err(e) => errors.push(e),
         }

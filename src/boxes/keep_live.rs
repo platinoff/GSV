@@ -210,6 +210,11 @@ pub fn http_get_blocking(url: &str) -> (u16, String, u64) {
     http_get_blocking_timeout(url, std::time::Duration::from_millis(1200))
 }
 
+/// Cap on the TCP connect inside [`http_get_blocking_timeout`]: a dead LAN
+/// host must not burn the whole read budget on SYN retries (the read/write
+/// timeouts stay at the caller's value for a live peer).
+const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
+
 /// [`http_get_blocking`] with an explicit timeout.
 pub fn http_get_blocking_timeout(url: &str, timeout: std::time::Duration) -> (u16, String, u64) {
     let t0 = std::time::Instant::now();
@@ -231,7 +236,7 @@ pub fn http_get_blocking_timeout(url: &str, timeout: std::time::Duration) -> (u1
         &addr
             .parse()
             .unwrap_or_else(|_| "127.0.0.1:80".parse().unwrap()),
-        timeout,
+        timeout.min(CONNECT_TIMEOUT),
     ) {
         Ok(s) => s,
         Err(_) => return (0, String::new(), t0.elapsed().as_millis() as u64),
@@ -370,6 +375,7 @@ pub async fn probe_http(url: &str) -> Probe {
     let t0 = std::time::Instant::now();
     let client = match reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(1))
+        .connect_timeout(CONNECT_TIMEOUT)
         .build()
     {
         Ok(c) => c,

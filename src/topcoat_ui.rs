@@ -468,8 +468,10 @@ fn cards_in_group(group: &str) -> Vec<&'static Card<'static>> {
 /// looked dead (SubQ Windows check, 2026-12-19). Wires now run in parallel
 /// and a switch back within the TTL reuses the last wire. The resync tick
 /// is part of the key, so Resync always refetches; the repo/data roots are
-/// part of the key so tests and other trees never share entries.
-const WIRE_CACHE_TTL: Duration = Duration::from_secs(5);
+/// part of the key so tests and other trees never share entries. 30 s (not
+/// 5 s): a full render can take seconds, so a 5 s TTL expired before the
+/// owner could switch back (measured Ops 3.0 s / All 5.2 s, 2026-12-22).
+const WIRE_CACHE_TTL: Duration = Duration::from_secs(30);
 
 type WireCacheKey = (String, String, &'static str, u64);
 type WireCacheMap = HashMap<WireCacheKey, (Instant, Option<serde_json::Value>)>;
@@ -489,6 +491,31 @@ fn wire_cache_put(key: WireCacheKey, wire: Option<serde_json::Value>) {
     if let Ok(mut guard) = wire_cache().lock() {
         guard.retain(|_, (at, _)| at.elapsed() < WIRE_CACHE_TTL);
         guard.insert(key, (Instant::now(), wire));
+    }
+}
+
+/// Rendered `(html, events)` per card, keyed exactly like the wire cache and
+/// expired with it. A wire hit still re-ran `render_card` for every box of the
+/// group (~0.6 s for Ops on the owner's box); the render is a pure function of
+/// the wire plus the static card registry, so caching it makes a switch back
+/// within the TTL assembly-only. Resync moves the tick and bypasses both.
+type RenderedCacheMap = HashMap<WireCacheKey, (Instant, (String, String))>;
+
+fn rendered_cache() -> &'static Mutex<RenderedCacheMap> {
+    static CACHE: OnceLock<Mutex<RenderedCacheMap>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn rendered_cache_get(key: &WireCacheKey) -> Option<(String, String)> {
+    let mut guard = rendered_cache().lock().ok()?;
+    guard.retain(|_, (at, _)| at.elapsed() < WIRE_CACHE_TTL);
+    guard.get(key).map(|(_, rendered)| rendered.clone())
+}
+
+fn rendered_cache_put(key: WireCacheKey, rendered: (String, String)) {
+    if let Ok(mut guard) = rendered_cache().lock() {
+        guard.retain(|_, (at, _)| at.elapsed() < WIRE_CACHE_TTL);
+        guard.insert(key, (Instant::now(), rendered));
     }
 }
 
@@ -3986,9 +4013,27 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
     }
     let mut sections = Vec::new();
     for (c, wire) in group_cards.into_iter().zip(wires) {
-        let html = match &wire {
-            Some(wire) => crate::boxes::ui::render_card(c.card, wire).unwrap_or_default(),
-            None => format!("<span class='err'>unknown card: {}</span>", c.card),
+        let cache_key = state.as_ref().map(|state| {
+            (
+                state.repo_root.to_string_lossy().into_owned(),
+                state.data_dir.to_string_lossy().into_owned(),
+                c.card,
+                tick_value,
+            )
+        });
+        let (html, events) = match cache_key.as_ref().and_then(rendered_cache_get) {
+            Some(rendered) => rendered,
+            None => {
+                let html = match &wire {
+                    Some(wire) => crate::boxes::ui::render_card(c.card, wire).unwrap_or_default(),
+                    None => format!("<span class='err'>unknown card: {}</span>", c.card),
+                };
+                let events = box_events_html(wire.as_ref());
+                if let Some(key) = cache_key {
+                    rendered_cache_put(key, (html.clone(), events.clone()));
+                }
+                (html, events)
+            }
         };
         sections.push(LiveCard {
             anchor: format!("b-{}", c.card),
@@ -4000,7 +4045,7 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
             icon: crate::boxes::guide::icon_markup(c.card),
             hint: c.hint.to_string(),
             html,
-            events: box_events_html(wire.as_ref()),
+            events,
             wire,
         });
     }

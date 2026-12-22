@@ -144,14 +144,25 @@ fn cursor_entry() -> ToolchainEntry {
     }
 }
 
-/// Build the toolchain inventory.
+/// Build the toolchain inventory. The `--version` probes are separate
+/// processes, so they run in parallel: a cold cache costs one spawn, not ten
+/// in a row on the owner's Windows box.
 pub fn build(repo_root: &Path) -> Vec<ToolchainEntry> {
+    let versions: Vec<Option<String>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = PROBES
+            .iter()
+            .map(|(tool, args)| scope.spawn(move || probe(tool, args)))
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap_or(None))
+            .collect()
+    });
     let mut entries = Vec::new();
-    for (tool, args) in PROBES {
-        let version = probe(tool, args).unwrap_or_else(|| "not-found".to_string());
+    for ((tool, _), version) in PROBES.iter().zip(versions) {
         entries.push(ToolchainEntry {
             tool: (*tool).to_string(),
-            version,
+            version: version.unwrap_or_else(|| "not-found".to_string()),
             source: "probe".to_string(),
         });
     }

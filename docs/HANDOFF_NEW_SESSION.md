@@ -1,5 +1,11 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-22 (SubQ Windows): швидкість перемикання груп
+- Виміри до (живий :9999): Ops 3.04s, All 5.18s; картки vdc 4.96 · keep-live 2.73 · health 1.45 · telegram 1.24 · toolchain 1.10 · wgpu-cluster 0.84.
+- Корені й фікси: `GridBox::refresh` робив 5 послідовних GET з таймаутом 900ms → `tokio::join!` (vdc 0.92); keep_live connect-таймаут 250ms окремо від read/write (keep-live 0.54); toolchain 10 `--version` проб паралельно (0.42); `WIRE_CACHE_TTL` 5→30s + кеш відрендереного (html, events) за тим самим ключем — Resync і далі байпасить через tick.
+- Після (тепло, dev :9998): Vision 125ms · All повтор 545ms (перший 1854ms холодний) · Ops повтор 564ms. Залишок ~0.5s = складання Topcoat-view + 40 nav-чіпів, не wire-и. Наступні підлоги: Telegram getMe (зовнішній) і 900ms таймаут poolAI коли він down.
+- Гейт **PASS 581.1s** (`RUST_TEST_THREADS=2`; test 518.3s). Тікет `t-1797913377374979800`.
+
 ## 2026-12-22 (SubQ Windows): starfield → body level + terminal cwd pinned
 - **Хедер:** `#starfield` жив усередині `<header>`, а `backdrop-filter` хедера робить його containing block для `position:fixed` → зореполе стискалось у смугу хедера 80px і там обрізалось. Повернуто на рівень body у `shell_page` (легасі-місце); контракт пінить рівно одне зореполе **перед** хедером. GPU-кнопки лишились (бейдж/aria-pressed); mode-following у зірках прибрано разом із переносом.
 - **Термінал:** `bash -lc` спавнився без cwd → MSYS2 login-профіль робив `cd $HOME`, тож repo-relative `ls`/`cat`/cargo залежали від оточення; гейт флейкнув на `terminal_ls_absolute_path_blocked_relative_allowed`. `prepare()` тепер пінить дитину в `repo_root` + `CHERE_INVOKING=1`; `terminal::run_in` замість `run`; MCP-термінал передає `state.repo_root`.
