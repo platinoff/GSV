@@ -51,11 +51,12 @@ CI was enabled 2026-12-20 after a separate owner go
 Update 2026-12-22: the GSV hub's Topcoat work continued in its own bands -
 all 40 dashboard cards componentized through `card_body`, the `/galaxy*`
 parity pages removed, and the parity-only shards/procedures retired
-(`e9d3b16`). No default changed; the per-plugin flips still wait for their
-own parity bands. Remaining Topcoat work: flip the default in the six
-wrapped-but-default-off plugins (`poolai`, `linfs`, `telenetis`,
-`gsv-fruttyfly`, `coreboard_labs_shop`, `adoreble_wifi`), one band per
-product with its own gate.
+(`e9d3b16`). The per-plugin flips run one band per product: `adoreble_wifi`
+flipped `topcoat-ui` to default on 2026-12-22 (parity contract + kept axum
+security headers, gate PASS). Remaining Topcoat work: flip the default in
+the five wrapped-but-default-off plugins (`poolai`, `linfs`, `telenetis`,
+`gsv-fruttyfly`, `coreboard_labs_shop`), one band per product with its own
+gate.
 
 ## Rules
 
@@ -73,7 +74,8 @@ Filled from each registered product's own `Cargo.toml` / `Cargo.lock`, not from
 memory. `declared` = written in a `Cargo.toml`; `transitive` = present only in
 `Cargo.lock` through another crate; `-` = absent from both; Topcoat is an
 optional feature (`topcoat-ui`) that is on by default in the GSV hub since
-GSV-UI-4 and default off in the plugin repos.
+GSV-UI-4, on by default in `sport-forcast`, `rebook` and `adoreble_wifi`
+(2026-12-22), and still default off in the remaining plugin repos.
 
 | Product (`cargo xtask products`) | Serde | Hyper | Topcoat | Moka | Rig | Blaze | UI / web note |
 |---|---|---|---|---|---|---|---|
@@ -90,7 +92,7 @@ GSV-UI-4 and default off in the plugin repos.
 | **sport-forcast** | declared | transitive | `=0.12.1` optional, `topcoat-ui` **default on** (2026-12-22) | - | - | - | Topcoat owns `/`+`/welcome`, axum stays for `/health`; parity tests; `--no-default-features` keeps legacy |
 | **gsv-fruttyfly** | declared (workspace) | transitive | `=0.12.1` optional, `fruttyfly-lab` | - | - | - | Topcoat wrapped |
 | **coreboard_labs_shop** | declared | transitive | `=0.12.1` optional | - | - | - | Topcoat wrapped |
-| **adoreble_wifi** | declared (workspace) | transitive | `=0.12.1` optional, `adoreble-api` | - | - | - | Topcoat wrapped |
+| **adoreble_wifi** | declared (workspace) | transitive | `=0.12.1` optional, `adoreble-api` **default on** (2026-12-22) | - | - | - | `/ui` on Topcoat; axum API inside `TowerRoute`; security headers kept by layer; parity tests |
 | **mesh-node** | declared | transitive | - | - | - | - | no web surface (native mesh worker agent: std + blocking reqwest) - nothing to wrap |
 
 `platinoff-profile` also appears in `cargo xtask products` but as an
@@ -110,8 +112,10 @@ matrix by construction.
   worker agent), so there is nothing to wrap there. Update 2026-12-17 (GSV-UI-4, owner option A): the GSV hub flipped
   `topcoat-ui` on by default; the plugin repos keep it default off
   until their own per-product parity band. Update 2026-12-22:
-  `sport-forcast` completed its parity band and flipped `topcoat-ui` to
-  default on (`--no-default-features` keeps the legacy axum path).
+  `sport-forcast` and `rebook` completed their parity bands and flipped
+  `topcoat-ui` to default on (`--no-default-features` keeps the legacy axum
+  path), and `adoreble_wifi` followed with `/ui` parity plus its axum
+  security headers kept on the Topcoat path.
 - **Moka:** declared-optional in 1/15 (`gsv`, RS27-2 lane: `moka =0.12.16`
   behind feature `chunk-cache-moka`, default off; update 2026-12-19, the
   2026-12-16 matrix predates the lane). 0/15 default-on / product-adopted -
