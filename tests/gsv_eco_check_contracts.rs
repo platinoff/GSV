@@ -4,7 +4,13 @@
 use std::path::PathBuf;
 
 fn fixture(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("gsv_eco_check_{tag}_{}", std::process::id()));
+    // Scratch stays inside the repo (AGENTS.md: no roaming to system temp).
+    // A temp-dir parent also makes products::discover scan hundreds of
+    // unrelated sibling entries on every report() call.
+    let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+        "target/test-scratch/eco_check_{tag}_{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("docs/gsv")).unwrap();
     std::fs::create_dir_all(d.join("docs/vision")).unwrap();

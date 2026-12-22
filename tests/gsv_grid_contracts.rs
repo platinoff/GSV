@@ -33,6 +33,41 @@ fn dead_base() -> String {
     format!("http://127.0.0.1:{port}/api/v1")
 }
 
+/// Live mock poolAI on loopback: the five fleet endpoints answer instantly, so
+/// refresh-loop tests don't pay the 900 ms down timeout per iteration.
+async fn live_base() -> String {
+    use axum::routing::get;
+    let app = axum::Router::new()
+        .route(
+            "/api/v1/topology/nodes",
+            get(|| async { axum::Json(json!({"nodes": {"n1": {}}})) }),
+        )
+        .route(
+            "/api/v1/workers",
+            get(|| async { axum::Json(json!([{"id": "w1"}])) }),
+        )
+        .route(
+            "/api/v1/discovery/virtual-nodes",
+            get(|| async { axum::Json(json!({"nodes": []})) }),
+        )
+        .route(
+            "/api/v1/grid/telegram-seats",
+            get(|| async { axum::Json(json!({"seat_limit": 5})) }),
+        )
+        .route(
+            "/api/v1/status",
+            get(|| async { axum::Json(json!({"status": "running"})) }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    format!("http://{addr}/api/v1")
+}
+
 async fn get_json(app: &axum::Router, path: &str) -> (StatusCode, Value) {
     let res = app
         .clone()
@@ -251,7 +286,7 @@ async fn grid_box_keeps_last_topology_when_poolai_down() {
 #[tokio::test]
 async fn grid_history_ring_and_change_key() {
     let dir = temp_data("ring");
-    let box_ = GridBox::with_base(&dir, &dead_base());
+    let box_ = GridBox::with_base(&dir, &live_base().await);
     for _ in 0..(HISTORY_CAP + 8) {
         box_.refresh().await;
     }
