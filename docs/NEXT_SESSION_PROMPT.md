@@ -2,9 +2,10 @@
 
 ## Промпт на 2026-12-22 (після завершення Topcoat-міграції)
 
-Reality-first: `git status`, `git branch -a`, `git log --oneline -5`, `git fetch origin` у GSV; потім `cargo xtask products --state`.
+Reality-first: `git status`, `git branch -a`, `git log --oneline -5`, `git fetch origin` у GSV; потім `cargo xtask products --state` і звір із таблицею нижче.
 
-- **Контекст:** Topcoat-компонентизація завершена 2026-12-22: усі **40/40** dashboard-карток рендеряться через `card_body` (`src/topcoat_ui.rs`), parity-контракт `shell_migrated_cards_match_the_legacy_card_routes` покриває всі. Live `:9999` задеплоєно з поточної збірки. Parity-сторінки `/galaxy*` видалено; shard-ендпоінти лишились, бо саме через них Topcoat runtime перерендерює live-shell за сигналами.
+- **Контекст:** Topcoat-компонентизація завершена 2026-12-22: усі **40/40** dashboard-карток рендеряться через `card_body` (`src/topcoat_ui.rs`), parity-контракт `shell_migrated_cards_match_the_legacy_card_routes` покриває всі. Parity-сторінки `/galaxy*` видалено; shard-ендпоінти лишились, бо саме через них Topcoat runtime перерендерює live-shell за сигналами. Live `:9999` задеплоєно з `79ea98f`, GSV `main = 79ea98f` (= origin).
+- **Сталі стани проєктів (2026-12-22, `cargo xtask products --state`):** gsv `79ea98f` · poolAI `da72c7234` (dirty 1 = owner-рядок `.gitignore`) · LinFS `3f6cdcb` · telenetis `ec2acf1` · llama-rs `169d2bb` (dirty 1 = untracked `vendor/`) · rebook `f075138` · ORR_DESKTOP `1bc82a8` · omniroute `b6347a2` (release/v3.8.50) · rusty-engine `75bc761` · gsv-fruttyfly `0ef6b23` · sport-forcast `3798780` · coreboard_labs_shop `e3efb7f` · adoreble_wifi `547edfe` · gsv-wgpu `4ca98f9` (owner-gate, без remote) · mesh-node `53bf494` (owner-gate, dirty 1) · platinoff-profile `5d81430` (не зареєстрований). Ahead/behind = нуль усюди.
 - **Черга:**
   1. Візуальна перевірка власником shell `/?group=ops|vision|sprint|studio|all`.
   2. За бажанням owner: прибрати parity-only механіку, що лишилась без сторінок (orphan shard-и `/galaxy/tickets`, `/galaxy/products`, `/galaxy/ops`, `/galaxy/create`, `/galaxy/preview`, `/galaxy/doc-preview`, `/galaxy/node-search`, `/galaxy/sprint-focus`, `/galaxy/omni`, `/galaxy/update` і `/api/topcoat/*` процедури) одним комітом після гейту.
