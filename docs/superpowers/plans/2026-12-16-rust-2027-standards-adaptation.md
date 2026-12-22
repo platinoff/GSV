@@ -249,13 +249,32 @@ Optimization queue (each item measured first, one band per product):
    on the owner's word; no code touched in this sweep.
 2. **Topcoat**: owner visual check, then TC-9d (delete the old poolAI axum UI +
    wasm UI helpers, record the wasm delta). No default flips remain.
-3. **GSV hot spots** (from the bench): `mds_report` / `solo_walk_mds` /
-   `products_tsv` / `session_walk_abrakadabra`; test suites `lib` (168.8 s),
+3. **GSV hot spots** (from the bench): `mds_report` and `products_tsv` are
+   done (three perf bands 2026-12-22 evening, see below); remaining:
+   `solo_walk_mds` / `session_walk_abrakadabra`; test suites `lib` (168.8 s),
    `gsv_grid_contracts` (66.8 s), `gsv_eco_check_contracts` (49.7 s).
 4. **RS27-2/3/4 stay parked**: Moka optional (`=0.12.16`), Rig deferred
    (0.48.0-rc.3 is an RC - not taken), Blaze blocked (aarch64-only).
 5. **Disk hygiene**: keep >= 12 GiB free; clean `target/debug/incremental`
    across trees after sweeps (freed ~3.9 GiB this session).
+
+## Perf bands 2026-12-22 evening (GSV, measured and pushed)
+
+Three bands, each: measure -> minimal fix -> `cargo xtask gate`
+(`RUST_TEST_THREADS=2`) -> one commit -> board ticket -> push. Tickets
+`t-1797969312336668700`, `t-1797970434962061100`, `t-1797971253667746400`.
+
+| Band | Commit | gsv_dev before -> after |
+|---|---|---|
+| disk scan: `DirEntry::file_type` instead of a second stat per entry | `ce92cd4` | mds_report 205.4 -> 50.0 ms/iter |
+| products discovery: one canonicalize per row, one PRODUCTS.md read | `3fe7218` | products_tsv 14.3-22.2 -> 3.5-7.9 ms/iter |
+| parallel target walk (rayon, already a dependency) | `b0a53a2` | mds_report 50.0 -> 15.9 ms/iter (205 -> 15.9 overall) |
+
+Gates: PASS 584.8 s / 489.3 s / 518.8 s. The bench is noisy (+-30 % between
+runs on this box): compare a series, not a single run. Remaining candidates:
+`solo_walk_mds` / `session_walk_abrakadabra` (claim_with re-runs
+reclaim_stale per ticket after solo_walk already reclaimed at entry) and the
+long test suites.
 
 ## Constraints
 

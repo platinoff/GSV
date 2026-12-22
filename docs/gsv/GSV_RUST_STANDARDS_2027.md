@@ -75,6 +75,13 @@ check and TC-9d (delete the old poolAI UI) when the owner asks.
 Sources read 2026-12-22: `https://crates.io/api/v1/crates/{topcoat,moka,rig-core,serde,hyper}`
 and `https://api.github.com/repos/indexable-inc/blaze/releases/latest`.
 
+Re-read 2026-12-22 evening (after the three GSV perf bands) from the same APIs:
+every row is unchanged - Topcoat 0.12.1, Moka 0.12.16, Rig 0.47.2 stable /
+0.48.0-rc.3, Serde 1.0.230, Hyper 1.13.1, Blaze v0.20261202.0 (aarch64 assets
+only). The local pin inventory across all products also matches: `topcoat
+=0.12.1` in every wrapped tree, `moka =0.12.16` optional in GSV, `rig-core
+=0.47.2` only in the poolAI sandbox. No RS27 decision changes.
+
 ## Rules
 
 - Every band is a board ticket with evidence (commands + numbers), one commit

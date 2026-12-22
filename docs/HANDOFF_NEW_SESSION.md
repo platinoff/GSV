@@ -1,5 +1,10 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-22 (SubQ Windows): три перф-банди GSV (mds scan, products discovery, parallel walk)
+- Кожна банда: вимір → мінімальний фікс → `cargo xtask gate` (`RUST_TEST_THREADS=2`) → один коміт → тікет → push. `gsv_dev` bench: mds_report **205.4 → 15.9 ms/iter** (~13×; `ce92cd4` file_type замість другого stat, `b0a53a2` паралельний walk через rayon), products_tsv **14.3–22.2 → 3.5–7.9 ms** (`3fe7218` один canonicalize на рядок + один read PRODUCTS.md).
+- Гейти: PASS 584.8 s / 489.3 s / 518.8 s (fmt/ratio/deny/clippy/test). Тікети `t-1797969312336668700`, `t-1797970434962061100`, `t-1797971253667746400` → `done`.
+- Вебресерч версій повторено ввечері (crates.io API + Blaze release API): без змін проти ранкового рефрешу; RS27-2/3/4 лишаються parked. Черга далі: `solo_walk_mds`/`session_walk` (reclaim-дублювання), owner visual check → TC-9d.
+
 ## 2026-12-22 (SubQ Windows): ecosystem speed sweep + GSV benches
 - Повний послідовний прогін по 13 деревах + owner-gate mesh-node/GSV-WGPU (після слова власника) + `cargo bench --bench gsv_dev`. Разом: **3979+ тестів passed, 0 failed**. Звіт: [`gsv/reports/ECOSYSTEM_SPEED_REPORT_2026-12-22.md`](gsv/reports/ECOSYSTEM_SPEED_REPORT_2026-12-22.md).
 - Швидкості (gate totals): gsv 893 s (test 588 холодний після disk clean; теплий record-speed 328 s) · poolai 232 · telenetis 71 · fruttyfly 71 · rebook 63 · rusty 56 · ORR 50 · adoreble 45 · LinFS 44 · llama-rs 43 · mesh-node 43 · omniroute-Rust 30 · CoreBoard 10 · sport-forcast 8.
