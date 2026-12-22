@@ -25,9 +25,8 @@
 
 Разом: **~27 хв** послідовного часу, **3979 тестів passed, 0 failed** (плюс 61 ignored).
 
-**Не запускались (чесно, з причиною):**
-- `mesh-node`, `GSV-WGPU` — owner-gate дерева без target/, «не чіпати» за каноном сесії.
-- `platinoff-profile` — не Rust-проєкт (немає Cargo.toml).
+**Спочатку не запускались, потім власник дав слово (pass 2, розділ 6):** `mesh-node` і `GSV-WGPU` (owner-gate дерева без target).
+**Досі не запускалось:** `platinoff-profile` — не Rust-проєкт (лише README + assets, немає Cargo.toml). `omniroute` TS-частина — npm/Node на цій машині за каноном не встановлений, її CI авторитет; виміряно лише Rust-workspace.
 
 ## 2. Дві відмови й їхній корінь
 
@@ -70,3 +69,54 @@ error: linking with `link.exe` failed: exit code: 1
 - `sync`: revision 516, 1261 nodes, 562 edges, 12 feed items, next PH-S3139.
 
 Уточнення про умови: gate у розділі 1 міряв холодніший стан (після `disk --clean`): test-крок 588 s. `record-speed` міряв одразу повторно, теплим: 328 s. Обидва числа чесні, але це різні умови — порівнювати з 696 s треба з цим застереженням.
+
+## 6. Другий прохід (owner-gate дерева + бенчмарки)
+
+Після слова власника прогнано раніше пропущені дерева і GSV-бенч:
+
+| Дерево | Команда | Результат | Час |
+|---|---|---|---|
+| mesh-node | `cargo test` (gnu-лейн) | **PASS** | **43 s** |
+| GSV-WGPU | `cargo test` (gnu-пін) | **FAIL — UB-баг, не інфраструктура** | 80 s |
+| GSV | `cargo bench --bench gsv_dev` | PASS | 278 s разом зі збіркою (4m26s compile) |
+
+**GSV-WGPU:** `dispatch::tests::g3_dispatch_reaches_compute_lane` панікує на UB-перевірці
+`ptr::copy_nonoverlapping` (alignment/overlap/non-null) → non-unwinding panic → abort
+`0xc0000409` (STATUS_STACK_BUFFER_OVERRUN). Це справжній дефект у безпечній на вигляд
+обгортці. Дерево owner-gate: код не чіпався, лише зафіксовано тут. Решта 20 тестів
+до нього пройшли.
+
+### GSV micro-bench (`gsv_dev`, std Instant, 20 кейсів)
+
+| Кейс | Середнє |
+|---|---|
+| `mds_report` | **415 ms/iter** (8) |
+| `solo_walk_mds` | **37.8 ms/iter** (8) |
+| `products_tsv` | **20.5 ms/iter** (8) |
+| `session_walk_abrakadabra` | 18.5 ms/iter (4) |
+| `tickets_create_claim_done` | 4.12 ms/iter (64) |
+| `scenario_band_create` | 2.93 ms/iter (16) |
+| `weights_matvec_reference` | 1.62 ms/iter (8) |
+| `mod5_coalesced_vs_naive_ranges` | 1.00 ms/iter (200) |
+| `tickets_next_action` | 696 µs/iter (10 000) |
+| `tickets_list` | 308 µs/iter (64) |
+| `disk_report` | 39.4 µs/iter (16) |
+| `hook_roadmap_band` | 7.5 µs/iter (16) |
+| `telegram_envelope` | 2.5 µs/iter |
+| `telegram_enqueue_sync` | 1.08 µs/iter |
+| `telegram_classify_inbound` | 612 ns/iter |
+| `telegram_parse_ticket` | 399 ns/iter |
+| `hook_parse_phrase` | 477 ns/iter |
+| `pick_assignee_solo/squad` | 2 ns/iter |
+
+Два A/B-сигнали всередині бенчу:
+- **MOD-1:** Belady misses=23 проти LRU=32 → 9 уникнених передач експерта: механізм варто тримати.
+- **MOD-5:** coalesced 1.98 ms проти naive 0.23 ms (**ratio 0.12×**) → coalescer ~8× повільніший на цьому паттерні; це підтверджує попереднє рішення не вмикати його (не wiring).
+
+### Ботлнеки-кандидати для оптимізації (з нових даних)
+
+1. `mds_report` 415 ms/iter і `solo_walk_mds` 37.8 ms/iter — головні повільні місця бенчу (repeated FS scan + board walk).
+2. `products_tsv` 20.5 ms/iter — сканує дерево продуктів на кожен виклик.
+3. GSV test-сюїти: lib 168.8 s · `gsv_grid_contracts` 66.8 s · `gsv_eco_check_contracts` 49.7 s.
+4. GSV-WGPU UB-баг (owner-gate, чекає слова власника).
+5. Диск: тримати ≥12 GiB, чистка `incremental` по деревах.

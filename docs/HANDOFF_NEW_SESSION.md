@@ -1,5 +1,13 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-22 (SubQ Windows): ecosystem speed sweep + GSV benches
+- Повний послідовний прогін по 13 деревах + owner-gate mesh-node/GSV-WGPU (після слова власника) + `cargo bench --bench gsv_dev`. Разом: **3979+ тестів passed, 0 failed**. Звіт: [`gsv/reports/ECOSYSTEM_SPEED_REPORT_2026-12-22.md`](gsv/reports/ECOSYSTEM_SPEED_REPORT_2026-12-22.md).
+- Швидкості (gate totals): gsv 893 s (test 588 холодний після disk clean; теплий record-speed 328 s) · poolai 232 · telenetis 71 · fruttyfly 71 · rebook 63 · rusty 56 · ORR 50 · adoreble 45 · LinFS 44 · llama-rs 43 · mesh-node 43 · omniroute-Rust 30 · CoreBoard 10 · sport-forcast 8.
+- **GSV-WGPU FAIL** (owner-gate, код не чіпався): `dispatch::tests::g3_dispatch_reaches_compute_lane` - UB-перевірка `ptr::copy_nonoverlapping` → abort `0xc0000409`. Фікс лише за словом власника.
+- adoreble_wifi/omniroute: пін `stable` → MSVC-хост і MSYS `link.exe` shadowing; gnu-лейн зелені (41.5 s / 30 s), їхні піни не мінялись.
+- Бенч-ботлнеки: mds_report 415 ms/iter · solo_walk_mds 37.8 ms · products_tsv 20.5 ms · session_walk 18.5 ms. MOD-1 Belady 23 vs LRU 32 (тримати) · MOD-5 0.12x (не вмикати).
+- speed_index оновлено (`record-speed` 328 s), `record-rust` 0 warnings, `sync` rev 516 (next PH-S3139). Диск: S: був 100% → clean 31G → після sweep чистка incremental тримає ~14G.
+
 ## 2026-12-22 (SubQ Windows): RS27 research refresh — версії актуальні, далі visual check + TC-9d
 - Шість Topcoat parity flips закрито 2026-12-22: adoreble_wifi `de9ddb3` · gsv-fruttyfly `d9113f1` · coreboard_labs_shop `f35032e` · LinFS `12d28da` · telenetis `a804224` · poolAI `a3a3ea0f0`; poolAI CI run `51103909721` **success** (ubuntu 41m, windows 2h5m).
 - Живий ресерч версій 2026-12-22 (crates.io API + Blaze release API; таблиця в [`gsv/GSV_RUST_STANDARDS_2027.md`](gsv/GSV_RUST_STANDARDS_2027.md) §Live version check): Topcoat **0.12.1** і Moka **0.12.16** — останні; Rig **0.47.2** stable / **0.48.0-rc.3** — лишається defer; Serde **1.0.230** (1.0.229 yanked), Hyper **1.13.1**; Blaze **v0.20261202.0** досі aarch64-only → **RS27-4 blocked**. Жодне RS27-рішення не змінилось.

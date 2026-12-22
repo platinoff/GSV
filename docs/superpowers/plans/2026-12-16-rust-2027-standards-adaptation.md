@@ -218,6 +218,45 @@ Re-read upstream on 2026-12-22 (crates.io API + Blaze release API; full table in
 
 The RS27 owner decisions do not change. The only Topcoat work left is the owner visual check and TC-9d (delete the old poolAI UI).
 
+## Speed sweep 2026-12-22 (ecosystem tests + benches, no code change)
+
+One sequential pass over the steady-state trees (full report:
+[`../../gsv/reports/ECOSYSTEM_SPEED_REPORT_2026-12-22.md`](../../gsv/reports/ECOSYSTEM_SPEED_REPORT_2026-12-22.md)),
+plus the owner-gate trees after the owner's word. 3979+ tests passed, 0 failed;
+`mesh-node` 43 s PASS; `GSV-WGPU` fails on a real UB bug (below).
+
+Two trees pin the host-agnostic `channel = "stable"` (`adoreble_wifi`,
+`omniroute`) and therefore built for the MSVC host, where MSYS2's coreutils
+`link.exe` shadows the MSVC linker (`link: missing operand`, rust-lang/cargo#3687).
+Re-run green in the `stable-x86_64-pc-windows-gnu` lane (41.5 s / 30 s); no repo
+pin was changed - their CI is msvc.
+
+Measured walls (gate totals): gsv 893 s (test 588 s cold, 328 s warm via
+`record-speed`), poolai 232 s, telenetis 71, gsv-fruttyfly 71, rebook 63,
+rusty-engine 56, ORR_DESKTOP 50, adoreble_wifi 45, LinFS 44, llama-rs 43,
+omniroute Rust 30, CoreBoard 10, sport-forcast 8, mesh-node 43.
+
+GSV micro-bench (`cargo bench --bench gsv_dev`) slowest cases: `mds_report`
+415 ms/iter, `solo_walk_mds` 37.8 ms, `products_tsv` 20.5 ms,
+`session_walk_abrakadabra` 18.5 ms, `tickets_create_claim_done` 4.12 ms.
+Two A/B signals: MOD-1 Belady 23 misses vs LRU 32 (9 avoided - keep);
+MOD-5 coalesced 1.98 ms vs naive 0.23 ms (0.12x - keep the coalescer unwired).
+
+Optimization queue (each item measured first, one band per product):
+
+1. **GSV-WGPU UB bug** (owner-gate): `dispatch::tests::g3_dispatch_reaches_compute_lane`
+   aborts on the `ptr::copy_nonoverlapping` precondition (0xc0000409). Fix only
+   on the owner's word; no code touched in this sweep.
+2. **Topcoat**: owner visual check, then TC-9d (delete the old poolAI axum UI +
+   wasm UI helpers, record the wasm delta). No default flips remain.
+3. **GSV hot spots** (from the bench): `mds_report` / `solo_walk_mds` /
+   `products_tsv` / `session_walk_abrakadabra`; test suites `lib` (168.8 s),
+   `gsv_grid_contracts` (66.8 s), `gsv_eco_check_contracts` (49.7 s).
+4. **RS27-2/3/4 stay parked**: Moka optional (`=0.12.16`), Rig deferred
+   (0.48.0-rc.3 is an RC - not taken), Blaze blocked (aarch64-only).
+5. **Disk hygiene**: keep >= 12 GiB free; clean `target/debug/incremental`
+   across trees after sweeps (freed ~3.9 GiB this session).
+
 ## Constraints
 
 - One product per band, one commit, evidence numbers in the ticket.

@@ -1,5 +1,25 @@
 # Промпт наступної сесії (GSV)
 
+## Промпт на наступну сесію (оновлено 2026-12-22 пізній вечір: ecosystem speed sweep + GSV benches)
+
+Reality-first: у GSV `git fetch origin` → `git status -sb` → `git log --oneline -5`, потім `cargo xtask products --state` і звір зі списком нижче. S0: `df -h /s` (мін 12G вільно; інакше `cargo xtask disk --clean` + чистка `target/debug/incremental` по деревах).
+
+- **Контекст:** ця сесія (SubQ Windows) - повний послідовний прогін тестів/гейтів по екосистемі + бенчі. Результат: **3979+ тестів passed, 0 failed**; mesh-node 43 s PASS; **GSV-WGPU FAIL** - справжній UB у `dispatch::tests::g3_dispatch_reaches_compute_lane` (`ptr::copy_nonoverlapping` precondition → abort `0xc0000409`; owner-gate, код не чіпався); adoreble_wifi та omniroute-Rust зелені лише в gnu-лейні (їхній пін `stable` = MSVC-хост, а MSYS `link.exe` перекриває MSVC-лінкер). Звіт: [`gsv/reports/ECOSYSTEM_SPEED_REPORT_2026-12-22.md`](gsv/reports/ECOSYSTEM_SPEED_REPORT_2026-12-22.md).
+- **Швидкості (gate totals):** gsv 893 s (test 588 s холодний після disk clean; теплий `record-speed` 328 s) · poolai 232 s · telenetis 71 · gsv-fruttyfly 71 · rebook 63 · rusty-engine 56 · ORR_DESKTOP 50 · adoreble_wifi 45 · LinFS 44 · llama-rs 43 · mesh-node 43 · omniroute-Rust 30 · CoreBoard 10 · sport-forcast 8.
+- **Бенч-ботлнеки (`gsv_dev`):** mds_report 415 ms/iter · solo_walk_mds 37.8 ms · products_tsv 20.5 ms · session_walk_abrakadabra 18.5 ms · tickets_create_claim_done 4.12 ms. MOD-1 Belady 23 проти LRU 32 (9 уникнених, тримати) · MOD-5 coalesced 1.98 ms проти naive 0.23 ms (0.12x, НЕ вмикати). Найдовші test-сюїти: lib 168.8 s · gsv_grid_contracts 66.8 s · gsv_eco_check_contracts 49.7 s.
+- **Сталі стани (2026-12-22, `cargo xtask products --state`; перед стартом перезвірити):** gsv `f471312` (цей docs-коміт ляже поверх) · poolAI `a3a3ea0f0` (dirty 1 = owner `.gitignore`) · LinFS `12d28da` · telenetis `a804224` · llama-rs `169d2bb` (dirty 1 = untracked `vendor/`) · rebook `706435e` · ORR_DESKTOP `1bc82a8` · omniroute `b6347a2` (release/v3.8.50) · rusty-engine `75bc761` · GSV-WGPU `4ca98f9` (owner-gate, без remote) · sport-forcast `ee4d9df` · gsv-fruttyfly `d9113f1` · coreboard_labs_shop `f35032e` · adoreble_wifi `de9ddb3` · mesh-node `53bf494` (owner-gate, dirty 1 = owner untracked файл) · platinoff-profile `5d81430` (не зареєстрований). Ahead/behind нуль.
+- **Черга (виконувати зверху вниз):**
+  1. **Owner check (не агент):** візуальна перевірка shell `/?group=ops|vision|sprint|studio|all` і Topcoat-сторінок продуктів (sport-forcast `:9741`, rebook `:8090`, adoreble `:9770/ui`, gsv-fruttyfly `:9781`, telenetis `:9800/board`, poolAI `/ui/*`, coreboard/LinFS у їхніх конфігах).
+  2. **TC-9d (лише після п.1 і слова власника):** видалити старий poolAI axum UI + browser wasm UI helpers (`poolai-ui-core`), перенести/видалити його тести, записати wasm-delta; один коміт у poolAI + тікет. План: poolAI TC-9 / [`superpowers/plans/2026-12-15-topcoat-default-ui-switch.md`](superpowers/plans/2026-12-15-topcoat-default-ui-switch.md).
+  3. **GSV-WGPU UB (owner-gate, лише за словом власника):** `dispatch::tests::g3_dispatch_reaches_compute_lane` - знайти overlap/alignment у `ptr::copy_nonoverlapping`, мінімальний фікс, `cargo test`, один коміт у GSV-WGPU.
+  4. **Оптимізаційні кандидати (спершу вимір, потім мінімальний фікс; кожен окремою бандою):** `mds_report` / `solo_walk_mds` / `products_tsv` / `session_walk_abrakadabra`; GSV test-сюїти lib/grid/eco.
+  5. **poolAI CI:** нові пуші - стежити; флейк лікувати спільним lock/актуальними даними, не послабленням.
+  6. **RS27-2/3/4 не чіпати, доки блокери стоять:** Moka - optional (0.12.16 актуальна), Rig - лише коли з'явиться agentic tool-calling (**0.48.0-rc.3 не брати**), Blaze - лише коли є x86_64 артефакт, тоді RS27-4.
+  7. **omniroute CI (owner-gated):** `TS2307` на `@huggingface/transformers`; брати лише за словом власника.
+  8. **Owner-gated рядки - лише за словом власника:** UIX-8.1, telenetis license, rebook genpdf, TLS/mkcert, API keys, ORR MPL, poolAI `:8091` (ECO-8.4).
+- **Канон 2027 перед код-бандою:** [`gsv/GSV_RUST_STANDARDS_2027.md`](gsv/GSV_RUST_STANDARDS_2027.md) + план [`superpowers/plans/2026-12-16-rust-2027-standards-adaptation.md`](superpowers/plans/2026-12-16-rust-2027-standards-adaptation.md). Rust-first 95-100% (stretch 96), Topcoat - дефолт UI, npm/Node не використовуються. Кожна банда: вимір → minimal fix → `cargo xtask gate` (`RUST_TEST_THREADS=2`) → один коміт → тікет → push (Linux CI).
+- **Не чіпати:** owner-рядки (poolAI `.gitignore`, llama-rs `vendor/`, mesh-node untracked файл), `data/*`, `.env*`, ключі; `git add -A` заборонено; без vbs/HKCU Run.
+
 ## Промпт на наступну сесію (оновлено 2026-12-22 ввечері: RS27 research refresh - версії актуальні, далі TC-9d)
 
 Reality-first: у GSV `git fetch origin` → `git status -sb` → `git log --oneline -5`, потім `cargo xtask products --state` і звір зі списком нижче. S0: `df -h /s` (мін 12G вільно; інакше `cargo xtask disk --clean`).
