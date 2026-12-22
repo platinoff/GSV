@@ -5,7 +5,8 @@
 - Фікси: `GridBox::refresh_if_stale` (30s = 3 фонові тіки) у vdc card wire замість примусового `refresh` — `/api/grid` і MCP `gsv_grid fresh=true` далі примусові; Telegram identity (`getMe`+`getChat`) у 300s кеші, ключ = sha256(token+channel) (сам токен не зберігається), member count/role лишаються per-request; 40 nav-чіпів у `OnceLock` (чисті registry+guide дані, перебудовувались на кожен grid-shard).
 - Після (dev `:9998`, та сама debug-збірка): vdc **0.009s** warm, telegram **0.49s** warm, Ops 76ms / All 88ms / Studio 25ms warm. Лишається: `getChatMemberCount`+`getChatMember` на telegram-рендер і ~0.5s Topcoat-view складання (на живій debug-збірці вже ~80–100ms).
 - Гейт **PASS 426.9s** (fmt 5.7 · ratio 99.26% stretch-96 · deny 20.6 · clippy 42.0 · test 358.5, `RUST_TEST_THREADS=2`). Тікет `t-1797945551179502100`.
-- Деплой: live `:9999` перезапущено на цій збірці ручним swap-ом (`target/live/gsv-server.exe.bak-prev` = попередня копія; watchdog/supervisor не запущені, тож `POST /api/update/apply` лишав би хаб мертвим). `/api/health` 200.
+- Деплой: live `:9999` перезапущено на цій збірці ручним swap-ом (`target/live/gsv-server.exe.bak-prev` = попередня копія; watchdog/supervisor не запущені, тож `POST /api/update/apply` лишав би хаб мертвим). `/api/health` 200; live warm після swap: vdc 0.009s · telegram 0.66s · Ops 74ms · All 118ms.
+- **Рестарт live ТІЛЬКИ з `--host 192.168.2.238 --allow-lan`**: без `--host` сервер біндиться на `127.0.0.1:9999`, який тримає svchost-портпроксі (iphlpsvc) → `AddrInUse` (10048), і хаб лежить; відкат тим самим шляхом теж не займає порт. Перший swap у цій банди зловив саме це — піднято вручну з `--host`.
 
 ## 2026-12-22 (SubQ Windows): швидкість перемикання груп
 - Виміри до (живий :9999): Ops 3.04s, All 5.18s; картки vdc 4.96 · keep-live 2.73 · health 1.45 · telegram 1.24 · toolchain 1.10 · wgpu-cluster 0.84.
