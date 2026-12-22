@@ -56,9 +56,10 @@ flipped `topcoat-ui` to default on 2026-12-22 (parity contract + kept axum
 security headers, gate PASS); `gsv-fruttyfly` followed the same day (parity
 contract, `lang` kept), then `coreboard_labs_shop` (static-page parity +
 axum pass-through) and `linfs` (page parity + axum pass-through); `telenetis`
-followed (board parity, `no-store` + body class kept). Remaining Topcoat
-work: flip the default in the last wrapped-but-default-off plugin (`poolai`),
-one band with its own gate.
+followed (board parity, `no-store` + body class kept); `poolai` closed the
+queue (`topcoat-ui` default, `cargo gate` PASS, full `test-ci` on CI). All
+wrapped products are now default on; next Topcoat work is the owner visual
+check and TC-9d (delete the old poolAI UI) when the owner asks.
 
 ## Rules
 
@@ -76,14 +77,14 @@ Filled from each registered product's own `Cargo.toml` / `Cargo.lock`, not from
 memory. `declared` = written in a `Cargo.toml`; `transitive` = present only in
 `Cargo.lock` through another crate; `-` = absent from both; Topcoat is an
 optional feature (`topcoat-ui`) that is on by default in the GSV hub since
-GSV-UI-4, on by default in `sport-forcast`, `rebook`, `adoreble_wifi`,
-`gsv-fruttyfly`, `coreboard_labs_shop`, `linfs` and `telenetis` (2026-12-22),
-and still default off in the remaining plugin repos.
+GSV-UI-4 and, since 2026-12-22, in every wrapped plugin product
+(`sport-forcast`, `rebook`, `adoreble_wifi`, `gsv-fruttyfly`,
+`coreboard_labs_shop`, `linfs`, `telenetis`, `poolai`).
 
 | Product (`cargo xtask products`) | Serde | Hyper | Topcoat | Moka | Rig | Blaze | UI / web note |
 |---|---|---|---|---|---|---|---|
 | **gsv** (host) | declared | transitive | `=0.12.1`, `topcoat-ui` default | declared-optional `=0.12.16`, `chunk-cache-moka` (RS27-2) | - | - | hub UI; Topcoat is the hub root + axum fallback (GSV-UI-4) |
-| **poolai** | declared | transitive | `=0.12.1` optional, `topcoat-ui` | - | sandbox only (`crates/poolai-rig-sandbox`, `=0.47.2`, no production wiring) | - | Topcoat shell + pages (TC-9) |
+| **poolai** | declared | transitive | `=0.12.1` optional, `topcoat-ui` **default on** (2026-12-22) | - | sandbox only (`crates/poolai-rig-sandbox`, `=0.47.2`, no production wiring) | - | Topcoat shell + 11 read-only pages + guarded writes (TC-9); axum fallback via `--no-default-features` |
 | **linfs** | declared | transitive | `=0.12.1` optional, `linfs-mount` **default on** (2026-12-22) | - | - | - | `/` on Topcoat; axum fallback API inside `TowerRoute`; parity tests |
 | **telenetis** | declared | transitive | `=0.12.1` optional **default on** (2026-12-22) | - | - | - | `/board` on Topcoat; axum app inside `TowerRoute` (RemoteAddr bridge); parity tests |
 | **llama-rs** | declared | - | - | - | - | - | no hyper in lock -> no axum web surface |
@@ -122,7 +123,8 @@ matrix by construction.
   (root `/` parity, `lang` kept), and `coreboard_labs_shop` closed the batch
   (static-page parity + axum pass-through); `linfs` flipped too (page parity +
   axum pass-through), and `telenetis` kept its board contract (`no-store`,
-  body class) on the Topcoat path.
+  body class) on the Topcoat path; `poolai` flipped last (TC-9c, `cargo gate`
+  PASS, full `test-ci` on CI).
 - **Moka:** declared-optional in 1/15 (`gsv`, RS27-2 lane: `moka =0.12.16`
   behind feature `chunk-cache-moka`, default off; update 2026-12-19, the
   2026-12-16 matrix predates the lane). 0/15 default-on / product-adopted -
