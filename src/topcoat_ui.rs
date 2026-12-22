@@ -2673,6 +2673,653 @@ fn mds_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
     })
 }
 
+fn format_number(n: u64) -> String {
+    let mut s = n.to_string();
+    let mut i = s.len();
+    while i > 3 {
+        i -= 3;
+        s.insert(i, ',');
+    }
+    s
+}
+
+/// Topcoat body for the `omni` card (`boxes::ui::render_omni`): routing line,
+/// account mismatch guard, recommended chips, and the provider/model tables.
+fn omni_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let providers = arr(&d["providers"]);
+    let models = arr(&d["models"]);
+    let rec = arr(&d["recommended"]);
+    let default_provider = s(&d["routing"]["default_provider"]);
+    let has_default = !default_provider.is_empty();
+    let researched_at = s(&d["researched_at"]);
+    let selected = s(&d["selected_product"]);
+    let account = s(&d["account_product"]);
+    let mismatch_html = if !selected.is_empty() && selected != account && selected != "gsv" {
+        let acc = if account.is_empty() { "gsv" } else { &account };
+        err_html(&format!(
+            "OmniRouter keys are {acc} data/omni.toml — not {selected} account"
+        ))
+    } else {
+        String::new()
+    };
+    let has_mismatch = !mismatch_html.is_empty();
+    let unavailable_html = err_html("omni unavailable");
+    let rec_bit = {
+        let ids: Vec<String> = rec.iter().map(|m| s(&m["id"])).collect();
+        if ids.is_empty() {
+            "—".to_string()
+        } else {
+            ids.join(" ")
+        }
+    };
+    let provider_rows: Vec<(String, String, bool, bool, String, String)> = providers
+        .iter()
+        .map(|p| {
+            let q = &p["quota"];
+            let rpm = q["rpm"]
+                .as_u64()
+                .map(|n| format!("{n}rpm"))
+                .unwrap_or_default();
+            let cool = q["cooldown_secs"].as_u64().unwrap_or(0);
+            let free = p["free"].as_bool().unwrap_or(false);
+            let quota = if cool > 0 {
+                format!("wait {cool}s")
+            } else if free {
+                format!("free {rpm}")
+            } else {
+                rpm
+            };
+            (
+                s(&p["id"]),
+                s(&p["name"]),
+                p["enabled"].as_bool().unwrap_or(false),
+                p["key_set"].as_bool().unwrap_or(false),
+                s(&p["base_url"]),
+                quota,
+            )
+        })
+        .collect();
+    let providers_n = providers.len();
+    let model_rows: Vec<(String, String, String, String, String, String, String)> = models
+        .iter()
+        .map(|m| {
+            let ctx = m["context_window"]
+                .as_u64()
+                .map(format_number)
+                .unwrap_or_else(|| "varies".to_string());
+            let out_max = m["max_output"]
+                .as_u64()
+                .map(format_number)
+                .unwrap_or_else(|| "varies".to_string());
+            let mut tags = Vec::new();
+            if m["rust"].as_bool().unwrap_or(false) {
+                tags.push("rs");
+            }
+            if m["web"].as_bool().unwrap_or(false) {
+                tags.push("web");
+            }
+            (
+                s(&m["id"]),
+                s(&m["provider"]),
+                ctx,
+                out_max,
+                if m["free"].as_bool().unwrap_or(false) {
+                    "free".to_string()
+                } else {
+                    String::new()
+                },
+                if m["recommended"].as_bool().unwrap_or(false) {
+                    "★".to_string()
+                } else {
+                    String::new()
+                },
+                tags.join(" "),
+            )
+        })
+        .collect();
+    let models_n = models.len();
+    Box::pin(view! {
+        <div class="dim">"providers " (providers_n)" · models " (models_n)" · default " <kbd>(default_provider)</kbd>" · research " (researched_at)</div>
+        if has_mismatch {
+            (RawHtml(mismatch_html))
+        }
+        if !has_default {
+            (RawHtml(unavailable_html))
+        }
+        if has_default {
+            <div style="margin-top:6px">"recommended: " (rec_bit)</div>
+            <details style="margin-top:6px">
+                <summary>"Providers (" (providers_n)")"</summary>
+                <table>
+                    <tr><th>"id"</th><th>"name"</th><th>"state"</th><th>"key"</th><th>"base_url"</th><th>"quota"</th></tr>
+                    for (id, name, enabled, key_set, base_url, quota) in provider_rows {
+                        <tr>
+                            <td><kbd>(id)</kbd></td>
+                            <td>(name)</td>
+                            <td>
+                                if enabled {
+                                    <span class="ok">"on"</span>
+                                } else {
+                                    <span class="err">"off"</span>
+                                }
+                            </td>
+                            <td>
+                                if key_set {
+                                    <span class="ok">"key"</span>
+                                } else {
+                                    <span class="dim">"no key"</span>
+                                }
+                            </td>
+                            <td><span class="dim">(base_url)</span></td>
+                            <td>(quota)</td>
+                        </tr>
+                    }
+                </table>
+            </details>
+            <details style="margin-top:6px">
+                <summary>"Models (" (models_n)")"</summary>
+                <table>
+                    <tr><th>"id"</th><th>"provider"</th><th>"ctx"</th><th>"out"</th><th>""</th><th>""</th><th>"fit"</th></tr>
+                    for (id, provider, ctx, out_max, free, recommended, tags) in model_rows {
+                        <tr>
+                            <td><kbd>(id)</kbd></td>
+                            <td>(provider)</td>
+                            <td>(ctx)</td>
+                            <td>(out_max)</td>
+                            <td>(free)</td>
+                            <td><span class="ok">(recommended)</span></td>
+                            <td>(tags)</td>
+                        </tr>
+                    }
+                </table>
+            </details>
+        }
+    })
+}
+
+/// Topcoat body for the `usage` card (`boxes::ui::render_usage`): the token
+/// counter line, the per-session table, and the OmniRoute rollup.
+fn usage_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let sessions = arr(&d["sessions"]);
+    let prompt = d["process"]["prompt_tokens"].as_u64().unwrap_or(0);
+    let completion = d["process"]["completion_tokens"].as_u64().unwrap_or(0);
+    let total = d["process"]["total_tokens"].as_u64().unwrap_or(0);
+    let requests = d["process"]["requests"].as_u64().unwrap_or(0);
+    let or_ok = d["omniroute"]["ok"].as_bool().unwrap_or(false);
+    if sessions.is_empty() && total == 0 && !or_ok {
+        return Box::pin(view! { (RawHtml(empty_html("usage"))) });
+    }
+    let rows: Vec<(String, String, String, String, String, String)> = sessions
+        .iter()
+        .map(|row| {
+            (
+                s(&row["session"]),
+                s(&row["source"]),
+                format_number(row["requests"].as_u64().unwrap_or(0)),
+                format_number(row["prompt_tokens"].as_u64().unwrap_or(0)),
+                format_number(row["completion_tokens"].as_u64().unwrap_or(0)),
+                format_number(row["total_tokens"].as_u64().unwrap_or(0)),
+            )
+        })
+        .collect();
+    let or = &d["omniroute"];
+    let or_err = s(&or["error"]);
+    let or_total = or["total_tokens"].as_u64().unwrap_or(0);
+    let or_shown = or_ok || !or_err.is_empty() || or_total > 0;
+    let or_base = s(&or["base_url"]);
+    let or_req = format_number(or["requests"].as_u64().unwrap_or(0));
+    let or_tokens = format_number(or_total);
+    Box::pin(view! {
+        <div class="dim">"session tokens · requests " <kbd>(format_number(requests))</kbd>" · prompt " <kbd>(format_number(prompt))</kbd>" · completion " <kbd>(format_number(completion))</kbd>" · total " <kbd>(format_number(total))</kbd></div>
+        if !rows.is_empty() {
+            <table>
+                <tr><th>"session"</th><th>"source"</th><th>"req"</th><th>"prompt"</th><th>"completion"</th><th>"total"</th></tr>
+                for (session, source, req, prompt, completion, total) in rows {
+                    <tr><td>(session)</td><td>(source)</td><td>(req)</td><td>(prompt)</td><td>(completion)</td><td>(total)</td></tr>
+                }
+            </table>
+        }
+        if or_shown {
+            <div class="dim">"omniroute " <kbd>(or_base)</kbd>" · req " <kbd>(or_req)</kbd>" · tokens " <kbd>(or_tokens)</kbd></div>
+        }
+    })
+}
+
+/// Topcoat body for the `keep-live` card (`boxes::ui::render_keep_live`): the
+/// fail-open line, the OmniRoute policy line, the hint, and the peer table.
+fn keep_live_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{empty_html, err_html, not_ok};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    if d.get("gsv").is_none() && d.get("telenetis").is_none() {
+        return Box::pin(view! { (RawHtml(empty_html("keep-live"))) });
+    }
+    let mut rows: Vec<(String, bool, String, String, String, String)> = Vec::new();
+    for key in ["gsv", "telenetis", "llama_rs", "rusty", "omniroute"] {
+        let e = &d[key];
+        if e.is_null() {
+            continue;
+        }
+        let latency = e["latency_ms"].as_u64().map(|ms| format!("{ms} ms"));
+        let uptime = e["uptime_secs"].as_u64().map(|s| format!("{s} s"));
+        rows.push((
+            key.to_string(),
+            e["alive"].as_bool().unwrap_or(false),
+            e["url"].as_str().unwrap_or("").to_string(),
+            e["version"].as_str().unwrap_or("").to_string(),
+            latency.unwrap_or_else(|| "—".into()),
+            uptime.unwrap_or_else(|| "—".into()),
+        ));
+    }
+    if rows.is_empty() {
+        return Box::pin(view! { (RawHtml(empty_html("keep-live"))) });
+    }
+    let hint = d["hint"].as_str().unwrap_or("").to_string();
+    let policy_down = d["omniroute_policy"].as_str() == Some("down");
+    Box::pin(view! {
+        <div class="dim">"keep-live 5 peers · fail-open (ok stays true)"</div>
+        if policy_down {
+            <div class="dim">"OmniRoute " <kbd>"policy-down"</kbd>" · do not start"</div>
+        }
+        if !hint.is_empty() {
+            <div class="dim">"hint: " (hint)</div>
+        }
+        <table>
+            <tr><th>"peer"</th><th>"alive"</th><th>"url"</th><th>"version"</th><th>"latency"</th><th>"uptime"</th></tr>
+            for (peer, alive, url, version, latency, uptime) in rows {
+                <tr>
+                    <td>(peer)</td>
+                    <td>
+                        if alive {
+                            <span class="ok">"true"</span>
+                        } else {
+                            <span class="dim">"false"</span>
+                        }
+                    </td>
+                    <td>(if url.is_empty() { "—".to_string() } else { url })</td>
+                    <td>(if version.is_empty() { "—".to_string() } else { version })</td>
+                    <td>(latency)</td>
+                    <td>(uptime)</td>
+                </tr>
+            }
+        </table>
+    })
+}
+
+/// Topcoat body for the `vdc` card (`boxes::ui::render_vdc`): the Virtual-DC
+/// header lines (poolAI pill, edge proxy, apk, stale), topology / tier / seat
+/// tables, and the health-history dots.
+fn vdc_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let counts = &d["counts"];
+    let cap_rows_raw = arr(&d["capacity"]["rows"]);
+    let plan = &d["plan"];
+    let plan_rows_raw = arr(&plan["rows"]);
+    let browser_raw = arr(&plan["browser_peers"]);
+    let history_raw = arr(&d["history"]);
+    let edge_ok = d["edge_proxy"]["ok"].as_bool() == Some(true);
+    let apk_wifi = d["apk"]["wifi_debug"].as_bool() == Some(true);
+    if cap_rows_raw.is_empty()
+        && plan_rows_raw.is_empty()
+        && browser_raw.is_empty()
+        && history_raw.is_empty()
+        && !edge_ok
+        && !apk_wifi
+    {
+        return Box::pin(view! { (RawHtml(empty_html("vdc"))) });
+    }
+    let poolai_alive = d["poolai_alive"].as_bool().unwrap_or(false);
+    let nodes = counts["nodes"].as_u64().unwrap_or(0);
+    let workers = counts["workers"].as_u64().unwrap_or(0);
+    let virtual_nodes = counts["virtual_nodes"].as_u64().unwrap_or(0);
+    let seats_used = counts["seats_used"].as_u64().unwrap_or(0);
+    let seat_limit = counts["seat_limit"].as_u64().unwrap_or(0);
+    let edge_set = d["edge_proxy"]["token_set"].as_bool().unwrap_or(false);
+    let edge_allow = arr(&d["edge_proxy"]["allowlist"]).len();
+    let edge_base = s(&d["edge_proxy"]["poolai_base"]);
+    let apk_disk_ok = d["apk"]["disk_ok"].as_bool().unwrap_or(false);
+    let stale = d["stale"].as_bool().unwrap_or(false);
+    let last_error = s(&d["last_error"]);
+    let cap_rows: Vec<(String, String, String, String, String, String)> = cap_rows_raw
+        .iter()
+        .map(|r| {
+            let eff = &r["effective"];
+            (
+                s(&r["id"]),
+                s(&eff["class"]),
+                format!("{} MB", eff["ram_mb"].as_u64().unwrap_or(0)),
+                format!("{} MB", eff["gpu_mb"].as_u64().unwrap_or(0)),
+                s(&r["hub"]["rpc_endpoint"]),
+                s(&r["source"]),
+            )
+        })
+        .collect();
+    let tiers_shown = !plan_rows_raw.is_empty() || !browser_raw.is_empty();
+    let model_layers = plan["model_layers"].as_u64().unwrap_or(0);
+    let uncovered = plan["uncovered_layers"].as_u64().unwrap_or(0);
+    let feasible = plan["feasible"].as_bool().unwrap_or(false);
+    let plan_rows: Vec<(String, String, u64, u64)> = plan_rows_raw
+        .iter()
+        .map(|r| {
+            (
+                s(&r["id"]),
+                s(&r["layers"]),
+                r["take"].as_u64().unwrap_or(0),
+                r["share_mb"].as_u64().unwrap_or(0),
+            )
+        })
+        .collect();
+    let browser: Vec<(String, String, String, String)> = browser_raw
+        .iter()
+        .map(|r| {
+            (
+                s(&r["id"]),
+                s(&r["layers"]),
+                s(&r["note"]),
+                s(&r["endpoint"]),
+            )
+        })
+        .collect();
+    let advice = s(&plan["advice"]);
+    let waitlist = arr(&d["waitlist"]);
+    let waitlist_n = waitlist.len();
+    let wait_ids: Vec<String> = waitlist
+        .iter()
+        .map(|w| s(&w["peer_id"]))
+        .filter(|id| !id.is_empty())
+        .collect();
+    let dots: Vec<(String, String)> = history_raw
+        .iter()
+        .rev()
+        .take(12)
+        .rev()
+        .map(|h| {
+            let up = h["alive"].as_bool().unwrap_or(false);
+            ((if up { "ok" } else { "dim" }).to_string(), s(&h["ts"]))
+        })
+        .collect();
+    Box::pin(view! {
+        <div class="dim">"VDC " (nodes)" nodes · " (workers)" workers · " (virtual_nodes)" virtual · seats " (seats_used)"/"(seat_limit)" "
+            <span class=(if poolai_alive { "pill ok" } else { "pill warn" })>(if poolai_alive { "poolai up" } else { "poolai down" })</span>
+        </div>
+        if edge_ok {
+            <div class="dim">"edge proxy " <span class=(if edge_set { "pill ok" } else { "pill warn" })>(if edge_set { "token set" } else { "token unset" })</span>" · " (edge_allow)" paths · " (edge_base)</div>
+        }
+        if apk_wifi {
+            <div class="dim">"apk wifi-debug " <span class="pill ok">"wifi-debug"</span>" · no screenshot · disk " <span class=(if apk_disk_ok { "pill ok" } else { "pill warn" })>(if apk_disk_ok { "disk ok" } else { "disk" })</span></div>
+        }
+        if stale {
+            <div class="dim">"stale mirror — " (last_error)</div>
+        }
+        if !cap_rows.is_empty() {
+            <div class="dim">"topology"</div>
+            <table>
+                <tr><th>"node"</th><th>"class"</th><th>"ram"</th><th>"vram"</th><th>"rpc"</th><th>"via"</th></tr>
+                for (id, class, ram, vram, rpc, source) in cap_rows {
+                    <tr><td>(id)</td><td>(class)</td><td>(ram)</td><td>(vram)</td><td>(rpc)</td><td>(source)</td></tr>
+                }
+            </table>
+        }
+        if tiers_shown {
+            <div class="dim">"tiers " (model_layers)" layers · uncovered " (uncovered)" "
+                <span class=(if feasible { "pill ok" } else { "pill warn" })>(if feasible { "fits" } else { "short" })</span>
+            </div>
+        }
+        if !plan_rows.is_empty() {
+            <table>
+                <tr><th>"device"</th><th>"layers"</th><th>"take"</th><th>"share"</th></tr>
+                for (id, layers, take, share_mb) in plan_rows {
+                    <tr><td>(id)</td><td>(layers)</td><td>(take)</td><td>(share_mb)" MB"</td></tr>
+                }
+            </table>
+        }
+        if !browser.is_empty() {
+            <div class="dim">"browser peers (path b)"</div>
+            <table>
+                <tr><th>"peer"</th><th>"layers"</th><th>"adapter"</th><th>"task"</th></tr>
+                for (peer, layers, adapter, endpoint) in browser {
+                    <tr><td>(peer)</td><td>(layers)</td><td>(adapter)</td><td>(endpoint)</td></tr>
+                }
+            </table>
+        }
+        if !advice.is_empty() {
+            <div class="dim">"advice: " (advice)</div>
+        }
+        if waitlist_n > 0 {
+            <div class="dim">"seat waitlist " (waitlist_n)": " (wait_ids.join(", "))</div>
+        }
+        if !dots.is_empty() {
+            <div class="dim">"health history (last 12): "
+                for (cls, ts) in dots {
+                    <span class=(cls) title=(ts)>"●"</span>
+                }
+            </div>
+        }
+    })
+}
+
+/// Topcoat body for the `wgpu-cluster` card (`boxes::ui::render_wgpu_cluster`):
+/// cluster/queue header lines, the best-peer line, and the peer table.
+fn wgpu_cluster_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    if d.get("peers").is_none() {
+        return Box::pin(view! { (RawHtml(empty_html("wgpu cluster"))) });
+    }
+    let peers = arr(&d["peers"]);
+    let alive = peers
+        .iter()
+        .filter(|p| p["alive"].as_bool().unwrap_or(false))
+        .count();
+    let ready = peers
+        .iter()
+        .filter(|p| p["ready"].as_bool().unwrap_or(false))
+        .count();
+    let failed = d["failed"].as_u64().unwrap_or(0);
+    let queued = d["queued"].as_u64().unwrap_or(0);
+    let claimed = d["claimed"].as_u64().unwrap_or(0);
+    let done = d["done"].as_u64().unwrap_or(0);
+    let lease_secs = d["lease_secs"].as_u64().unwrap_or(0);
+    let poll_secs = d["poll_secs"].as_u64().unwrap_or(0);
+    let queue_live = d["queue"]["live"].as_u64().unwrap_or(0);
+    let queue_cap = d["queue"]["cap"].as_u64().unwrap_or(0);
+    let queue_headroom = d["queue"]["headroom"].as_u64().unwrap_or(0);
+    let queue_requeue = d["queue"]["max_requeue_attempts"].as_u64().unwrap_or(0);
+    let best_id = d["best_peer"]["peer_id"]
+        .as_u64()
+        .map(|id| id.to_string())
+        .unwrap_or_else(|| "—".into());
+    let best_adapter = {
+        let a = s(&d["best_peer"]["adapter"]);
+        if a.is_empty() {
+            "—".to_string()
+        } else {
+            a
+        }
+    };
+    let best_mflops = format!(
+        "{:.1}",
+        d["best_peer"]["mflops_max"].as_f64().unwrap_or(0.0)
+    );
+    let best_present = !d["best_peer"].is_null();
+    type PeerRow = (String, String, String, bool, bool, String, String, String);
+    let rows: Vec<PeerRow> = peers
+        .iter()
+        .take(12)
+        .map(|p| {
+            let adapter = {
+                let a = s(&p["adapter"]);
+                if a.is_empty() {
+                    "—".to_string()
+                } else {
+                    a
+                }
+            };
+            let class = {
+                let c = s(&p["device_class"]);
+                if c.is_empty() {
+                    "unknown".to_string()
+                } else {
+                    c
+                }
+            };
+            let latency = p["latency_ms"]
+                .as_f64()
+                .map(|ms| format!("{ms:.1} ms"))
+                .unwrap_or_else(|| "—".into());
+            (
+                p["peer_id"]
+                    .as_u64()
+                    .map(|id| id.to_string())
+                    .unwrap_or_else(|| "—".into()),
+                adapter,
+                class,
+                p["alive"].as_bool().unwrap_or(false),
+                p["ready"].as_bool().unwrap_or(false),
+                format!(
+                    "{}/{}",
+                    p["proofs_fresh"].as_u64().unwrap_or(0),
+                    p["proofs_total"].as_u64().unwrap_or(0)
+                ),
+                latency,
+                format!("{} s", p["age_secs"].as_u64().unwrap_or(0)),
+            )
+        })
+        .collect();
+    let peers_n = peers.len();
+    let more = peers_n.saturating_sub(12);
+    Box::pin(view! {
+        <div class="dim">"wgpu cluster · peers " (peers_n)" (alive " (alive)" · ready " (ready)") · tasks queued " (queued)" · claimed " (claimed)" · done " (done)" · dead-letter "
+            <span class=(if failed > 0 { "pill warn" } else { "pill ok" })>"failed " (failed)</span>
+        </div>
+        <div class="dim">"queue " (queue_live)"/"(queue_cap)" live · headroom " (queue_headroom)" · max requeue " (queue_requeue)" · lease " (lease_secs)"s · poll " (poll_secs)"s · " <a href="/wgpu">"open worker page /wgpu"</a></div>
+        if best_present {
+            <div class="dim">"best peer " (best_id)" · " (best_adapter)" · " (best_mflops)" MFLOPS"</div>
+        }
+        if peers_n == 0 {
+            <div class="dim">"no peers yet — open " <a href="/wgpu">"/wgpu"</a>" on a phone or PC browser to join the mesh"</div>
+        } else {
+            <table>
+                <tr><th>"peer"</th><th>"adapter"</th><th>"class"</th><th>"alive"</th><th>"ready"</th><th>"proofs fresh/total"</th><th>"latency"</th><th>"age"</th></tr>
+                for (peer, adapter, class, alive, ready, proofs, latency, age) in rows {
+                    <tr>
+                        <td>(peer)</td>
+                        <td>(adapter)</td>
+                        <td>(class)</td>
+                        <td>
+                            if alive {
+                                <span class="ok">"true"</span>
+                            } else {
+                                <span class="dim">"false"</span>
+                            }
+                        </td>
+                        <td>
+                            if ready {
+                                <span class="ok">"true"</span>
+                            } else {
+                                <span class="dim">"false"</span>
+                            }
+                        </td>
+                        <td>(proofs)</td>
+                        <td>(latency)</td>
+                        <td>(age)</td>
+                    </tr>
+                }
+            </table>
+            if more > 0 {
+                <div class="dim">"+" (more)" more peers on /wgpu"</div>
+            }
+        }
+    })
+}
+
+/// Topcoat body for the `ide` card (`boxes::ui::render_ide`): the selection
+/// line, the last-messages table, and the session table with select buttons.
+fn ide_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let sel = &d["selection"];
+    let sel_object = sel.is_object();
+    let sel_tool = s(&sel["tool"]);
+    let sel_session = s(&sel["session"]);
+    let preview: Vec<(String, String)> = arr(&d["preview"])
+        .iter()
+        .map(|m| (s(&m["role"]), s(&m["text"])))
+        .collect();
+    let sessions: Vec<(String, String, String, String)> = arr(&d["sessions"])
+        .iter()
+        .take(40)
+        .map(|srow| {
+            (
+                s(&srow["tool"]),
+                s(&srow["id"]),
+                s(&srow["label"]),
+                s(&srow["modified"]),
+            )
+        })
+        .collect();
+    let select_tip = "Preview the last messages from this Cursor or OpenCode session.".to_string();
+    Box::pin(view! {
+        if sel_object {
+            <div class="dim">"selected: " <kbd>(sel_tool)</kbd>" / " <kbd>(sel_session)</kbd></div>
+        }
+        if preview.is_empty() {
+            (RawHtml(empty_html("ide preview")))
+        } else {
+            <div class="dim" style="margin-top:6px">"last messages"</div>
+            <table>
+                <tr><th>"role"</th><th>"text"</th></tr>
+                for (role, text) in preview {
+                    <tr><td><kbd>(role)</kbd></td><td>(text)</td></tr>
+                }
+            </table>
+        }
+        if sessions.is_empty() {
+            (RawHtml(empty_html("ide sessions")))
+        } else {
+            <table>
+                <tr><th>"tool"</th><th>"session"</th><th>"modified"</th><th>""</th></tr>
+                for (tool, id, label, modified) in sessions {
+                    <tr>
+                        <td>(tool.clone())</td>
+                        <td>(label)</td>
+                        <td><span class="dim">(modified)</span></td>
+                        <td><button type="button" data-ide-tool=(tool.clone()) data-ide-session=(id) title=(select_tip.clone()) data-tip=(select_tip.clone())>"select"</button></td>
+                    </tr>
+                }
+            </table>
+        }
+    })
+}
+
 /// One card body: migrated cards render as Topcoat views, the rest keeps the
 /// legacy string renderer until their own band. Every arm returns the same
 /// [`BoxView`], so the grid loop stays a single expression.
@@ -2713,6 +3360,12 @@ fn card_body<'a>(
         "rust-diagnostics" => rust_diagnostics_body(cx, wire),
         "rust-intel" => rust_intel_body(cx, wire),
         "mds" => mds_body(cx, wire),
+        "omni" => omni_body(cx, wire),
+        "usage" => usage_body(cx, wire),
+        "keep-live" => keep_live_body(cx, wire),
+        "vdc" => vdc_body(cx, wire),
+        "wgpu-cluster" => wgpu_cluster_body(cx, wire),
+        "ide" => ide_body(cx, wire),
         _ => Box::pin(view! { (RawHtml(legacy)) }),
     }
 }

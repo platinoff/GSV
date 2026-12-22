@@ -964,6 +964,12 @@ async fn shell_migrated_cards_match_the_legacy_card_routes() {
         "rust-diagnostics",
         "rust-intel",
         "mds",
+        "omni",
+        "usage",
+        "keep-live",
+        "vdc",
+        "wgpu-cluster",
+        "ide",
     ] {
         let (status, legacy) = get_text(&app, &format!("/api/ui/card/{card}")).await;
         assert_eq!(status, StatusCode::OK, "legacy route {card}");
