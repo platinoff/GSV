@@ -84,7 +84,7 @@ GSV-UI-4 and default off in the plugin repos.
 | **omniroute** | declared (`omniroute-compression`) | - | - | - | - | - | no hyper in lock |
 | **rusty-engine** | transitive | - | - | - | - | - | inference engine; no hyper in lock |
 | **gsv-wgpu** | transitive | - | - | - | - | - | wasm/compute crate; no hyper in lock |
-| **sport-forcast** | declared | transitive | `=0.12.1` optional, `topcoat-ui` (default off) | - | - | - | Topcoat wrapped 2026-12-22: Topcoat owns `/`+`/welcome`, axum stays for `/health`; parity tests |
+| **sport-forcast** | declared | transitive | `=0.12.1` optional, `topcoat-ui` **default on** (2026-12-22) | - | - | - | Topcoat owns `/`+`/welcome`, axum stays for `/health`; parity tests; `--no-default-features` keeps legacy |
 | **gsv-fruttyfly** | declared (workspace) | transitive | `=0.12.1` optional, `fruttyfly-lab` | - | - | - | Topcoat wrapped |
 | **coreboard_labs_shop** | declared | transitive | `=0.12.1` optional | - | - | - | Topcoat wrapped |
 | **adoreble_wifi** | declared (workspace) | transitive | `=0.12.1` optional, `adoreble-api` | - | - | - | Topcoat wrapped |
@@ -105,8 +105,10 @@ matrix by construction.
   `gsv-fruttyfly`, `coreboard_labs_shop`, `adoreble_wifi`, `sport-forcast` since
   2026-12-22); the other web surfaces (`rebook`, `mesh-node`) wait for their own
   wrapping band. Update 2026-12-17 (GSV-UI-4, owner option A): the GSV hub flipped
-  `topcoat-ui` on by default; the plugin repos still keep it default off
-  until their own per-product parity band.
+  `topcoat-ui` on by default; the plugin repos keep it default off
+  until their own per-product parity band. Update 2026-12-22:
+  `sport-forcast` completed its parity band and flipped `topcoat-ui` to
+  default on (`--no-default-features` keeps the legacy axum path).
 - **Moka:** declared-optional in 1/15 (`gsv`, RS27-2 lane: `moka =0.12.16`
   behind feature `chunk-cache-moka`, default off; update 2026-12-19, the
   2026-12-16 matrix predates the lane). 0/15 default-on / product-adopted -
