@@ -1,5 +1,10 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-22 (SubQ Windows): Telegram member/role cache — хвіст швидкісної черги
+- Після попередньої банди telegram-картка все ще платила `getChatMemberCount`+`getChatMember` (~0.66s warm). Обидва тепер у 60s кеші (`MEMBER_REFRESH` — той самий cadence, що вже вживає поллер), ключ той самий sha256(token+channel); identity-кеш (getMe/getChat, 300s) лишився.
+- Live warm: telegram **0.66s → 0.0066s** (cold 1.28s = 4 виклики). Гейт **PASS 345.6s** (fmt 4.5 · ratio 99.26% · deny 21.9 · clippy 23.2 · test 295.8). Тікет `t-1797947171365764600`.
+- Деплой на live з `--host 192.168.2.238 --allow-lan` (рецепт у секції нижче); swap чистий, `/api/health` 200.
+
 ## 2026-12-22 (SubQ Windows): speed queue follow-up — vdc staleness, Telegram identity, nav chips
 - Виміри до (живий `:9999`, debug-збірка): `/api/ui/card/vdc` **0.92s** warm (кожен рендер платив 900ms таймаут poolAI через примусовий `grid.refresh`), `/api/ui/card/telegram` **0.90s**; тепла сторінка Ops 80ms / All 102ms / Studio 30ms.
 - Фікси: `GridBox::refresh_if_stale` (30s = 3 фонові тіки) у vdc card wire замість примусового `refresh` — `/api/grid` і MCP `gsv_grid fresh=true` далі примусові; Telegram identity (`getMe`+`getChat`) у 300s кеші, ключ = sha256(token+channel) (сам токен не зберігається), member count/role лишаються per-request; 40 nav-чіпів у `OnceLock` (чисті registry+guide дані, перебудовувались на кожен grid-shard).

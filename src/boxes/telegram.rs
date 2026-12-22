@@ -382,6 +382,40 @@ fn identity_put(
     }
 }
 
+/// Member count + bot role: they move on the scale of a minute, and the
+/// poller already refreshes the count every [`MEMBER_REFRESH`]. Caching the
+/// pair means a Resync (which bypasses the shell wire cache via the tick)
+/// does not wait on two more Telegram round trips.
+struct Members {
+    at: Instant,
+    key: String,
+    count: u64,
+    role: &'static str,
+}
+
+static MEMBERS: Mutex<Option<Members>> = Mutex::new(None);
+
+fn members_get(token: &str, channel: &str) -> Option<(u64, &'static str)> {
+    let key = identity_key(token, channel);
+    let guard = MEMBERS.lock().ok()?;
+    let cached = guard.as_ref()?;
+    if cached.at.elapsed() >= MEMBER_REFRESH || cached.key != key {
+        return None;
+    }
+    Some((cached.count, cached.role))
+}
+
+fn members_put(token: &str, channel: &str, count: u64, role: &'static str) {
+    if let Ok(mut guard) = MEMBERS.lock() {
+        *guard = Some(Members {
+            at: Instant::now(),
+            key: identity_key(token, channel),
+            count,
+            role,
+        });
+    }
+}
+
 async fn probe_live(token: &str, channel: &str, polling: bool) -> Value {
     let client = match reqwest::Client::builder()
         .timeout(Duration::from_secs(3))
@@ -495,8 +529,15 @@ async fn probe_live(token: &str, channel: &str, polling: bool) -> Value {
             (bot_username, bot_id, chat_title, chat_kind)
         }
     };
-    let member_count = fetch_member_count(&client, token, channel).await;
-    let chat_role = fetch_chat_role(&client, token, channel, bot_id).await;
+    let (member_count, chat_role) = match members_get(token, channel) {
+        Some(cached) => cached,
+        None => {
+            let count = fetch_member_count(&client, token, channel).await;
+            let role = fetch_chat_role(&client, token, channel, bot_id).await;
+            members_put(token, channel, count, role);
+            (count, role)
+        }
+    };
     json!({
         "ok": true,
         "dry_run": false,
@@ -2986,6 +3027,29 @@ mod tests {
         assert!(!sender_permitted(&online, "local", "godfather-admin"));
         assert!(!sender_permitted(&[], "local", "mallory"));
         assert!(!sender_permitted(&[], "local", "123"));
+    }
+
+    #[test]
+    fn identity_and_members_caches_round_trip_and_isolate_keys() {
+        identity_put("tok-a", "chan", "bot".into(), 7, "Chat".into(), "channel");
+        let id = identity_get("tok-a", "chan").expect("cache hit");
+        assert_eq!(id.bot_username, "bot");
+        assert_eq!(id.bot_id, 7);
+        assert_eq!(id.chat_title, "Chat");
+        assert_eq!(id.chat_kind, "channel");
+        assert!(
+            identity_get("tok-b", "chan").is_none(),
+            "token is in the key"
+        );
+        assert!(
+            identity_get("tok-a", "other").is_none(),
+            "channel is in the key"
+        );
+
+        members_put("tok-a", "chan", 5, "host");
+        assert_eq!(members_get("tok-a", "chan"), Some((5, "host")));
+        assert_eq!(members_get("tok-b", "chan"), None);
+        assert_eq!(members_get("tok-a", "other"), None);
     }
 
     #[test]
