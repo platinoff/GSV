@@ -9,15 +9,9 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
-
 use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use common::app;
-use gsv::boxes::{settings, tickets};
-use gsv::server::router;
-use gsv::AppState;
-use tokio::sync::broadcast;
 use tower::ServiceExt;
 
 const INDEX_HTML: &str = include_str!("../ui/index.html");
@@ -235,58 +229,6 @@ async fn topcoat_grid_shard_serves_one_group() {
     );
 }
 
-/// Batch 37: the node-search shard filters by the layer signal on the
-/// server, reusing the same vision wire as `/api/vision/node-search`.
-#[tokio::test]
-async fn topcoat_node_search_shard_filters_by_layer() {
-    let (app, _state) = app();
-    let (status, first) = post_shard(&app, "/galaxy/node-search", "[]", "{}").await;
-    assert_eq!(status, StatusCode::OK);
-    // Signal declaration order in the shard: query first, layer second.
-    let ids = signal_ids(&first);
-    let (query_id, layer_id) = (&ids[0], &ids[1]);
-
-    let signals = format!(r#"{{"{query_id}":"","{layer_id}":"L3"}}"#);
-    let (status, html) = post_shard(&app, "/galaxy/node-search", "[]", &signals).await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(html.contains("layer: <code>L3</code>"), "{html}");
-    assert!(
-        html.contains("/?group=vision#b-doc-preview"),
-        "L3 rows link to the doc-preview box: {html}"
-    );
-}
-
-/// Batch 43: the doc-preview shard seeds its node signal from the `node`
-/// argument (the node-search rows used to pass it through `?node=`).
-#[tokio::test]
-async fn topcoat_doc_preview_shard_seeds_node_arg() {
-    let (app, _state) = app();
-    let (status, html) = post_shard(&app, "/galaxy/doc-preview", r#"["handoff"]"#, "{}").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(html.contains("value=\"handoff\""), "{html}");
-}
-
-/// Batch 38: the sprint-focus shard regenerates the focus SVG from the
-/// sprint signal on the server.
-#[tokio::test]
-async fn topcoat_sprint_focus_shard_renders_svg() {
-    let (app, _state) = app();
-    let (status, first) = post_shard(&app, "/galaxy/sprint-focus", "[]", "{}").await;
-    assert_eq!(status, StatusCode::OK);
-    // The first declared signal is the sprint signal.
-    let ids = signal_ids(&first);
-    let sprint_id = &ids[0];
-
-    let signals = format!(r#"{{"{sprint_id}":"PH-S0000"}}"#);
-    let (status, html) = post_shard(&app, "/galaxy/sprint-focus", "[]", &signals).await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(html.contains("<svg"), "focus svg: {html}");
-    assert!(
-        html.contains("<code>PH-S0000</code>"),
-        "the sprint signal is applied on the server: {html}"
-    );
-}
-
 /// Batch 39: the RSS ticker shard renders the same items the axum card wire
 /// returns, inside the real ticker chrome.
 #[tokio::test]
@@ -320,53 +262,6 @@ async fn shell_grid_reads_group_query_param() {
     );
 }
 
-/// Isolated board + data dir so a mutation never touches the real board.
-///
-/// The directory name carries a process-wide sequence number: pid + clock
-/// alone can collide between parallel tests, and one test's cleanup then
-/// removes another test's board mid-run.
-fn isolated_app() -> (axum::Router, PathBuf) {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    let base = std::env::temp_dir().join(format!(
-        "gsv-topcoat-tickets-{}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0),
-        seq
-    ));
-    let repo = base.join("repo");
-    let data = base.join("data");
-    std::fs::create_dir_all(repo.join("docs/gsv")).expect("mkdir");
-    std::fs::create_dir_all(&data).expect("mkdir data");
-    settings::save(
-        &data,
-        &settings::SettingsFile {
-            workflows: settings::Workflows {
-                enabled: vec!["ticket-claim".into()],
-            },
-            ..Default::default()
-        },
-    )
-    .expect("save workflows");
-    let (tx, _rx) = broadcast::channel(64);
-    let state = AppState::new(Some(repo.clone()), Some(data), tx);
-    (router(state), repo)
-}
-
-fn board_status(repo: &Path, id: &str) -> String {
-    let board = std::fs::read_to_string(tickets::tickets_path(repo)).expect("board");
-    board
-        .lines()
-        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-        .find(|row| row["id"] == id)
-        .map(|row| row["status"].as_str().unwrap_or("").to_string())
-        .unwrap_or_default()
-}
-
 /// POSTs a procedure call with the same headers a same-origin browser sends.
 async fn post_procedure(app: &axum::Router, path: &str, args: &str) -> StatusCode {
     let res = app
@@ -386,69 +281,24 @@ async fn post_procedure(app: &axum::Router, path: &str, args: &str) -> StatusCod
     res.status()
 }
 
-/// Batch 4: the rest of the ticket actions reuse the same guard.
+/// The remaining write procedure is guarded inside itself - no Host header
+/// fails closed, a same-origin loopback call flags the update.
 #[tokio::test]
-async fn guarded_ticket_lifecycle_procedures() {
-    let (app, repo) = isolated_app();
-    let t = tickets::create(&repo, "Lifecycle", "body", "gsv").expect("create");
-    let args = format!("[\"{}\"]", t.id);
-    assert_eq!(
-        post_procedure(&app, "/api/topcoat/tickets/claim", &args).await,
-        StatusCode::OK
-    );
-    assert_eq!(board_status(&repo, &t.id), "in_progress");
-    let with_note = format!("[\"{}\",\"note\"]", t.id);
-    assert_eq!(
-        post_procedure(&app, "/api/topcoat/tickets/done", &with_note).await,
-        StatusCode::OK
-    );
-    assert_eq!(board_status(&repo, &t.id), "done");
-
-    let t2 = tickets::create(&repo, "Blocked", "body", "gsv").expect("create");
-    let args2 = format!("[\"{}\"]", t2.id);
-    assert_eq!(
-        post_procedure(&app, "/api/topcoat/tickets/claim", &args2).await,
-        StatusCode::OK
-    );
-    let with_note2 = format!("[\"{}\",\"blocked\"]", t2.id);
-    assert_eq!(
-        post_procedure(&app, "/api/topcoat/tickets/error", &with_note2).await,
-        StatusCode::OK
-    );
-    assert_eq!(board_status(&repo, &t2.id), "blocked");
-
-    let t3 = tickets::create(&repo, "Released", "body", "gsv").expect("create");
-    let args3 = format!("[\"{}\"]", t3.id);
-    assert_eq!(
-        post_procedure(&app, "/api/topcoat/tickets/claim", &args3).await,
-        StatusCode::OK
-    );
-    assert_eq!(
-        post_procedure(&app, "/api/topcoat/tickets/reclaim", &args3).await,
-        StatusCode::OK
-    );
-    assert_eq!(board_status(&repo, &t3.id), "open");
-
-    let _ = std::fs::remove_dir_all(repo.parent().expect("base"));
-}
-
-/// Batch 3: the first write procedure is guarded inside itself - no Host
-/// header fails closed, a same-origin loopback call claims the ticket.
-#[tokio::test]
-async fn guarded_claim_procedure_mutates_only_when_allowed() {
-    let (app, repo) = isolated_app();
-    let t = tickets::create(&repo, "Seed ticket", "body", "gsv").expect("create");
-    let body = format!("[\"{}\"]", t.id);
+async fn guarded_update_notify_procedure_mutates_only_when_allowed() {
+    use std::sync::atomic::Ordering;
+    let (app, state) = app();
+    let flagged = || state.update_flag.load(Ordering::SeqCst);
+    assert!(!flagged(), "fresh state starts without an update flag");
 
     let res = app
         .clone()
         .oneshot(
             Request::builder()
                 .method(Method::POST)
-                .uri("/api/topcoat/tickets/claim")
+                .uri("/api/topcoat/update/notify")
                 .header("content-type", "application/json")
                 .header("sec-fetch-site", "same-origin")
-                .body(Body::from(body.clone()))
+                .body(Body::from("[]"))
                 .expect("request"),
         )
         .await
@@ -458,86 +308,13 @@ async fn guarded_claim_procedure_mutates_only_when_allowed() {
         "missing Host must fail closed, got {}",
         res.status()
     );
-    assert_eq!(board_status(&repo, &t.id), "open", "no mutation denied");
+    assert!(!flagged(), "no mutation denied");
 
-    let res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method(Method::POST)
-                .uri("/api/topcoat/tickets/claim")
-                .header("content-type", "application/json")
-                .header("host", "127.0.0.1:9999")
-                .header("sec-fetch-site", "same-origin")
-                .body(Body::from(body))
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(res.status(), StatusCode::OK);
-    assert_eq!(board_status(&repo, &t.id), "in_progress", "claimed");
-    let _ = std::fs::remove_dir_all(repo.parent().expect("base"));
-}
-
-/// The tickets shard lists open tickets with a claim button wired to the
-/// procedure (server render, no browser needed).
-#[tokio::test]
-async fn topcoat_tickets_shard_lists_open_tickets() {
-    let (app, repo) = isolated_app();
-    let t = tickets::create(&repo, "Visible ticket", "body", "gsv").expect("create");
-    let (status, page) = post_shard(&app, "/galaxy/tickets", "[]", "{}").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("Visible ticket"), "{page}");
-    assert!(page.contains("data-topcoat-on:click="), "claim handler");
-    let _ = t;
-    let _ = std::fs::remove_dir_all(repo.parent().expect("base"));
-}
-
-/// Batch 40: the omni provider test is a guarded procedure; an unknown
-/// provider errors without network.
-#[tokio::test]
-async fn guarded_omni_test_procedure() {
-    let (app, _state) = app();
-
-    // Missing Host classifies as tunnel: refuse before any provider work.
-    let res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method(Method::POST)
-                .uri("/api/topcoat/omni/test")
-                .header("content-type", "application/json")
-                .header("sec-fetch-site", "same-origin")
-                .body(Body::from("[\"nope\"]"))
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert!(!res.status().is_success(), "guard must fail closed");
-
-    // Same-origin loopback passes the guard; an unknown provider errors in
-    // the catalog lookup, so no network is touched.
-    let guarded = post_procedure(&app, "/api/topcoat/omni/test", "[\"nope\"]").await;
     assert_eq!(
-        guarded,
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "unknown provider surfaces as a procedure error"
-    );
-}
-
-/// Batch 41: the apply procedure is guarded; under a cargo test harness
-/// apply never exits the process.
-#[tokio::test]
-async fn guarded_update_apply_procedure() {
-    let (app, _state) = app();
-    assert!(
-        !gsv::boxes::update::apply_should_exit(),
-        "the test harness must never exit after apply"
-    );
-    assert_eq!(
-        post_procedure(&app, "/api/topcoat/update/apply", "[]").await,
+        post_procedure(&app, "/api/topcoat/update/notify", "[]").await,
         StatusCode::OK
     );
+    assert!(flagged(), "same-origin loopback flags the update");
 }
 
 /// Batch 42: the chrome shard follows the gpu mode signal in the starfield

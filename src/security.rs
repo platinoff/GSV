@@ -583,7 +583,7 @@ mod tests {
             "/api/wgpu/weights/chunk",
             "/api/wgpu/weights/register_tensor",
             "/mcp",
-            "/api/topcoat/tickets/claim",
+            "/api/topcoat/update/notify",
         ] {
             assert!(requires_hub_token("POST", path), "{path}");
         }

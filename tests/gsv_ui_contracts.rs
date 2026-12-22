@@ -478,8 +478,9 @@ async fn ui_index_resync_offline_follows_results() {
     );
 }
 
-/// Band 177 → GSV-UI-4: the hook glue is the Topcoat procedure now and the
-/// blind closed-band fallback must not exist in any served source.
+/// Band 177 → GSV-UI-4: the blind closed-band fallback must not exist in
+/// any served source. The Topcoat hook procedure was retired 2026-12-22
+/// with the parity-only mechanics.
 #[tokio::test]
 async fn ui_index_hook_requires_input() {
     let (app, _state) = app();
@@ -487,15 +488,6 @@ async fn ui_index_hook_requires_input() {
     assert!(
         !html.contains("{source:\"band\",id:\"177\",from:\"solo\"}"),
         "no blind closed-band fallback in the monolith"
-    );
-    let src = include_str!("../src/topcoat_ui.rs");
-    assert!(
-        src.contains("#[procedure(\"/api/topcoat/tickets/hook\")]"),
-        "hook procedure"
-    );
-    assert!(
-        !src.contains("id: \"177\""),
-        "no blind closed-band fallback in the procedure"
     );
 }
 
@@ -641,10 +633,11 @@ async fn ui_auto_resync_is_silent_skips_identical_and_visible_only() {
     );
 }
 
-/// Band 144: Update badge POSTs apply → GSV-UI-4: apply is the guarded
-/// Topcoat procedure and the update shard renders both buttons.
+/// Band 144: Update badge POSTs apply → GSV-UI-4: the update box renders on
+/// the shell with its notify action (the parity-only apply procedure was
+/// retired 2026-12-22; the axum `/api/update/apply` route stays).
 #[tokio::test]
-async fn ui_index_do_update_posts_apply() {
+async fn ui_index_update_box_shows_notify() {
     let (app, _state) = app();
     let page = get_page_html(&app, "/?group=ops").await;
     assert!(
@@ -652,15 +645,6 @@ async fn ui_index_do_update_posts_apply() {
         "update box on the shell"
     );
     assert!(page.contains("notify update"), "notify button");
-    let src = include_str!("../src/topcoat_ui.rs");
-    assert!(
-        src.contains("#[procedure(\"/api/topcoat/update/apply\")]"),
-        "doUpdate is a procedure"
-    );
-    assert!(
-        src.contains("crate::boxes::update::apply_update(&state)"),
-        "same box as the axum handler"
-    );
 }
 
 #[tokio::test]

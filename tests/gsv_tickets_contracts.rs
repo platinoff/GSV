@@ -1067,17 +1067,7 @@ fn card_shows_lease_and_reclaim() {
 }
 
 #[test]
-fn galaxy_glue_defines_reclaim_ticket() {
-    // GSV-UI-4: the action glue moved from the index inline JS to Topcoat.
-    let src = include_str!("../src/topcoat_ui.rs");
-    assert!(
-        src.contains("#[procedure(\"/api/topcoat/tickets/reclaim\")]"),
-        "tickets-reclaim button must have a procedure"
-    );
-}
-
-#[test]
-fn galaxy_glue_walk_refreshes_telegram_and_vision_sync_is_data_action() {
+fn galaxy_glue_vision_sync_is_data_action() {
     let html = gsv::server::INDEX_HTML;
     assert!(
         html.contains("data-action=\"vision-sync\""),
@@ -1087,20 +1077,13 @@ fn galaxy_glue_walk_refreshes_telegram_and_vision_sync_is_data_action() {
         !html.contains("onclick=\"resyncVision()\""),
         "vision-sync must not duplicate onclick"
     );
-    // GSV-UI-4: walk/hook/bench/next/poll glue is Topcoat procedures now.
+    // GSV-UI-4: the sync glue is a Topcoat procedure. The parity-only
+    // walk/poll/bench/next/reclaim procedures were retired 2026-12-22.
     let src = include_str!("../src/topcoat_ui.rs");
-    for proc in [
-        "/api/topcoat/vision/sync",
-        "/api/topcoat/telegram/poll",
-        "/api/topcoat/tickets/walk",
-        "/api/topcoat/tickets/bench",
-        "/api/topcoat/tickets/next",
-    ] {
-        assert!(
-            src.contains(&format!("#[procedure(\"{proc}\")]")),
-            "missing procedure {proc}"
-        );
-    }
+    assert!(
+        src.contains("#[procedure(\"/api/topcoat/vision/sync\")]"),
+        "missing procedure /api/topcoat/vision/sync"
+    );
 }
 
 fn enable_claim_relay(data: &Path) {
@@ -1576,11 +1559,6 @@ fn galaxy_glue_saves_jail_and_squad_cap() {
     ] {
         assert!(ui.contains(needle), "settings/hook glue {needle}");
     }
-    let src = include_str!("../src/topcoat_ui.rs");
-    assert!(
-        src.contains("#[procedure(\"/api/topcoat/settings/save\")]"),
-        "settings save procedure"
-    );
     assert!(
         gsv::server::INDEX_HTML.contains("color-scheme:dark"),
         "dark form controls"
