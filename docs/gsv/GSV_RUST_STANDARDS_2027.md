@@ -15,7 +15,7 @@ Plan with sources and phases:
 |---|---|---|---|---|
 | **Serde** | Serialization framework (serde-rs, <https://serde.rs/>) | Data interchange baseline: every JSON/TOML wire in every product | In use everywhere | Keep. New types derive `Serialize`/`Deserialize`; no custom wire format without a ticket |
 | **Hyper** | HTTP/1+2 library (hyperium, <https://hyper.rs/>) | HTTP substrate under axum/tower | In use via axum | Keep. The GSV hub's hand-rolled HTTP/1 loop is a deliberate, documented exception (WebSocket push on the raw stream). Never a second server stack in one product |
-| **Topcoat** | Server-rendered full-stack framework with a JS signals runtime, no wasm for UI (tokio-rs, <https://github.com/tokio-rs/topcoat>) | Standard UI framework for every product web UI | Adopted 2026-12-15/16; GSV hub flipped 2026-12-17 (GSV-UI-4) | Pin exactly `=0.12.x` per repo, `topcoat-ui` is the default feature in the GSV hub (`--no-default-features` keeps the legacy monolith), parity before deleting the old UI, wasm stays for compute only |
+| **Topcoat** | Server-rendered full-stack framework with a JS signals runtime, no wasm for UI (tokio-rs, <https://github.com/tokio-rs/topcoat>) | Standard UI framework for every product web UI | Adopted 2026-12-15/16; GSV hub flipped 2026-12-17 (GSV-UI-4); 2026-12-22 hub fully componentized (40/40 cards) and `/galaxy*` parity pages removed | Pin exactly `=0.12.x` per repo, `topcoat-ui` is the default feature in the GSV hub (`--no-default-features` keeps the legacy monolith), parity before deleting the old UI, wasm stays for compute only |
 | **Moka** | Concurrent in-memory cache, W-TinyLFU (moka-rs, <https://github.com/moka-rs/moka>) | Candidate standard for generic in-process caches | Declared-optional in GSV (RS27-2 lane): `moka =0.12.16`, feature `chunk-cache-moka`, default off; RS27-5 decision 2026-12-20: **partial** (no default flip) | Adopt only after a measured comparison in the target product (hit ratio + wall). Domain caches with specialized semantics (ExpertCache hot set, KV state) stay custom |
 | **Rig** | LLM agent framework: 20+ providers, tools, RAG, vector stores; 0.x API churn (0xPlaygrounds, <https://rig.rs/>) | Candidate for AI-agent surfaces and provider-abstraction research | Candidate - OmniRouter owns that role today | Sandbox bin first, exact pin, no replacement of OmniRouter without an owner gate |
 | **Blaze** | Drop-in cargo/rustc replacement for fast incremental builds, self-claimed up to 92x (indexable-inc, <https://github.com/indexable-inc/blaze>) | Experimental build accelerator | Experimental - not installed | Measure in one repo with the full test suite; never the CI default; rollback = restore the toolchain pin |
@@ -48,6 +48,12 @@ Topcoat parity flips (other repos) and a future RS27-4 re-measure. Linux
 CI was enabled 2026-12-20 after a separate owner go
 (`.github/workflows/linux-ci.yml` + `cargo xtask ci`).
 
+Update 2026-12-22: the GSV hub's Topcoat work continued in its own bands -
+all 40 dashboard cards componentized through `card_body`, the `/galaxy*`
+parity pages removed, and the parity-only shards/procedures retired
+(`e9d3b16`). No default changed; the per-plugin flips still wait for their
+own parity bands.
+
 ## Rules
 
 - Every band is a board ticket with evidence (commands + numbers), one commit
@@ -58,7 +64,7 @@ CI was enabled 2026-12-20 after a separate owner go
 - All six are Rust: the ratio canon stays Rust 95-100 %. The Topcoat browser
   runtime is UI chrome served by the framework, not product logic.
 
-## Per-product matrix (RS27-1, verified 2026-12-16)
+## Per-product matrix (RS27-1, verified 2026-12-16; spot-checked 2026-12-22)
 
 Filled from each registered product's own `Cargo.toml` / `Cargo.lock`, not from
 memory. `declared` = written in a `Cargo.toml`; `transitive` = present only in
@@ -69,7 +75,7 @@ GSV-UI-4 and default off in the plugin repos.
 | Product (`cargo xtask products`) | Serde | Hyper | Topcoat | Moka | Rig | Blaze | UI / web note |
 |---|---|---|---|---|---|---|---|
 | **gsv** (host) | declared | transitive | `=0.12.1`, `topcoat-ui` default | declared-optional `=0.12.16`, `chunk-cache-moka` (RS27-2) | - | - | hub UI; Topcoat is the hub root + axum fallback (GSV-UI-4) |
-| **poolai** | declared | transitive | `=0.12.1` optional, `topcoat-ui` | - | - | - | Topcoat shell + pages (TC-9) |
+| **poolai** | declared | transitive | `=0.12.1` optional, `topcoat-ui` | - | sandbox only (`crates/poolai-rig-sandbox`, `=0.47.2`, no production wiring) | - | Topcoat shell + pages (TC-9) |
 | **linfs** | declared | transitive | `=0.12.1` optional, `linfs-mount` | - | - | - | Topcoat wrapped |
 | **telenetis** | declared | transitive | `=0.12.1` optional | - | - | - | Topcoat wrapped |
 | **llama-rs** | declared | - | - | - | - | - | no hyper in lock -> no axum web surface |
@@ -110,8 +116,10 @@ matrix by construction.
   LRU ratio 0.8460 / 7.16 s vs Moka 0.7792 / 25.96 s; 8 MiB LRU 0.5367 /
   77.58 s vs Moka 0.6264 / 58.99 s - same verdict, LRU wins at the
   production budget.
-- **Rig:** 0/15 - OmniRouter owns the AI-gateway role today; RS27-3 sandboxes it.
-  RS27-5 decision 2026-12-20 = **defer** (idea only, no dependency).
+- **Rig:** 0/15 in production - OmniRouter owns the AI-gateway role today; the
+  RS27-3 sandbox lives in poolAI (`crates/poolai-rig-sandbox`, `publish = false`,
+  no production wiring). RS27-5 decision 2026-12-20 = **defer** (idea only, no
+  dependency).
 - **Blaze:** 0/15 and `command -v blaze` = not installed - RS27-4 measures it
   aside the pinned toolchain. RS27-5 decision 2026-12-20 = **defer/blocked**
   until an x86_64 artifact exists.

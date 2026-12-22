@@ -183,6 +183,25 @@ restores cache and calls one xtask command.
   same gate runs identically on the owner's box and in CI.
 - Rollback = delete the workflow file; nothing else changes.
 
+### Post-decision status (2026-12-22)
+
+RS27-5 stays closed and no default changed since. The movement is Topcoat work
+in its own GSV bands:
+
+- GSV hub: 40/40 dashboard cards componentized through `card_body`
+  (`src/topcoat_ui.rs`), the `/galaxy*` parity pages removed (`79ea98f`), then
+  the parity-only mechanics retired (`e9d3b16`: 10 orphan shards + 23 of 25
+  `/api/topcoat/*` procedures; `vision/sync` and `update/notify` stay because
+  the live header calls them).
+- Group switching: parallel box wires + tick-keyed wire cache + rendered-HTML
+  cache (`14dd325`), then the busy dim cleared on the shard's in-place morph
+  instead of grid identity (`9d141ec`: cold ~1.8-2.0 s, warm 223 ms, same-tab
+  26 ms; previously the 30 s fallback).
+- Still open per this plan: Topcoat parity flips in the plugin repos (rebook,
+  sport-forcast and mesh-node are not wrapped; the rest keep it default off),
+  Moka stays the optional measured lane, Rig stays a sandbox in poolAI, and
+  Blaze waits for an x86_64 artifact before RS27-4 can re-open.
+
 ## Constraints
 
 - One product per band, one commit, evidence numbers in the ticket.
