@@ -1,5 +1,29 @@
 # Промпт наступної сесії (GSV)
 
+## Промпт на наступну сесію (оновлено 2026-12-22 пізній вечір: сюїти/борд-перфи закрито, wasm UI прибрано, live оновлено)
+
+Reality-first: у GSV `git fetch origin` → `git status -sb` → `git log --oneline -5`, потім `cargo xtask products --state` і звір зі списком нижче. S0: `df -h /s` (мін 12G вільно; інакше `cargo xtask disk --clean` + чистка `target/debug/incremental` по деревах).
+
+- **Контекст:** ця сесія (SubQ Windows) закрила решту не-owner-gated черги й оновила live:
+  - **GSV `e61dd4c`** walk/band-create: reclaim один раз на walk (`claim_no_reclaim`/`try_dispatch_no_reclaim`) + один board write на банду (`create_many_with_workflow`) - `scenario_band_create` 2.59→0.95 ms, `session_walk_abrakadabra` 19.6→13.8 ms, `solo_walk_mds` 37.9→31.6 ms · **`7227e27`** test-сюїти: `gsv_grid_contracts` 74.6→4.25 s, `gsv_eco_check_contracts` ~30→0.01 s (ring-тест більше не платить 72×900 ms таймауту мертвого порту; eco-фікстури під `target/test-scratch` замість системного Temp).
+  - **poolAI:** browser wasm UI видалено (`69747b1a0`, canon sync `705ed0c8f`) - crate `poolai-ui-wasm`, `wasm_static.rs`, `build-ui-wasm.sh`, wasm32 target, 5 browser-only ui-core модулів; легасі axum HTML UI лишається за рішенням власника, JS-fallback `src/ui/admin_ui_helpers.js`; lib-сюїта PBKDF2 під `cfg(test)` 210k→1k (`46e3e70a9`): **72.7→2.9 s**.
+  - **Live `:9999` оновлено** ручним swap-ом на поточну debug-збірку (була від 09:53 і не мала сьогоднішніх перф-банд): холодний ops **4.36→1.14 s**, теплі групи 110–220 ms. Backup `target/live/gsv-server.exe.bak-prev`; рестарт лише з `--host 192.168.2.238 --allow-lan` (127.0.0.1:9999 тримає svchost-портпроксі).
+  - Диск почищено: **31 GB вільно**.
+- **Сталі стани (2026-12-22 пізній вечір, `cargo xtask products --state`; перед стартом перезвірити):** gsv `f81da6b` (цей docs-коміт ляже поверх) · poolAI `46e3e70a9` (dirty 1 = owner `.gitignore`) · LinFS `12d28da` · telenetis `a804224` · llama-rs `169d2bb` (dirty 1 = untracked `vendor/`) · rebook `706435e` · ORR_DESKTOP `1bc82a8` · omniroute `b6347a2` (release/v3.8.50) · rusty-engine `75bc761` · GSV-WGPU `4ca98f9` (owner-gate, без remote) · sport-forcast `ee4d9df` · gsv-fruttyfly `d9113f1` · coreboard_labs_shop `f35032e` · adoreble_wifi `de9ddb3` · mesh-node `53bf494` (owner-gate, dirty 1 = owner untracked файл) · platinoff-profile `5d81430` (не зареєстрований). Ahead/behind нуль усюди. Keep-live: gsv up · telenetis `:9800` up · llama-rs/rusty down · omniroute policy-down · poolAI `:8091` down (ECO-8.4, owner-gated).
+- **Черга (виконувати зверху вниз):**
+  1. **poolAI CI:** run `51193578230` (HEAD `46e3e70a9`, включає wasm-прибирання) - перевірити вердикт; попередній прогін скасувала concurrency. Флейк лікувати спільним lock/актуальними даними, не послабленням.
+  2. **Холодні ціни боксів на live (по одному: вимір → мінімальний фікс → gate → один коміт → тікет → push):** ide **1.13 s** (скан Cursor-чатів) · wgpu-cluster **1.0 s** (mesh-проба) · keep-live **0.73 s** · usage **0.51 s**; решта ~0.1–0.2 s. Теплі групи вже 110–220 ms - чіпати лише холодний шлях.
+  3. **TC-9d повний - лише коли Topcoat покриє сторінки легасі UI:** зараз Topcoat має 11 read-only сторінок + 13 write procedures, а легасі має home/login/workers/libs/vm/raid/help/admin; власник 2026-12-22 дозволив прибрати поки лише wasm. План: [`superpowers/plans/2026-12-15-topcoat-default-ui-switch.md`](superpowers/plans/2026-12-15-topcoat-default-ui-switch.md).
+  4. **Owner check (не агент):** Topcoat-сторінки poolAI `/ui/*` (сервер зараз не запущений - підняти локально лише за словом власника) і shell груп `/?group=ops|vision|sprint|studio|all` на live.
+  5. **GSV-WGPU UB (owner-gate, лише за словом власника):** `dispatch::tests::g3_dispatch_reaches_compute_lane` - overlap/alignment у `ptr::copy_nonoverlapping`, мінімальний фікс, `cargo test`, один коміт у GSV-WGPU.
+  6. **RS27-2/3/4 не чіпати, доки блокери стоять:** Moka - optional (0.12.16 актуальна), Rig - лише коли з'явиться agentic tool-calling (**0.48.0-rc.3 не брати**), Blaze - лише коли є x86_64 артефакт, тоді RS27-4.
+  7. **omniroute CI (owner-gated):** `TS2307` на `@huggingface/transformers` у `src/lib/memory/embedding/transformersLocal.ts:32`; брати лише за словом власника.
+  8. **Owner-gated рядки - лише за словом власника:** UIX-8.1 (блокує UIX-8.8), telenetis license, rebook genpdf, TLS/mkcert, API keys, ORR MPL, poolAI `:8091` (ECO-8.4).
+- **Опція для live:** зараз live - debug-збірка; release (31.6 MB) був би швидшим, але зміна профілю деплою - рішення власника.
+- **Канон 2027 перед код-бандою:** [`gsv/GSV_RUST_STANDARDS_2027.md`](gsv/GSV_RUST_STANDARDS_2027.md) + план [`superpowers/plans/2026-12-16-rust-2027-standards-adaptation.md`](superpowers/plans/2026-12-16-rust-2027-standards-adaptation.md). Rust-first 95-100% (stretch 96), Topcoat - дефолт UI, npm/Node не використовуються. Кожна банда: вимір → мінімальний фікс → `cargo xtask gate` (`RUST_TEST_THREADS=2`) → один коміт → тікет → push.
+- **Не чіпати:** owner-рядки (poolAI `.gitignore`, llama-rs `vendor/`, mesh-node untracked файл), `data/*`, `.env*`, ключі; `git add -A` заборонено; без vbs/HKCU Run.
+
+
 ## Промпт на наступну сесію (оновлено 2026-12-22 ніч: три перф-банди GSV, вебресерч без змін)
 
 Reality-first: у GSV `git fetch origin` → `git status -sb` → `git log --oneline -5`, потім `cargo xtask products --state` і звір зі списком нижче. S0: `df -h /s` (мін 12G вільно; інакше `cargo xtask disk --clean` + чистка `target/debug/incremental` по деревах).
