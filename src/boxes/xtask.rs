@@ -2083,10 +2083,12 @@ fn copy_dir(src: &Path, dst: &Path) -> Result<(), String> {
 }
 
 fn dir_size_bytes(path: &Path) -> u64 {
+    use rayon::prelude::*;
     let Ok(rd) = fs::read_dir(path) else {
         return 0;
     };
-    let mut total = 0u64;
+    let mut files = 0u64;
+    let mut dirs: Vec<PathBuf> = Vec::new();
     for e in rd.flatten() {
         // `DirEntry::file_type` is free: it comes from the directory
         // enumeration itself (on Windows the metadata is already in the
@@ -2098,12 +2100,14 @@ fn dir_size_bytes(path: &Path) -> u64 {
             Err(_) => false,
         };
         if is_dir {
-            total += dir_size_bytes(&e.path());
+            dirs.push(e.path());
         } else {
-            total += e.metadata().map(|m| m.len()).unwrap_or(0);
+            files += e.metadata().map(|m| m.len()).unwrap_or(0);
         }
     }
-    total
+    // Subtrees are independent: let rayon steal across them (nested
+    // par_iter is fine; it is a work-stealing pool, not threads per level).
+    files + dirs.par_iter().map(|d| dir_size_bytes(d)).sum::<u64>()
 }
 
 #[cfg(windows)]
