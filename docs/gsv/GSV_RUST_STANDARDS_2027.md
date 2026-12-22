@@ -79,7 +79,7 @@ GSV-UI-4 and default off in the plugin repos.
 | **linfs** | declared | transitive | `=0.12.1` optional, `linfs-mount` | - | - | - | Topcoat wrapped |
 | **telenetis** | declared | transitive | `=0.12.1` optional | - | - | - | Topcoat wrapped |
 | **llama-rs** | declared | - | - | - | - | - | no hyper in lock -> no axum web surface |
-| **rebook** | declared | transitive | - | - | - | - | web surface present, Topcoat not wrapped |
+| **rebook** | declared | transitive | `=0.12.1` optional, `topcoat-ui` (default off) | - | - | - | Topcoat pilot on `/products` 2026-12-22; axum stays for APIs, `/health`, viewer |
 | **orr_desktop** | declared | - | - | - | - | - | desktop app; no hyper in lock |
 | **omniroute** | declared (`omniroute-compression`) | - | - | - | - | - | no hyper in lock |
 | **rusty-engine** | transitive | - | - | - | - | - | inference engine; no hyper in lock |
@@ -101,10 +101,10 @@ matrix by construction.
 - **Hyper:** transitive in 10/15 (HTTP substrate); absent in `llama-rs`,
   `orr_desktop`, `omniroute`, `rusty-engine`, `gsv-wgpu`. No product declares
   it directly - the hub's hand-rolled HTTP/1 loop stays the documented exception.
-- **Topcoat:** optional in 8/15 (`gsv`, `poolai`, `linfs`, `telenetis`,
-  `gsv-fruttyfly`, `coreboard_labs_shop`, `adoreble_wifi`, `sport-forcast` since
-  2026-12-22); the other web surfaces (`rebook`, `mesh-node`) wait for their own
-  wrapping band. Update 2026-12-17 (GSV-UI-4, owner option A): the GSV hub flipped
+- **Topcoat:** optional in 9/15 (`gsv`, `poolai`, `linfs`, `telenetis`,
+  `gsv-fruttyfly`, `coreboard_labs_shop`, `adoreble_wifi`, `sport-forcast`, and
+  `rebook` since 2026-12-22); the other web surface (`mesh-node`) waits for its
+  own wrapping band. Update 2026-12-17 (GSV-UI-4, owner option A): the GSV hub flipped
   `topcoat-ui` on by default; the plugin repos keep it default off
   until their own per-product parity band. Update 2026-12-22:
   `sport-forcast` completed its parity band and flipped `topcoat-ui` to
