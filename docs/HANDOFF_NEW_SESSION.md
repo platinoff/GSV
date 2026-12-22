@@ -5,6 +5,7 @@
 - Корені й фікси: `GridBox::refresh` робив 5 послідовних GET з таймаутом 900ms → `tokio::join!` (vdc 0.92); keep_live connect-таймаут 250ms окремо від read/write (keep-live 0.54); toolchain 10 `--version` проб паралельно (0.42); `WIRE_CACHE_TTL` 5→30s + кеш відрендереного (html, events) за тим самим ключем — Resync і далі байпасить через tick.
 - Після (тепло, dev :9998): Vision 125ms · All повтор 545ms (перший 1854ms холодний) · Ops повтор 564ms. Залишок ~0.5s = складання Topcoat-view + 40 nav-чіпів, не wire-и. Наступні підлоги: Telegram getMe (зовнішній) і 900ms таймаут poolAI коли він down.
 - Гейт **PASS 581.1s** (`RUST_TEST_THREADS=2`; test 518.3s). Тікет `t-1797913377374979800`.
+- Деплой: `:9999` перезапущено на цій збірці (`14dd325`) ручним swap-ом - `127.0.0.1:9999` тримає svchost-портпроксі (iphlpsvc), сервер слухає `192.168.2.238:9999` з `--allow-lan`; watchdog/supervisor не запущені, тож `POST /api/update/apply` (робить exit) лишив би хаб мертвим. `/api/health` 200, shell віддає starfield перед header.
 
 ## 2026-12-22 (SubQ Windows): starfield → body level + terminal cwd pinned
 - **Хедер:** `#starfield` жив усередині `<header>`, а `backdrop-filter` хедера робить його containing block для `position:fixed` → зореполе стискалось у смугу хедера 80px і там обрізалось. Повернуто на рівень body у `shell_page` (легасі-місце); контракт пінить рівно одне зореполе **перед** хедером. GPU-кнопки лишились (бейдж/aria-pressed); mode-following у зірках прибрано разом із переносом.

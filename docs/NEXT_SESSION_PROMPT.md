@@ -1,5 +1,21 @@
 # Промпт наступної сесії (GSV)
 
+## Промпт на 2026-12-22 вечір (після банд: хедер/термінал + швидкість)
+
+Reality-first: у GSV `git fetch origin` → `git status -sb` → `git log --oneline -5`, потім `cargo xtask products --state` і звір із таблицею нижче. S0: `df -h /s` (мін 12G вільно; інакше `cargo xtask disk --clean`).
+
+- **Контекст:** Topcoat 40/40 і parity-сторінки `/galaxy*` закрито раніше. Ця сесія: `186ea0b` (зореполе повернуто на рівень body - `backdrop-filter` хедера стискав fixed-шар у 80px-смугу; SLI-термінал піниться в `repo_root` + `CHERE_INVOKING`) і `14dd325` (швидкість перемикання груп: poolAI refresh 5 GET паралельно, connect-таймаут 250ms, toolchain-проби паралельно, wire-кеш 30s + кеш відрендереного HTML). **GSV main = `14dd325` (= origin); live `:9999` на цій же збірці** - ручний swap: `127.0.0.1:9999` тримає svchost-портпроксі, сервер слухає `192.168.2.238:9999` з `--allow-lan`; watchdog/supervisor не запущені (apply-шлях лишив би хаб мертвим).
+- **Заміряно (тепло):** vdc 4.96→0.92 · keep-live 2.73→0.54 · toolchain 1.10→0.42; групи: Vision 125ms, All повтор 545ms, Ops повтор 564ms (до: Ops 3.04s, All 5.18s). Наступні підлоги: Telegram getMe (зовнішня мережа), 900ms таймаут poolAI коли він down, ~0.5s складання Topcoat-view + 40 nav-чіпів.
+- **Сталі стани (2026-12-22, перед стартом перезвірити):** gsv `14dd325` · poolAI `da72c7234` (dirty 1 = owner `.gitignore`) · LinFS `3f6cdcb` · telenetis `ec2acf1` · llama-rs `169d2bb` (dirty 1 = untracked `vendor/`) · rebook `f075138` · ORR_DESKTOP `1bc82a8` · omniroute `b6347a2` (release/v3.8.50) · rusty-engine `75bc761` · gsv-fruttyfly `0ef6b23` · sport-forcast `3798780` · coreboard_labs_shop `e3efb7f` · adoreble_wifi `547edfe` · gsv-wgpu `4ca98f9` (owner-gate, без remote) · mesh-node `53bf494` (owner-gate, dirty 1) · platinoff-profile `5d81430` (не зареєстрований). Ahead/behind нуль усюди.
+- **Черга:**
+  1. Візуальна перевірка власником shell `/?group=ops|vision|sprint|studio|all` (після reload - хаб перезапущено).
+  2. Owner-say: parity-only механіка без сторінок - 10 orphan shard-ів (`/galaxy/tickets|products|ops|create|preview|doc-preview|node-search|sprint-focus|omni|update`) + 23 з 25 `/api/topcoat/*` процедур; `vision/sync` і `update/notify` лишаються (їх викликає живий chrome/header). Один коміт після гейту.
+  3. Швидкісна черга (спершу виміряти, не вгадувати): Telegram getMe кеш; `refresh_if_stale` замість `refresh` на кожен vdc; кеш nav-чіпів shell.
+  4. poolAI CI: нові флейки - спільний lock/актуальні дані, не послаблення.
+  5. Owner-gated: UIX-8.1, telenetis license, rebook genpdf, TLS/mkcert, API keys, ORR MPL, RS27-4 (Blaze x86_64).
+- **Канон 2027 перед код-бандою:** [`gsv/GSV_RUST_STANDARDS_2027.md`](gsv/GSV_RUST_STANDARDS_2027.md) - RS27-5: Serde adopt · Hyper adopt · Topcoat partial · Moka partial · Rig defer · Blaze defer/blocked. Rust-first 95-100% (stretch 96), Topcoat - дефолт UI, npm/Node не використовуються. Порядок банди: вимір → minimal fix → `cargo xtask gate` (`RUST_TEST_THREADS=2`) → один коміт → тікет → push (Linux CI).
+- **Не чіпати:** owner-рядки (poolAI `.gitignore`, llama-rs `vendor/`, mesh-node), `data/*`, `.env*`, ключі; `git add -A` заборонено; без vbs/HKCU Run.
+
 ## Промпт на 2026-12-22 (після завершення Topcoat-міграції)
 
 Reality-first: `git status`, `git branch -a`, `git log --oneline -5`, `git fetch origin` у GSV; потім `cargo xtask products --state` і звір із таблицею нижче.
