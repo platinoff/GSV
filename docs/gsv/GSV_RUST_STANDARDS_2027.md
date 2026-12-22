@@ -61,6 +61,20 @@ queue (`topcoat-ui` default, `cargo gate` PASS, full `test-ci` on CI). All
 wrapped products are now default on; next Topcoat work is the owner visual
 check and TC-9d (delete the old poolAI UI) when the owner asks.
 
+### Live version check 2026-12-22 (crates.io API + GitHub release API)
+
+| Tool | Latest upstream | Used here | Verdict |
+|---|---|---|---|
+| Topcoat | **0.12.1** (2026-11-10) | `=0.12.1` in every wrapped product | current; no upgrade band |
+| Moka | **0.12.16** (2026-08-09) | `=0.12.16` behind `chunk-cache-moka` | current; RS27-2 partial stands |
+| Rig | **0.47.2** stable; **0.48.0-rc.3** (2026-12-21) | sandbox `=0.47.2`, no production wiring | still 0.x/RC; RS27-3 defer stands |
+| Serde | **1.0.230** (2026-12-08; 1.0.229 yanked) | 1.0.230 in the locks | current; never pin 1.0.229 |
+| Hyper | **1.13.1** (2026-12-07) | 1.13.1 in the poolAI lock | current |
+| Blaze | **v0.20261202.0** (2026-12-03) | not installed | assets are aarch64-apple-darwin / aarch64-unknown-linux-gnu only - **no x86_64**, so RS27-4 stays blocked |
+
+Sources read 2026-12-22: `https://crates.io/api/v1/crates/{topcoat,moka,rig-core,serde,hyper}`
+and `https://api.github.com/repos/indexable-inc/blaze/releases/latest`.
+
 ## Rules
 
 - Every band is a board ticket with evidence (commands + numbers), one commit

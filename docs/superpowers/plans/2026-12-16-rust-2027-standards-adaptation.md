@@ -206,6 +206,18 @@ in its own GSV bands:
   `coreboard_labs_shop`, `linfs`, `telenetis` and `poolai` followed (parity
   contracts, gates PASS); `mesh-node` has no web surface, so nothing to wrap.
 
+## Research refresh 2026-12-22 (live versions, no code change)
+
+Re-read upstream on 2026-12-22 (crates.io API + Blaze release API; full table in the canon doc):
+
+- **Topcoat 0.12.1** is still the latest crate release (2026-11-10) - the exact pins across the ecosystem are current, no upgrade band.
+- **Moka 0.12.16** is the latest (2026-08-09) - the RS27-2 lane stays on the measured pin.
+- **Rig** has 0.47.2 stable and **0.48.0-rc.3** (2026-12-21) - a release candidate of a 0.x API; RS27-3 stays deferred and the poolAI sandbox keeps `=0.47.2`.
+- **Serde 1.0.230** is current and 1.0.229 is yanked (never pin it); **Hyper 1.13.1** is current.
+- **Blaze v0.20261202.0** (2026-12-03) still publishes only aarch64 mac/linux assets - no x86_64 Windows/Linux artifact, so RS27-4 stays blocked exactly as recorded.
+
+The RS27 owner decisions do not change. The only Topcoat work left is the owner visual check and TC-9d (delete the old poolAI UI).
+
 ## Constraints
 
 - One product per band, one commit, evidence numbers in the ticket.

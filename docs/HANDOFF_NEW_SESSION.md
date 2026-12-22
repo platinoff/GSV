@@ -1,5 +1,11 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-22 (SubQ Windows): RS27 research refresh — версії актуальні, далі visual check + TC-9d
+- Шість Topcoat parity flips закрито 2026-12-22: adoreble_wifi `de9ddb3` · gsv-fruttyfly `d9113f1` · coreboard_labs_shop `f35032e` · LinFS `12d28da` · telenetis `a804224` · poolAI `a3a3ea0f0`; poolAI CI run `51103909721` **success** (ubuntu 41m, windows 2h5m).
+- Живий ресерч версій 2026-12-22 (crates.io API + Blaze release API; таблиця в [`gsv/GSV_RUST_STANDARDS_2027.md`](gsv/GSV_RUST_STANDARDS_2027.md) §Live version check): Topcoat **0.12.1** і Moka **0.12.16** — останні; Rig **0.47.2** stable / **0.48.0-rc.3** — лишається defer; Serde **1.0.230** (1.0.229 yanked), Hyper **1.13.1**; Blaze **v0.20261202.0** досі aarch64-only → **RS27-4 blocked**. Жодне RS27-рішення не змінилось.
+- Єдина червона CI в екосистемі — **omniroute** (owner-gated): `TS2307` на `@huggingface/transformers` у `src/lib/memory/embedding/transformersLocal.ts:32` (run `46511308029`).
+- Далі: візуальна перевірка власником flip-нутих UI → **TC-9d** (видалити старий poolAI UI) після слова власника; RS27-2/3/4 не чіпати, доки стоять блокери. Повний план черги — [`NEXT_SESSION_PROMPT.md`](NEXT_SESSION_PROMPT.md) верхній блок.
+
 ## 2026-12-22 (SubQ Windows): Telegram member/role cache — хвіст швидкісної черги
 - Після попередньої банди telegram-картка все ще платила `getChatMemberCount`+`getChatMember` (~0.66s warm). Обидва тепер у 60s кеші (`MEMBER_REFRESH` — той самий cadence, що вже вживає поллер), ключ той самий sha256(token+channel); identity-кеш (getMe/getChat, 300s) лишився.
 - Live warm: telegram **0.66s → 0.0066s** (cold 1.28s = 4 виклики). Гейт **PASS 345.6s** (fmt 4.5 · ratio 99.26% · deny 21.9 · clippy 23.2 · test 295.8). Тікет `t-1797947171365764600`.
