@@ -79,7 +79,7 @@ GSV-UI-4 and default off in the plugin repos.
 | **linfs** | declared | transitive | `=0.12.1` optional, `linfs-mount` | - | - | - | Topcoat wrapped |
 | **telenetis** | declared | transitive | `=0.12.1` optional | - | - | - | Topcoat wrapped |
 | **llama-rs** | declared | - | - | - | - | - | no hyper in lock -> no axum web surface |
-| **rebook** | declared | transitive | `=0.12.1` optional, `topcoat-ui` (default off) | - | - | - | Topcoat pilot on `/products` 2026-12-22; axum stays for APIs, `/health`, viewer |
+| **rebook** | declared | transitive | `=0.12.1` optional, `topcoat-ui` (default off) | - | - | - | All five static pages on Topcoat 2026-12-22 (flip pending); axum stays for APIs, `/health`, viewer |
 | **orr_desktop** | declared | - | - | - | - | - | desktop app; no hyper in lock |
 | **omniroute** | declared (`omniroute-compression`) | - | - | - | - | - | no hyper in lock |
 | **rusty-engine** | transitive | - | - | - | - | - | inference engine; no hyper in lock |
