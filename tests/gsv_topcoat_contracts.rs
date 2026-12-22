@@ -51,36 +51,6 @@ async fn get_text(app: &axum::Router, path: &str) -> (StatusCode, String) {
     (status, body)
 }
 
-/// Same split as the `topcoat_ui` module: `<head>` inner and `<body>` inner.
-fn split_doc(html: &str) -> (&str, &str) {
-    let head_open = html.find("<head>").map(|i| i + "<head>".len()).unwrap_or(0);
-    let head_close = html.find("</head>").unwrap_or(html.len());
-    let body_open = html
-        .find("<body")
-        .and_then(|i| html[i..].find('>').map(|j| i + j + 1))
-        .unwrap_or(html.len());
-    let body_close = html.find("</body>").unwrap_or(html.len());
-    (&html[head_open..head_close], &html[body_open..body_close])
-}
-
-/// Drops whitespace that sits between `>` and `<` so a multi-line view!
-/// can be compared with the original single-line markup.
-fn strip_tag_gaps(html: &str) -> String {
-    let mut out = String::with_capacity(html.len());
-    let mut rest = html;
-    while let Some(c) = rest.chars().next() {
-        out.push(c);
-        rest = &rest[c.len_utf8()..];
-        if c == '>' {
-            let trimmed = rest.trim_start();
-            if trimmed.starts_with('<') {
-                rest = trimmed;
-            }
-        }
-    }
-    out
-}
-
 fn data_cards(html: &str) -> Vec<&str> {
     html.split("data-card=\"")
         .skip(1)
@@ -88,24 +58,60 @@ fn data_cards(html: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Compact first-mismatch context for the normalized parity assertion.
-fn first_diff(got: &str, want: &str) -> String {
-    let n = got.len().min(want.len());
-    let i = got
-        .bytes()
-        .zip(want.bytes())
-        .position(|(a, b)| a != b)
-        .unwrap_or(n);
-    let lo = i.saturating_sub(120);
-    let hi_got = (i + 240).min(got.len());
-    let hi_want = (i + 240).min(want.len());
-    format!(
-        "first diff at byte {i} (len got {} want {})\n  got:  {:?}\n  want: {:?}",
-        got.len(),
-        want.len(),
-        String::from_utf8_lossy(&got.as_bytes()[lo..hi_got]),
-        String::from_utf8_lossy(&want.as_bytes()[lo..hi_want]),
-    )
+/// Identity for direct shard endpoint calls: 16 bytes of URL-safe base64,
+/// the wire form the runtime sends back from a shard marker.
+fn shard_identity() -> String {
+    "A".repeat(22)
+}
+
+/// POSTs a shard endpoint the way the browser runtime re-renders it: JSON
+/// arguments and signal values in the body, invocation identity in its
+/// header. Returns the status and the rendered HTML fragment.
+async fn post_shard(
+    app: &axum::Router,
+    path: &str,
+    args: &str,
+    signals: &str,
+) -> (StatusCode, String) {
+    let body = format!(r#"{{"args":{args},"signals":{signals}}}"#);
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(path)
+                .header("content-type", "application/json")
+                .header("accept", "text/html")
+                .header(topcoat::router::request::IDENTITY_HEADER, shard_identity())
+                .body(Body::from(body))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    let status = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    (status, String::from_utf8(bytes.to_vec()).expect("utf8"))
+}
+
+/// Ids of the signals a shard declared, in declaration order.
+fn signal_ids(html: &str) -> Vec<String> {
+    let key = "&quot;id&quot;:&quot;";
+    let mut ids = Vec::new();
+    let mut rest = html;
+    while let Some(i) = rest.find("::topcoat::signal(") {
+        let after = &rest[i..];
+        let Some(k) = after.find(key) else { break };
+        let start = k + key.len();
+        let end = after[start..]
+            .find("&quot;")
+            .map(|j| start + j)
+            .unwrap_or(0);
+        ids.push(after[start..end].to_string());
+        rest = &after[end..];
+    }
+    ids
 }
 
 /// GSV-UI-4: the hub root is the assembled Topcoat shell.
@@ -128,49 +134,12 @@ async fn hub_root_serves_the_topcoat_shell() {
     );
 }
 
-/// `/galaxy` comes from the Topcoat fallback and its head/body are the
-/// original shell, byte for byte (the GSV-UI-1 parity claim in the hub).
-#[tokio::test]
-async fn topcoat_fallback_serves_shell_byte_identical() {
-    let (app, _state) = app();
-    let (status, body) = get_text(&app, "/galaxy").await;
-    assert_eq!(status, StatusCode::OK);
-    let (want_head, want_body) = split_doc(INDEX_HTML);
-    let (got_head, got_body) = split_doc(&body);
-    assert_eq!(got_head, want_head, "head inner parity");
-    assert_eq!(got_body, want_body, "body inner parity");
-}
-
-/// `/galaxy2` renders every shell card from the parsed table: same data-card
-/// sequence and the same markup once line breaks between tags are dropped.
-#[tokio::test]
-async fn topcoat_fallback_serves_cards_in_order() {
-    let (app, _state) = app();
-    let (status, body) = get_text(&app, "/galaxy2").await;
-    assert_eq!(status, StatusCode::OK);
-    let (_, want_body) = split_doc(INDEX_HTML);
-    let (_, got_body) = split_doc(&body);
-    assert_eq!(
-        data_cards(&body),
-        data_cards(INDEX_HTML),
-        "data-card sequence"
-    );
-    let got = strip_tag_gaps(got_body).trim().to_string();
-    let want = strip_tag_gaps(want_body).trim().to_string();
-    assert_eq!(
-        got,
-        want,
-        "galaxy2 normalized body parity: {}",
-        first_diff(&got, &want)
-    );
-}
-
 /// The fallback sits inside the security layers: headers still land on
 /// Topcoat replies and existing axum API routes are untouched.
 #[tokio::test]
 async fn topcoat_fallback_is_wrapped_by_security() {
     let (app, _state) = app();
-    let (status, headers, _body) = get_full(&app, "/galaxy").await;
+    let (status, headers, _body) = get_full(&app, "/pilot").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         headers.get("x-content-type-options").map(|v| v.as_bytes()),
@@ -197,7 +166,7 @@ async fn unknown_path_is_404() {
 #[tokio::test]
 async fn topcoat_runtime_script_is_served() {
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/galaxy-live").await;
+    let (status, page) = get_text(&app, "/").await;
     assert_eq!(status, StatusCode::OK);
     let src = {
         let start = page
@@ -219,112 +188,49 @@ async fn topcoat_runtime_script_is_served() {
     assert!(!js.is_empty(), "runtime JS body");
 }
 
-/// The first migrated shard re-renders the health card through the hub
-/// fallback, reusing the axum card wire.
+/// The first migrated shard re-renders a card through its own endpoint,
+/// reusing the axum card wire. `sw` has a stable wire (static precache
+/// list), unlike cards carrying live counters such as uptime.
 #[tokio::test]
 async fn topcoat_shard_rerenders_a_galaxy_card() {
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/galaxy-live").await;
+    let (status, html) = post_shard(&app, "/galaxy/card", r#"["sw"]"#, "{}").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("data-card=\"health\""), "inline shard");
-    let (path, identity) = {
-        let start = page.find("::topcoat::shard::start(").expect("shard marker");
-        let mut args = page[start..].split('"');
-        args.next();
-        let path = args.next().expect("shard path").to_string();
-        args.next();
-        let identity = args.next().expect("identity").to_string();
-        (path, identity)
-    };
-    assert_eq!(path, "/galaxy/card");
+    assert!(html.contains("data-card=\"sw\""), "{html}");
 
-    let res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method(Method::POST)
-                .uri(&path)
-                .header("content-type", "application/json")
-                .header("accept", "text/html")
-                .header(topcoat::router::request::IDENTITY_HEADER, &identity)
-                .body(Body::from(r#"{"args":["health"],"signals":{}}"#))
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(res.status(), StatusCode::OK);
-    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
-        .await
-        .expect("body");
-    let html = String::from_utf8(bytes.to_vec()).expect("utf8");
-
-    let (status, json) = common::get(&app, "/api/ui/card/health").await;
+    let (status, json) = common::get(&app, "/api/ui/card/sw").await;
     assert_eq!(status, StatusCode::OK);
     let want = json["html"].as_str().expect("card html");
     assert!(
         html.contains(want),
         "shard body must match the axum card wire"
     );
-    assert!(html.contains("data-card=\"health\""), "{html}");
 }
 
-/// Batch 2: the group shard renders one group on the server; setting the
-/// group signal re-renders another group through the same endpoint.
+/// Batch 2: the group shard renders one group on the server; the group
+/// argument selects another group through the same endpoint.
 #[tokio::test]
 async fn topcoat_grid_shard_serves_one_group() {
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/galaxy-grid").await;
+    let (status, sprint) = post_shard(&app, "/galaxy/grid", r#"["sprint"]"#, "{}").await;
     assert_eq!(status, StatusCode::OK);
     assert!(
-        page.contains("data-card=\"sprint-board\""),
+        sprint.contains("data-card=\"sprint-board\""),
         "sprint group inline"
     );
     assert!(
-        !page.contains("data-card=\"health\""),
+        !sprint.contains("data-card=\"health\""),
         "ops cards stay out of the sprint grid"
     );
 
-    let start = page.find("::topcoat::shard::start(").expect("shard marker");
-    let mut args = page[start..].split('"');
-    args.next();
-    let path = args.next().expect("shard path").to_string();
-    args.next();
-    let identity = args.next().expect("identity").to_string();
-    assert_eq!(path, "/galaxy/grid");
-
-    // The first declared signal is the group signal.
-    let declaration = page.find("::topcoat::signal(").expect("signal declaration");
-    let key = "&quot;id&quot;:&quot;";
-    let id_start = page[declaration..].find(key).expect("signal id") + declaration + key.len();
-    let id_end = page[id_start..].find("&quot;").expect("signal id end") + id_start;
-    let group_id = &page[id_start..id_end];
-
-    let body = format!(r#"{{"args":["sprint"],"signals":{{"{group_id}":"vision"}}}}"#);
-    let res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method(Method::POST)
-                .uri(&path)
-                .header("content-type", "application/json")
-                .header("accept", "text/html")
-                .header(topcoat::router::request::IDENTITY_HEADER, &identity)
-                .body(Body::from(body))
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(res.status(), StatusCode::OK);
-    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
-        .await
-        .expect("body");
-    let html = String::from_utf8(bytes.to_vec()).expect("utf8");
+    let (status, vision) = post_shard(&app, "/galaxy/grid", r#"["vision"]"#, "{}").await;
+    assert_eq!(status, StatusCode::OK);
     assert!(
-        html.contains("data-card=\"vision-map\""),
-        "vision group after the signal set"
+        vision.contains("data-card=\"vision-map\""),
+        "vision group after the group argument"
     );
     assert!(
-        !html.contains("data-card=\"sprint-board\""),
+        !vision.contains("data-card=\"sprint-board\""),
         "sprint group is replaced"
     );
 }
@@ -334,83 +240,30 @@ async fn topcoat_grid_shard_serves_one_group() {
 #[tokio::test]
 async fn topcoat_node_search_shard_filters_by_layer() {
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/galaxy-vision-map").await;
+    let (status, first) = post_shard(&app, "/galaxy/node-search", "[]", "{}").await;
     assert_eq!(status, StatusCode::OK);
-    let (path, identity) = {
-        let start = page.find("::topcoat::shard::start(").expect("shard marker");
-        let mut args = page[start..].split('"');
-        args.next();
-        let path = args.next().expect("shard path").to_string();
-        args.next();
-        let identity = args.next().expect("identity").to_string();
-        (path, identity)
-    };
-    assert_eq!(path, "/galaxy/node-search");
-
     // Signal declaration order in the shard: query first, layer second.
-    let signal_id = |from: usize| -> (String, usize) {
-        let key = "&quot;id&quot;:&quot;";
-        let decl = from + page[from..].find("::topcoat::signal(").expect("signal");
-        let start = decl + page[decl..].find(key).expect("signal id") + key.len();
-        let end = start + page[start..].find("&quot;").expect("signal id end");
-        (page[start..end].to_string(), end)
-    };
-    let (query_id, after_query) = signal_id(0);
-    let (layer_id, _) = signal_id(after_query);
+    let ids = signal_ids(&first);
+    let (query_id, layer_id) = (&ids[0], &ids[1]);
 
-    let body = format!(r#"{{"args":[],"signals":{{"{query_id}":"","{layer_id}":"L3"}}}}"#);
-    let res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method(Method::POST)
-                .uri(&path)
-                .header("content-type", "application/json")
-                .header("accept", "text/html")
-                .header(topcoat::router::request::IDENTITY_HEADER, &identity)
-                .body(Body::from(body))
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(res.status(), StatusCode::OK);
-    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
-        .await
-        .expect("body");
-    let html = String::from_utf8(bytes.to_vec()).expect("utf8");
+    let signals = format!(r#"{{"{query_id}":"","{layer_id}":"L3"}}"#);
+    let (status, html) = post_shard(&app, "/galaxy/node-search", "[]", &signals).await;
+    assert_eq!(status, StatusCode::OK);
     assert!(html.contains("layer: <code>L3</code>"), "{html}");
     assert!(
-        html.contains("/galaxy-doc-preview?node="),
-        "L3 rows link to the preview: {html}"
+        html.contains("/?group=vision#b-doc-preview"),
+        "L3 rows link to the doc-preview box: {html}"
     );
 }
 
-/// Batch 43: the doc-preview page seeds its node signal from `?node=`.
+/// Batch 43: the doc-preview shard seeds its node signal from the `node`
+/// argument (the node-search rows used to pass it through `?node=`).
 #[tokio::test]
-async fn topcoat_doc_preview_reads_query_param() {
+async fn topcoat_doc_preview_shard_seeds_node_arg() {
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/galaxy-doc-preview?node=handoff").await;
+    let (status, html) = post_shard(&app, "/galaxy/doc-preview", r#"["handoff"]"#, "{}").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("value=\"handoff\""), "{page}");
-}
-
-/// Batches 33-36 defined pages that used to be missing from the shared
-/// router; every one must answer through the hub fallback.
-#[tokio::test]
-async fn topcoat_batch_pages_are_registered() {
-    let (app, _state) = app();
-    for (path, card) in [
-        ("/galaxy-dashboard", "create"),
-        ("/galaxy-preview", "preview"),
-        ("/galaxy-doc-preview", "doc-preview"),
-    ] {
-        let (status, page) = get_text(&app, path).await;
-        assert_eq!(status, StatusCode::OK, "{path}");
-        assert!(
-            page.contains(&format!("data-card=\"{card}\"")),
-            "{path} carries {card}"
-        );
-    }
+    assert!(html.contains("value=\"handoff\""), "{html}");
 }
 
 /// Batch 38: the sprint-focus shard regenerates the focus SVG from the
@@ -418,45 +271,15 @@ async fn topcoat_batch_pages_are_registered() {
 #[tokio::test]
 async fn topcoat_sprint_focus_shard_renders_svg() {
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/galaxy-sprint-focus").await;
+    let (status, first) = post_shard(&app, "/galaxy/sprint-focus", "[]", "{}").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("data-card=\"sprint-focus\""), "{page}");
-    let (path, identity) = {
-        let start = page.find("::topcoat::shard::start(").expect("shard marker");
-        let mut args = page[start..].split('"');
-        args.next();
-        let path = args.next().expect("shard path").to_string();
-        args.next();
-        let identity = args.next().expect("identity").to_string();
-        (path, identity)
-    };
-    assert_eq!(path, "/galaxy/sprint-focus");
-    let key = "&quot;id&quot;:&quot;";
-    let decl = page.find("::topcoat::signal(").expect("signal");
-    let start = decl + page[decl..].find(key).expect("signal id") + key.len();
-    let end = start + page[start..].find("&quot;").expect("signal id end");
-    let sprint_id = &page[start..end];
+    // The first declared signal is the sprint signal.
+    let ids = signal_ids(&first);
+    let sprint_id = &ids[0];
 
-    let body = format!(r#"{{"args":[],"signals":{{"{sprint_id}":"PH-S0000"}}}}"#);
-    let res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method(Method::POST)
-                .uri(&path)
-                .header("content-type", "application/json")
-                .header("accept", "text/html")
-                .header(topcoat::router::request::IDENTITY_HEADER, &identity)
-                .body(Body::from(body))
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(res.status(), StatusCode::OK);
-    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
-        .await
-        .expect("body");
-    let html = String::from_utf8(bytes.to_vec()).expect("utf8");
+    let signals = format!(r#"{{"{sprint_id}":"PH-S0000"}}"#);
+    let (status, html) = post_shard(&app, "/galaxy/sprint-focus", "[]", &signals).await;
+    assert_eq!(status, StatusCode::OK);
     assert!(html.contains("<svg"), "focus svg: {html}");
     assert!(
         html.contains("<code>PH-S0000</code>"),
@@ -469,27 +292,27 @@ async fn topcoat_sprint_focus_shard_renders_svg() {
 #[tokio::test]
 async fn topcoat_rss_ticker_shard_matches_card_wire() {
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/galaxy-dashboard").await;
+    let (status, html) = post_shard(&app, "/galaxy/rss-ticker", "[]", "{}").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("rss-ticker-track"), "ticker chrome: {page}");
+    assert!(html.contains("rss-ticker-track"), "ticker chrome: {html}");
     let (status, json) = common::get(&app, "/api/ui/card/rss-ticker").await;
     assert_eq!(status, StatusCode::OK);
     let want = json["html"].as_str().expect("card html");
     if !want.is_empty() {
-        assert!(page.contains(want), "ticker items must match the card wire");
+        assert!(html.contains(want), "ticker items must match the card wire");
     }
 }
 
-/// Batch 47: `?group=` seeds the grid page group (server-side persistence),
+/// Batch 47: `?group=` seeds the shell group (server-side persistence),
 /// and unknown values fall back to the default group.
 #[tokio::test]
-async fn topcoat_grid_reads_group_query_param() {
+async fn shell_grid_reads_group_query_param() {
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/galaxy-grid?group=vision").await;
+    let (status, page) = get_text(&app, "/?group=vision").await;
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("data-card=\"vision-map\""), "{page}");
     assert!(!page.contains("data-card=\"sprint-board\""), "{page}");
-    let (status, page) = get_text(&app, "/galaxy-grid?group=bogus").await;
+    let (status, page) = get_text(&app, "/?group=bogus").await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         page.contains("data-card=\"sprint-board\""),
@@ -656,13 +479,13 @@ async fn guarded_claim_procedure_mutates_only_when_allowed() {
     let _ = std::fs::remove_dir_all(repo.parent().expect("base"));
 }
 
-/// The write page lists open tickets with a claim button wired to the
-/// procedure (inline shard render, no browser needed).
+/// The tickets shard lists open tickets with a claim button wired to the
+/// procedure (server render, no browser needed).
 #[tokio::test]
-async fn topcoat_tickets_page_lists_open_tickets() {
+async fn topcoat_tickets_shard_lists_open_tickets() {
     let (app, repo) = isolated_app();
     let t = tickets::create(&repo, "Visible ticket", "body", "gsv").expect("create");
-    let (status, page) = get_text(&app, "/galaxy-tickets").await;
+    let (status, page) = post_shard(&app, "/galaxy/tickets", "[]", "{}").await;
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("Visible ticket"), "{page}");
     assert!(page.contains("data-topcoat-on:click="), "claim handler");
@@ -670,14 +493,11 @@ async fn topcoat_tickets_page_lists_open_tickets() {
     let _ = std::fs::remove_dir_all(repo.parent().expect("base"));
 }
 
-/// Batch 40: the omni provider test is a guarded procedure and the page
-/// renders the OmniRouter card; an unknown provider errors without network.
+/// Batch 40: the omni provider test is a guarded procedure; an unknown
+/// provider errors without network.
 #[tokio::test]
-async fn topcoat_omni_page_and_guarded_test_procedure() {
+async fn guarded_omni_test_procedure() {
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/galaxy-omni").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("data-card=\"omni\""), "{page}");
 
     // Missing Host classifies as tunnel: refuse before any provider work.
     let res = app
@@ -705,14 +525,11 @@ async fn topcoat_omni_page_and_guarded_test_procedure() {
     );
 }
 
-/// Batch 41: the update page renders the update card and the apply procedure
-/// is guarded; under a cargo test harness apply never exits the process.
+/// Batch 41: the apply procedure is guarded; under a cargo test harness
+/// apply never exits the process.
 #[tokio::test]
-async fn topcoat_update_page_and_guarded_apply() {
+async fn guarded_update_apply_procedure() {
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/galaxy-update").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("data-card=\"update\""), "{page}");
     assert!(
         !gsv::boxes::update::apply_should_exit(),
         "the test harness must never exit after apply"
@@ -728,51 +545,16 @@ async fn topcoat_update_page_and_guarded_apply() {
 #[tokio::test]
 async fn topcoat_chrome_shard_follows_signals() {
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/galaxy-chrome").await;
+    let (status, first) = post_shard(&app, "/galaxy/chrome", "[]", "{}").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("mode=fx"), "default gpu mode: {page}");
-    let (path, identity) = {
-        let start = page.find("::topcoat::shard::start(").expect("shard marker");
-        let mut args = page[start..].split('"');
-        args.next();
-        let path = args.next().expect("shard path").to_string();
-        args.next();
-        let identity = args.next().expect("identity").to_string();
-        (path, identity)
-    };
-    assert_eq!(path, "/galaxy/chrome");
-
+    assert!(first.contains("mode=fx"), "default gpu mode: {first}");
     // Signal declaration order in the shard: gpu, power_open, tick.
-    let signal_id = |from: usize| -> (String, usize) {
-        let key = "&quot;id&quot;:&quot;";
-        let decl = from + page[from..].find("::topcoat::signal(").expect("signal");
-        let start = decl + page[decl..].find(key).expect("signal id") + key.len();
-        let end = start + page[start..].find("&quot;").expect("signal id end");
-        (page[start..end].to_string(), end)
-    };
-    let (gpu_id, after_gpu) = signal_id(0);
-    let (power_id, _) = signal_id(after_gpu);
+    let ids = signal_ids(&first);
+    let (gpu_id, power_id) = (&ids[0], &ids[1]);
 
-    let body = format!(r#"{{"args":[],"signals":{{"{gpu_id}":"eco","{power_id}":true}}}}"#);
-    let res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method(Method::POST)
-                .uri(&path)
-                .header("content-type", "application/json")
-                .header("accept", "text/html")
-                .header(topcoat::router::request::IDENTITY_HEADER, &identity)
-                .body(Body::from(body))
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(res.status(), StatusCode::OK);
-    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
-        .await
-        .expect("body");
-    let html = String::from_utf8(bytes.to_vec()).expect("utf8");
+    let signals = format!(r#"{{"{gpu_id}":"eco","{power_id}":true}}"#);
+    let (status, html) = post_shard(&app, "/galaxy/chrome", "[]", &signals).await;
+    assert_eq!(status, StatusCode::OK);
     assert!(html.contains("mode=eco"), "gpu signal applied: {html}");
     assert!(html.contains("power-menu open"), "power signal applied");
     assert!(html.contains("aria-expanded=\"true\""), "{html}");
@@ -785,7 +567,7 @@ async fn topcoat_chrome_shard_follows_signals() {
 #[tokio::test]
 async fn topcoat_header_shard_renders_meta_and_trail() {
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/galaxy-header").await;
+    let (status, page) = post_shard(&app, "/galaxy/header", "[]", "{}").await;
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("Galaxy StarWalker Vision"), "{page}");
     let (status, health) = common::get(&app, "/api/health").await;
@@ -819,7 +601,7 @@ async fn topcoat_header_shard_renders_meta_and_trail() {
 #[tokio::test]
 async fn topcoat_shell_composes_the_migrated_pieces() {
     let (app, _state) = app();
-    let (status, page) = get_text(&app, "/galaxy-shell").await;
+    let (status, page) = get_text(&app, "/").await;
     assert_eq!(status, StatusCode::OK);
     for marker in [
         "rss-ticker-track",

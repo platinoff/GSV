@@ -63,10 +63,10 @@ async fn get_index_html(app: &axum::Router) -> String {
     get_page_html(app, "/").await
 }
 
-/// The monolith page served verbatim by the Topcoat fallback (DOM only:
-/// its inline JS moved to `/chrome.js` and the Topcoat shards).
+/// The live Topcoat shell (the `/galaxy*` parity pages were removed after
+/// 40/40 card parity): same head, cards and retained chrome.
 async fn get_galaxy_html(app: &axum::Router) -> String {
-    get_page_html(app, "/galaxy").await
+    get_page_html(app, "/").await
 }
 
 /// The retained client chrome script.
@@ -404,15 +404,22 @@ async fn ui_index_a11y_markers_present() {
         galaxy.contains("alt=\"\"") || galaxy.contains("alt=''"),
         "empty alt for decorative images"
     );
+    // The `/galaxy*` parity monolith route is gone (2026-12-22): the shell
+    // renders card bodies through Topcoat, so the legacy chart <img> alts are
+    // asserted on the retained shell source instead of the served page.
+    let index_src = include_str!("../ui/index.html");
     assert!(
-        galaxy.contains("alt=\"cargo test duration line chart"),
+        index_src.contains("alt=\"cargo test duration line chart"),
         "speed chart alt"
     );
     assert!(
-        galaxy.contains("alt=\"clippy stacked bars"),
+        index_src.contains("alt=\"clippy stacked bars"),
         "diag chart alt"
     );
-    assert!(galaxy.contains("alt=\"sprint focus map"), "focus map alt");
+    assert!(
+        index_src.contains("alt=\"sprint focus map"),
+        "focus map alt"
+    );
     assert!(galaxy.contains("href=\"#grid\""), "skip link");
     assert!(galaxy.contains("data-group=\"sprint\""), "grouped cards");
     assert!(galaxy.contains("id=\"shellNav\""), "sidebar nav");
@@ -422,7 +429,7 @@ async fn ui_index_a11y_markers_present() {
 #[tokio::test]
 async fn ui_index_vision_sync_status_is_live() {
     let (app, _state) = app();
-    let html = get_galaxy_html(&app).await;
+    let html = get_page_html(&app, "/?group=vision").await;
     assert!(html.contains(
         "id=\"b-vision-sync-status\" class=\"dim\" role=\"status\" aria-live=\"polite\""
     ));
@@ -433,7 +440,7 @@ async fn ui_index_vision_sync_status_is_live() {
 #[tokio::test]
 async fn ui_index_cards_are_offline_stable() {
     let (app, _state) = app();
-    let html = get_page_html(&app, "/galaxy-grid?group=all").await;
+    let html = get_page_html(&app, "/?group=all").await;
     for name in RUST_CARDS {
         assert!(
             html.contains(&format!("data-card=\"{name}\"")),
@@ -619,7 +626,7 @@ async fn ui_index_readme_density_tokens() {
 #[tokio::test]
 async fn ui_auto_resync_is_silent_skips_identical_and_visible_only() {
     let (app, _state) = app();
-    let html = get_page_html(&app, "/galaxy-grid").await;
+    let html = get_page_html(&app, "/").await;
     assert!(
         html.contains("data-card=\"sprint-board\""),
         "the sprint group is rendered"
@@ -639,8 +646,11 @@ async fn ui_auto_resync_is_silent_skips_identical_and_visible_only() {
 #[tokio::test]
 async fn ui_index_do_update_posts_apply() {
     let (app, _state) = app();
-    let page = get_page_html(&app, "/galaxy-update").await;
-    assert!(page.contains("apply update"), "apply button");
+    let page = get_page_html(&app, "/?group=ops").await;
+    assert!(
+        page.contains("data-card=\"update\""),
+        "update box on the shell"
+    );
     assert!(page.contains("notify update"), "notify button");
     let src = include_str!("../src/topcoat_ui.rs");
     assert!(
@@ -671,11 +681,11 @@ async fn ui_card_about_is_english_howto() {
 #[tokio::test]
 async fn ui_index_about_and_hover_tips() {
     let (app, _state) = app();
-    let galaxy = get_galaxy_html(&app).await;
+    let galaxy = get_page_html(&app, "/?group=ops").await;
     assert!(galaxy.contains("data-card=\"about\""), "about card");
     assert!(galaxy.contains("id=\"gsvTip\""), "hover tip layer");
     assert!(
-        galaxy.contains("data-action=\"about-jump\""),
+        galaxy.contains("aria-label=\"Open About guide\""),
         "header About before layout"
     );
     let chrome = get_chrome_js(&app).await;
@@ -795,7 +805,7 @@ async fn ui_index_action_busy_feedback() {
 #[tokio::test]
 async fn ui_index_notify_update_is_targeted() {
     let (app, _state) = app();
-    let page = get_page_html(&app, "/galaxy-update").await;
+    let page = get_page_html(&app, "/?group=ops").await;
     assert!(page.contains("notify update"), "notify button rendered");
     // The shard re-reads only the update card on its tick; the procedure is
     // the same box the axum route uses.

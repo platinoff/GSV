@@ -7,9 +7,10 @@
 //! answers paths axum does not own. No second listener, no replaced serve
 //! loop.
 //!
-//! Pages mirror the Galaxy UI: `/galaxy` serves the shell verbatim and
-//! `/galaxy2` renders the 35 cards from a parsed table. The same router is
-//! used by the loopback-only `gsv-topcoat-pilot` bin.
+//! `/` serves the assembled Galaxy shell and `/pilot` a small status page;
+//! the `/galaxy*` parity pages were retired once the shell carried their
+//! content as shards. The same router is used by the loopback-only
+//! `gsv-topcoat-pilot` bin.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -25,7 +26,7 @@ use topcoat::{
     context::{try_context, Cx},
     router::{page, Router},
     runtime::{expr, procedure, shard, signal, Event, RuntimeLayer, SCRIPT},
-    view::{component, view, BoxView, NodeViewParts, PartsWriter, View},
+    view::{view, BoxView, NodeViewParts, PartsWriter, View},
 };
 
 const HUB_METRICS: &str = "http://127.0.0.1:9999/api/sys/metrics";
@@ -41,31 +42,11 @@ const INDEX_HTML: &str = include_str!("../ui/index.html");
 /// in the hub the axum `/` route wins and the fallback never sees it (covered
 /// by a contract test).
 pub fn router(state: Option<crate::AppState>) -> Router {
-    let mut builder = Router::builder()
-        .page(home)
-        .page(pilot)
-        .page(galaxy)
-        .page(galaxy2);
+    let mut builder = Router::builder().page(home).page(pilot);
     if let Some(assets) = runtime_assets() {
         builder = builder.assets(assets);
         if let Some(state) = state {
             builder = builder
-                .page(galaxy_live)
-                .page(galaxy_grid)
-                .page(galaxy_tickets)
-                .page(galaxy_products)
-                .page(galaxy_ops)
-                .page(galaxy_create)
-                .page(galaxy_dashboard)
-                .page(galaxy_preview)
-                .page(galaxy_doc_preview)
-                .page(galaxy_vision_map)
-                .page(galaxy_sprint_focus)
-                .page(galaxy_omni)
-                .page(galaxy_update)
-                .page(galaxy_chrome)
-                .page(galaxy_header)
-                .page(galaxy_shell)
                 .route(card_live)
                 .route(grid_live)
                 .route(tickets_live)
@@ -278,7 +259,6 @@ struct Card<'a> {
     group: &'a str,
     title: &'a str,
     hint: &'a str,
-    body: &'a str,
 }
 
 fn attr<'a>(line: &'a str, name: &str) -> &'a str {
@@ -314,106 +294,15 @@ fn parse_cards(main_inner: &str) -> Vec<Card<'_>> {
             }
             None => (heading, ""),
         };
-        let body_start = h2_end + "</h2>".len();
-        let body = t[body_start..]
-            .strip_suffix("</section>")
-            .unwrap_or(&t[body_start..]);
         out.push(Card {
             class,
             card,
             group,
             title,
             hint,
-            body,
         });
     }
     out
-}
-
-#[component]
-async fn card(
-    cx: &Cx,
-    class: &str,
-    card: &str,
-    group: &str,
-    title: &str,
-    hint: &str,
-    body: &str,
-) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    Ok(view! {
-        <section class=(class) data-card=(card) data-group=(group)>
-            <h2>(title) if !hint.is_empty() { <span class="hint">(hint)</span> }</h2>
-            (RawHtml(body.to_string()))
-        </section>
-    })
-}
-
-#[page("/galaxy2")]
-async fn galaxy2(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, body) = split_doc(INDEX_HTML);
-    let main_open = body
-        .find("<main id=\"grid\">")
-        .map(|i| i + "<main id=\"grid\">".len());
-    let main_close = body.find("</main>");
-    let (pre, main_inner, post) = match (main_open, main_close) {
-        (Some(a), Some(b)) if a <= b => (
-            &body[..a - "<main id=\"grid\">".len()],
-            &body[a..b],
-            &body[b + "</main>".len()..],
-        ),
-        _ => (body, "", ""),
-    };
-    let cards = parse_cards(main_inner);
-    // Chrome (skip link, backdrop, nebula, starfield, RSS ticker) is a typed
-    // component; the rest of the pre-main body stays raw until its own band.
-    let header_on = match pre.find("<header>") {
-        Some(i) => &pre[i..],
-        None => pre,
-    };
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="sprint">
-                chrome()
-                (RawHtml(header_on.to_string()))
-                <main id="grid">
-                    for c in cards {
-                        card(class: c.class, card: c.card, group: c.group, title: c.title, hint: c.hint, body: c.body)
-                    }
-                </main>
-                (RawHtml(post.to_string()))
-            </body>
-        </html>
-    })
-}
-
-/// Page chrome above the header: skip link, backdrops, starfield, RSS ticker.
-#[component]
-async fn chrome(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    Ok(view! {
-        <a class="skip" href="#grid">"Skip to cards"</a>
-        <div class="galaxy-backdrop" aria-hidden="true"><img id="galaxyBackdrop" src="/api/vision/galaxy.svg" alt=""></div>
-        <div class="nebula" aria-hidden="true"></div>
-        <img id="starfield" src="/api/vision/starfield.svg?mode=fx" alt="" aria-hidden="true">
-        <div id="rssTicker" class="rss-ticker" aria-label="Sprint feed ticker"><span class="rss-ticker-label" title="FM §5.12 feed from feed.json">"Feed"</span><div class="rss-ticker-viewport" aria-live="polite"><ul class="rss-ticker-track" id="rssTickerTrack"></ul></div></div>
-    })
-}
-
-#[page("/galaxy")]
-async fn galaxy(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, body) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="sprint">(RawHtml(body.to_string()))</body>
-        </html>
-    })
 }
 
 #[page("/pilot")]
@@ -464,29 +353,6 @@ async fn pilot(cx: &Cx) -> topcoat::Result<impl View + '_> {
                     <dt>"Vision revision"</dt><dd>(rev)</dd>
                 </dl>
                 <p class="muted">"Rendered on the server; no client JavaScript."</p>
-            </body>
-        </html>
-    })
-}
-
-/// First migrated page: a live Galaxy card behind the Topcoat runtime.
-///
-/// The inline JS used to fetch `/api/ui/card/{name}` and inject it; here the
-/// card is rendered by a shard on the server and the refresh button bumps a
-/// signal, which re-runs the shard through its own endpoint.
-#[page("/galaxy-live")]
-async fn galaxy_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>
-                <meta charset="utf-8">
-                <title>"GSV Galaxy live"</title>
-            </head>
-            <body data-group="sprint">
-                topcoat::runtime::script()
-                card_live(name: String::from("health"))
             </body>
         </html>
     })
@@ -548,24 +414,6 @@ async fn rss_ticker_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
             </div>
             <button type="button" @click=$(|_e: Event| tick.increment())>"refresh"</button>
         </div>
-    })
-}
-
-/// Batch 2: the group switch and the per-group card refresh (the inline
-/// `setGroup` + `visibleRustCards` + `getText` loop) run on the server.
-#[page("/galaxy-grid")]
-async fn galaxy_grid(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let group = group_from_query(cx, "sprint");
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group=(group.clone())>
-                topcoat::runtime::script()
-                grid_live(group: group)
-            </body>
-        </html>
     })
 }
 
@@ -1511,16 +1359,18 @@ fn vision_sync_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView
     let edges = d["edges_count"].as_u64().unwrap_or(0).to_string();
     let feed = d["feed_items"].as_u64().unwrap_or(0);
     Box::pin(view! {
-        <div>
-            "rev " <kbd>(revision)</kbd>" · git " <span class="dim">(s(&d["git_head"]))</span>" · "
-            if drift_n == 0 {
-                <span class="ok">"drift ok"</span>
-            } else {
-                <span class="err">"drift " (drift_n)</span>
-            }
+        <div id="b-vision-sync-status" class="dim" role="status" aria-live="polite">
+            <div>
+                "rev " <kbd>(revision)</kbd>" · git " <span class="dim">(s(&d["git_head"]))</span>" · "
+                if drift_n == 0 {
+                    <span class="ok">"drift ok"</span>
+                } else {
+                    <span class="err">"drift " (drift_n)</span>
+                }
+            </div>
+            <div class="dim">"nodes " (nodes)" · edges " (edges)" · feed " (feed)</div>
+            <div class="dim" style="font-size:11px">(s(&d["synced_at"]))</div>
         </div>
-        <div class="dim">"nodes " (nodes)" · edges " (edges)" · feed " (feed)</div>
-        <div class="dim" style="font-size:11px">(s(&d["synced_at"]))</div>
     })
 }
 
@@ -4754,22 +4604,6 @@ async fn update_apply(cx: &Cx) -> topcoat::Result<String> {
     Ok(body.to_string())
 }
 
-#[page("/galaxy-tickets")]
-async fn galaxy_tickets(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="ops">
-                topcoat::runtime::script()
-                tickets_live()
-            </body>
-        </html>
-    })
-}
-
 /// Open tickets with a claim button per row. The handler calls the guarded
 /// procedure, then bumps the tick so the shard re-runs and the board is
 /// re-read on the server.
@@ -4883,22 +4717,6 @@ async fn tickets_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     })
 }
 
-#[page("/galaxy-products")]
-async fn galaxy_products(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="ops">
-                topcoat::runtime::script()
-                products_live()
-            </body>
-        </html>
-    })
-}
-
 #[shard("/galaxy/products")]
 async fn products_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let tick = signal(cx, || 0u64);
@@ -4980,22 +4798,6 @@ async fn products_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
-    })
-}
-
-#[page("/galaxy-ops")]
-async fn galaxy_ops(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="ops">
-                topcoat::runtime::script()
-                ops_live()
-            </body>
-        </html>
     })
 }
 
@@ -5230,22 +5032,6 @@ async fn ops_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     })
 }
 
-#[page("/galaxy-create")]
-async fn galaxy_create(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="ops">
-                topcoat::runtime::script()
-                create_live()
-            </body>
-        </html>
-    })
-}
-
 #[shard("/galaxy/create")]
 async fn create_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let tick = signal(cx, || 0u64);
@@ -5322,45 +5108,6 @@ async fn create_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
-    })
-}
-
-#[page("/galaxy-dashboard")]
-async fn galaxy_dashboard(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="all">
-                topcoat::runtime::script()
-                rss_ticker_live()
-                grid_live(group: String::from("all"))
-                <main id="grid">
-                    ops_live()
-                    products_live()
-                    tickets_live()
-                    create_live()
-                </main>
-            </body>
-        </html>
-    })
-}
-
-#[page("/galaxy-preview")]
-async fn galaxy_preview(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="ops">
-                topcoat::runtime::script()
-                preview_live()
-            </body>
-        </html>
     })
 }
 
@@ -5446,32 +5193,6 @@ fn render_doc_preview_html(wire: &serde_json::Value) -> String {
     )
 }
 
-/// `?node=` seeds the doc-preview signal (the node-search rows link here).
-#[derive(serde::Deserialize)]
-struct DocPreviewQuery {
-    node: Option<String>,
-}
-
-#[page("/galaxy-doc-preview")]
-async fn galaxy_doc_preview(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let initial = topcoat::router::parse_query_params::<DocPreviewQuery>(cx)
-        .ok()
-        .and_then(|q| q.node)
-        .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| "galaxy_grid".to_string());
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="vision">
-                topcoat::runtime::script()
-                doc_preview_live(node: initial)
-            </body>
-        </html>
-    })
-}
-
 #[shard("/galaxy/doc-preview")]
 async fn doc_preview_live(cx: &Cx, node: String) -> topcoat::Result<impl View + '_> {
     let node_id = signal(cx, move || node);
@@ -5518,22 +5239,6 @@ fn chip_style(active: &str, id: &str) -> &'static str {
     } else {
         "cursor:pointer"
     }
-}
-
-#[page("/galaxy-vision-map")]
-async fn galaxy_vision_map(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="vision">
-                topcoat::runtime::script()
-                node_search_live()
-            </body>
-        </html>
-    })
 }
 
 /// Batch 37: the vision-map node search and layer filter (the inline
@@ -5602,7 +5307,8 @@ async fn node_search_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let n4 = layer_name("L4");
     let n5 = layer_name("L5");
     // Batch 43: the results table is view! rows, not raw card HTML, so each
-    // row can link to the doc-preview page (the inline openSearchNode path).
+    // row can link to the doc-preview box in the live shell (the inline
+    // openSearchNode path). The `/galaxy-doc-preview` parity page is gone.
     let wire = match state.as_ref() {
         Some(s) => crate::boxes::vision::wire_node_search(
             &s.repo_root,
@@ -5663,29 +5369,13 @@ async fn node_search_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                             <td>(r.3)</td>
                             <td>(r.4)</td>
                             <td class="dim">(r.2)</td>
-                            <td><a href=(format!("/galaxy-doc-preview?node={}", r.0))>"open"</a></td>
+                            <td><a href="/?group=vision#b-doc-preview">"open"</a></td>
                         </tr>
                     }
                 </table>
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
-    })
-}
-
-#[page("/galaxy-sprint-focus")]
-async fn galaxy_sprint_focus(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="sprint">
-                topcoat::runtime::script()
-                sprint_focus_live()
-            </body>
-        </html>
     })
 }
 
@@ -5723,22 +5413,6 @@ async fn sprint_focus_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
-    })
-}
-
-#[page("/galaxy-omni")]
-async fn galaxy_omni(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="studio">
-                topcoat::runtime::script()
-                omni_live()
-            </body>
-        </html>
     })
 }
 
@@ -5789,22 +5463,6 @@ async fn omni_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
     })
 }
 
-#[page("/galaxy-update")]
-async fn galaxy_update(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="ops">
-                topcoat::runtime::script()
-                update_live()
-            </body>
-        </html>
-    })
-}
-
 /// Batch 41: the update card's notify/apply actions (`notifyUpdate` +
 /// `doUpdate` inline JS) are procedures; the card renders from its wire.
 #[shard("/galaxy/update")]
@@ -5840,22 +5498,6 @@ async fn update_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
                 <span class="dim">"renders " $(tick.get())</span>
             </div>
         </section>
-    })
-}
-
-#[page("/galaxy-chrome")]
-async fn galaxy_chrome(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="ops">
-                topcoat::runtime::script()
-                chrome_live()
-            </body>
-        </html>
     })
 }
 
@@ -5901,22 +5543,6 @@ async fn chrome_live(cx: &Cx) -> topcoat::Result<impl View + '_> {
             <div class="dim">(RawHtml(power_html))</div>
             <span class="dim">"renders " $(tick.get())</span>
         </header>
-    })
-}
-
-#[page("/galaxy-header")]
-async fn galaxy_header(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    let _ = cx;
-    let (head, _) = split_doc(INDEX_HTML);
-    Ok(view! {
-        <!DOCTYPE html>
-        <html lang="en">
-            <head>(RawHtml(head.to_string()))</head>
-            <body data-group="ops">
-                topcoat::runtime::script()
-                header_live()
-            </body>
-        </html>
     })
 }
 
@@ -6028,13 +5654,8 @@ async fn home(cx: &Cx) -> topcoat::Result<impl View + '_> {
     shell_page(cx).await
 }
 
-#[page("/galaxy-shell")]
-async fn galaxy_shell(cx: &Cx) -> topcoat::Result<impl View + '_> {
-    shell_page(cx).await
-}
-
-/// One assembled shell shared by `/` and `/galaxy-shell`: ticker, header,
-/// chrome controls and the group-driven grid; `?group=` seeds the group.
+/// One assembled shell for `/`: ticker, header, chrome controls and the
+/// group-driven grid; `?group=` seeds the group.
 async fn shell_page(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let group = group_from_query(cx, "sprint");
     let (head, _) = split_doc(INDEX_HTML);

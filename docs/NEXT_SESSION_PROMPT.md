@@ -1,5 +1,17 @@
 # Промпт наступної сесії (GSV)
 
+## Промпт на 2026-12-22 (після завершення Topcoat-міграції)
+
+Reality-first: `git status`, `git branch -a`, `git log --oneline -5`, `git fetch origin` у GSV; потім `cargo xtask products --state`.
+
+- **Контекст:** Topcoat-компонентизація завершена 2026-12-22: усі **40/40** dashboard-карток рендеряться через `card_body` (`src/topcoat_ui.rs`), parity-контракт `shell_migrated_cards_match_the_legacy_card_routes` покриває всі. Live `:9999` задеплоєно з поточної збірки. Parity-сторінки `/galaxy*` видалено; shard-ендпоінти лишились, бо саме через них Topcoat runtime перерендерює live-shell за сигналами.
+- **Черга:**
+  1. Візуальна перевірка власником shell `/?group=ops|vision|sprint|studio|all`.
+  2. За бажанням owner: прибрати parity-only механіку, що лишилась без сторінок (orphan shard-и `/galaxy/tickets`, `/galaxy/products`, `/galaxy/ops`, `/galaxy/create`, `/galaxy/preview`, `/galaxy/doc-preview`, `/galaxy/node-search`, `/galaxy/sprint-focus`, `/galaxy/omni`, `/galaxy/update` і `/api/topcoat/*` процедури) одним комітом після гейту.
+  3. poolAI: слідкувати за CI; нові флейки лікувати тим самим підходом (спільний lock / актуальні дані, не послаблення).
+  4. Owner-gated: UIX-8.1, telenetis license, rebook genpdf, TLS/mkcert, API keys, ORR MPL, RS27-4 (Blaze x86_64-артефакт).
+- **Не чіпати:** poolAI `.gitignore` owner line, llama-rs `vendor/`, mesh-node (owner-gate), `data/*`, `.env*`, ключі; `git add -A` заборонено; без vbs/HKCU Run автозапусків (owner 2026-12-21).
+
 ## Промпт на 2026-12-22 (продовження після сесії 2026-12-21)
 
 Reality-first: спочатку `git status`, `git branch -a`, `git log --oneline -5`, `git remote -v`, `git fetch origin` у кожному репо, яке береш. Потім `cargo xtask products --state` у GSV.
