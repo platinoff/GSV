@@ -52,7 +52,10 @@ Update 2026-12-22: the GSV hub's Topcoat work continued in its own bands -
 all 40 dashboard cards componentized through `card_body`, the `/galaxy*`
 parity pages removed, and the parity-only shards/procedures retired
 (`e9d3b16`). No default changed; the per-plugin flips still wait for their
-own parity bands.
+own parity bands. Remaining Topcoat work: flip the default in the six
+wrapped-but-default-off plugins (`poolai`, `linfs`, `telenetis`,
+`gsv-fruttyfly`, `coreboard_labs_shop`, `adoreble_wifi`), one band per
+product with its own gate.
 
 ## Rules
 
