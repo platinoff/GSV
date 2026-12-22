@@ -323,6 +323,65 @@ async fn status_loaded(file: &SettingsFile, explicit_dry: bool) -> Value {
     probe_live(&token, channel, polling).await
 }
 
+/// Cached bot identity: `getMe` (username/id) and `getChat` (title/kind)
+/// change only when the token or chat changes, not per card render. Keyed by
+/// a hash of token+channel so the token itself is never retained.
+const IDENTITY_TTL: Duration = Duration::from_secs(300);
+
+#[derive(Clone)]
+struct Identity {
+    at: Instant,
+    key: String,
+    bot_username: String,
+    bot_id: i64,
+    chat_title: String,
+    chat_kind: &'static str,
+}
+
+fn identity_cache() -> &'static Mutex<Option<Identity>> {
+    static CACHE: Mutex<Option<Identity>> = Mutex::new(None);
+    &CACHE
+}
+
+fn identity_key(token: &str, channel: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(token.as_bytes());
+    h.update(b"\n");
+    h.update(channel.as_bytes());
+    format!("{:x}", h.finalize())
+}
+
+fn identity_get(token: &str, channel: &str) -> Option<Identity> {
+    let key = identity_key(token, channel);
+    let guard = identity_cache().lock().ok()?;
+    let cached = guard.as_ref()?;
+    if cached.at.elapsed() >= IDENTITY_TTL || cached.key != key {
+        return None;
+    }
+    Some(cached.clone())
+}
+
+fn identity_put(
+    token: &str,
+    channel: &str,
+    bot_username: String,
+    bot_id: i64,
+    chat_title: String,
+    chat_kind: &'static str,
+) {
+    if let Ok(mut guard) = identity_cache().lock() {
+        *guard = Some(Identity {
+            at: Instant::now(),
+            key: identity_key(token, channel),
+            bot_username,
+            bot_id,
+            chat_title,
+            chat_kind,
+        });
+    }
+}
+
 async fn probe_live(token: &str, channel: &str, polling: bool) -> Value {
     let client = match reqwest::Client::builder()
         .timeout(Duration::from_secs(3))
@@ -340,85 +399,102 @@ async fn probe_live(token: &str, channel: &str, polling: bool) -> Value {
             )
         }
     };
-    let me_url = format!("{API_ROOT}/bot{token}/getMe");
-    let me = match client.get(&me_url).send().await {
-        Ok(r) => r,
-        Err(e) => return fail(&format!("getMe: {e}"), token, true, polling, false, channel),
-    };
-    let me_json = match me.json::<Value>().await {
-        Ok(v) => v,
-        Err(e) => {
-            return fail(
-                &format!("getMe body: {e}"),
+    let (bot_username, bot_id, chat_title, chat_kind) = match identity_get(token, channel) {
+        Some(id) => (id.bot_username, id.bot_id, id.chat_title, id.chat_kind),
+        None => {
+            let me_url = format!("{API_ROOT}/bot{token}/getMe");
+            let me = match client.get(&me_url).send().await {
+                Ok(r) => r,
+                Err(e) => {
+                    return fail(&format!("getMe: {e}"), token, true, polling, false, channel)
+                }
+            };
+            let me_json = match me.json::<Value>().await {
+                Ok(v) => v,
+                Err(e) => {
+                    return fail(
+                        &format!("getMe body: {e}"),
+                        token,
+                        true,
+                        polling,
+                        false,
+                        channel,
+                    )
+                }
+            };
+            if me_json.get("ok").and_then(Value::as_bool) != Some(true) {
+                let desc = me_json
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .unwrap_or("getMe failed");
+                return fail(desc, token, true, polling, false, channel);
+            }
+            let bot_username = me_json["result"]["username"]
+                .as_str()
+                .unwrap_or("")
+                .to_string();
+            let bot_id = me_json["result"]["id"].as_i64().unwrap_or(0);
+            let chat_url = format!("{API_ROOT}/bot{token}/getChat");
+            let chat = match client
+                .get(&chat_url)
+                .query(&[("chat_id", channel)])
+                .send()
+                .await
+            {
+                Ok(r) => r,
+                Err(e) => {
+                    return fail(
+                        &format!("getChat: {e}"),
+                        token,
+                        true,
+                        polling,
+                        false,
+                        channel,
+                    )
+                }
+            };
+            let chat_json = match chat.json::<Value>().await {
+                Ok(v) => v,
+                Err(e) => {
+                    return fail(
+                        &format!("getChat body: {e}"),
+                        token,
+                        true,
+                        polling,
+                        false,
+                        channel,
+                    )
+                }
+            };
+            if chat_json.get("ok").and_then(Value::as_bool) != Some(true) {
+                let desc = chat_json
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .unwrap_or("getChat failed");
+                return fail(desc, token, true, polling, false, channel);
+            }
+            let title = chat_json["result"]["title"].as_str().unwrap_or("");
+            let chat_title = if title.is_empty() {
+                chat_json["result"]["username"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string()
+            } else {
+                title.to_string()
+            };
+            let chat_kind =
+                map_chat_kind(chat_json["result"]["type"].as_str().unwrap_or("")).unwrap_or("");
+            identity_put(
                 token,
-                true,
-                polling,
-                false,
                 channel,
-            )
+                bot_username.clone(),
+                bot_id,
+                chat_title.clone(),
+                chat_kind,
+            );
+            (bot_username, bot_id, chat_title, chat_kind)
         }
     };
-    if me_json.get("ok").and_then(Value::as_bool) != Some(true) {
-        let desc = me_json
-            .get("description")
-            .and_then(Value::as_str)
-            .unwrap_or("getMe failed");
-        return fail(desc, token, true, polling, false, channel);
-    }
-    let bot_username = me_json["result"]["username"]
-        .as_str()
-        .unwrap_or("")
-        .to_string();
-    let bot_id = me_json["result"]["id"].as_i64().unwrap_or(0);
-    let chat_url = format!("{API_ROOT}/bot{token}/getChat");
-    let chat = match client
-        .get(&chat_url)
-        .query(&[("chat_id", channel)])
-        .send()
-        .await
-    {
-        Ok(r) => r,
-        Err(e) => {
-            return fail(
-                &format!("getChat: {e}"),
-                token,
-                true,
-                polling,
-                false,
-                channel,
-            )
-        }
-    };
-    let chat_json = match chat.json::<Value>().await {
-        Ok(v) => v,
-        Err(e) => {
-            return fail(
-                &format!("getChat body: {e}"),
-                token,
-                true,
-                polling,
-                false,
-                channel,
-            )
-        }
-    };
-    if chat_json.get("ok").and_then(Value::as_bool) != Some(true) {
-        let desc = chat_json
-            .get("description")
-            .and_then(Value::as_str)
-            .unwrap_or("getChat failed");
-        return fail(desc, token, true, polling, false, channel);
-    }
-    let title = chat_json["result"]["title"].as_str().unwrap_or("");
-    let chat_title = if title.is_empty() {
-        chat_json["result"]["username"]
-            .as_str()
-            .unwrap_or("")
-            .to_string()
-    } else {
-        title.to_string()
-    };
-    let chat_kind = map_chat_kind(chat_json["result"]["type"].as_str().unwrap_or(""));
     let member_count = fetch_member_count(&client, token, channel).await;
     let chat_role = fetch_chat_role(&client, token, channel, bot_id).await;
     json!({
@@ -429,7 +505,7 @@ async fn probe_live(token: &str, channel: &str, polling: bool) -> Value {
         "bot_username": bot_username,
         "chat_title": chat_title,
         "member_count": member_count,
-        "chat_kind": chat_kind.unwrap_or(""),
+        "chat_kind": chat_kind,
         "chat_role": chat_role,
         "last_probe": now_rfc3339(),
         "polling": polling,

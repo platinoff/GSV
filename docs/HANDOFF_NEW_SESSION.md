@@ -1,5 +1,12 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-22 (SubQ Windows): speed queue follow-up — vdc staleness, Telegram identity, nav chips
+- Виміри до (живий `:9999`, debug-збірка): `/api/ui/card/vdc` **0.92s** warm (кожен рендер платив 900ms таймаут poolAI через примусовий `grid.refresh`), `/api/ui/card/telegram` **0.90s**; тепла сторінка Ops 80ms / All 102ms / Studio 30ms.
+- Фікси: `GridBox::refresh_if_stale` (30s = 3 фонові тіки) у vdc card wire замість примусового `refresh` — `/api/grid` і MCP `gsv_grid fresh=true` далі примусові; Telegram identity (`getMe`+`getChat`) у 300s кеші, ключ = sha256(token+channel) (сам токен не зберігається), member count/role лишаються per-request; 40 nav-чіпів у `OnceLock` (чисті registry+guide дані, перебудовувались на кожен grid-shard).
+- Після (dev `:9998`, та сама debug-збірка): vdc **0.009s** warm, telegram **0.49s** warm, Ops 76ms / All 88ms / Studio 25ms warm. Лишається: `getChatMemberCount`+`getChatMember` на telegram-рендер і ~0.5s Topcoat-view складання (на живій debug-збірці вже ~80–100ms).
+- Гейт **PASS 426.9s** (fmt 5.7 · ratio 99.26% stretch-96 · deny 20.6 · clippy 42.0 · test 358.5, `RUST_TEST_THREADS=2`). Тікет `t-1797945551179502100`.
+- Деплой: live `:9999` перезапущено на цій збірці ручним swap-ом (`target/live/gsv-server.exe.bak-prev` = попередня копія; watchdog/supervisor не запущені, тож `POST /api/update/apply` лишав би хаб мертвим). `/api/health` 200.
+
 ## 2026-12-22 (SubQ Windows): швидкість перемикання груп
 - Виміри до (живий :9999): Ops 3.04s, All 5.18s; картки vdc 4.96 · keep-live 2.73 · health 1.45 · telegram 1.24 · toolchain 1.10 · wgpu-cluster 0.84.
 - Корені й фікси: `GridBox::refresh` робив 5 послідовних GET з таймаутом 900ms → `tokio::join!` (vdc 0.92); keep_live connect-таймаут 250ms окремо від read/write (keep-live 0.54); toolchain 10 `--version` проб паралельно (0.42); `WIRE_CACHE_TTL` 5→30s + кеш відрендереного (html, events) за тим самим ключем — Resync і далі байпасить через tick.

@@ -702,6 +702,32 @@ impl GridBox {
         })
     }
 
+    /// Refresh only when the last snapshot is older than `max_age`.
+    ///
+    /// Read-only card wires (the shell's `vdc` box) use this instead of
+    /// [`Self::refresh`]: the 10 s background loop already keeps the mirror
+    /// warm, so a group switch must not pay the poolAI timeout (900 ms when
+    /// down) and the disk write on every render. `GET /api/grid` and MCP
+    /// `gsv_grid` with `fresh=true` still force [`Self::refresh`]. Returns
+    /// like it: `Some(payload)` only when a refresh ran and the change key
+    /// moved.
+    pub async fn refresh_if_stale(&self, max_age: Duration) -> Option<Value> {
+        let fresh = {
+            let store = self.store.read().await;
+            store
+                .generated_at
+                .parse::<jiff::Timestamp>()
+                .map(|ts| {
+                    jiff::Timestamp::now().duration_since(ts).as_secs() < max_age.as_secs() as i64
+                })
+                .unwrap_or(false)
+        };
+        if fresh {
+            return None;
+        }
+        self.refresh().await
+    }
+
     /// Redacted-safe wire (no auth headers/keys ever cross from poolAI anyway).
     pub async fn wire(&self) -> Value {
         let store = self.store.read().await;
@@ -1063,6 +1089,36 @@ mod tests {
         assert_eq!(del["depth"], 0);
         let del2 = waitlist_remove(&dir, "redmi-01").expect("del again");
         assert_eq!(del2["deleted"], false);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn refresh_if_stale_skips_a_fresh_snapshot() {
+        let dir = std::env::temp_dir().join(format!("gsv-grid-stale-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let grid = GridBox::with_base(&dir, &dead_base());
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            // Empty store: generated_at is not parseable -> one refresh runs.
+            grid.refresh_if_stale(Duration::from_secs(60)).await;
+            let store = grid.store.read().await;
+            assert_eq!(store.history.len(), 1, "empty snapshot refreshes");
+            assert!(store.generated_at.parse::<jiff::Timestamp>().is_ok());
+            drop(store);
+            // Fresh snapshot: no network attempt, no history growth.
+            grid.refresh_if_stale(Duration::from_secs(60)).await;
+            let store = grid.store.read().await;
+            assert_eq!(store.history.len(), 1, "fresh snapshot is not refreshed");
+            drop(store);
+            // Zero max age always refreshes (the explicit-fresh callers).
+            grid.refresh_if_stale(Duration::ZERO).await;
+            let store = grid.store.read().await;
+            assert_eq!(store.history.len(), 2, "zero max_age refreshes");
+        });
         let _ = std::fs::remove_dir_all(&dir);
     }
 

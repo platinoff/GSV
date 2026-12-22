@@ -1983,7 +1983,14 @@ async fn card_wire(state: &AppState, name: &str, q: &CardQuery) -> Result<Value,
         "sysmon" => crate::boxes::sysmon::wire(&state.repo_root, &state.data_dir, 500),
         "mds" => crate::boxes::mds::wire(&state.repo_root),
         "vdc" => {
-            state.grid.refresh().await;
+            // Read-only card: reuse the background mirror when it is warm.
+            // A down poolAI must cost one timeout per staleness window, not
+            // per group switch (3 background ticks = 30 s). Forced-fresh
+            // callers (`/api/grid`, MCP fresh=true) still call refresh().
+            state
+                .grid
+                .refresh_if_stale(Duration::from_secs(crate::boxes::grid::REFRESH_SECS * 3))
+                .await;
             let mut w = state.grid.wire().await;
             w["edge_proxy"] = crate::boxes::edge::status_wire(&state.data_dir);
             w["apk"] = crate::boxes::apk::health_wire(&state.repo_root);

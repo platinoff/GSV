@@ -3943,6 +3943,50 @@ fn card_body<'a>(
     }
 }
 
+/// One sidebar chip: `(href, title, box id, group id, icon, blurb)`.
+type NavChip = (String, String, String, String, String, String);
+type NavGroups = Vec<(&'static str, &'static str, Vec<NavChip>)>;
+
+/// Sidebar chips for all 40 cards (legacy shell shape, owner screenshot).
+///
+/// Pure registry + guide data, so it is built once instead of on every grid
+/// shard render - it was part of the warm assembly cost measured in the
+/// 2026-12-22 speed band, not a wire.
+fn nav_groups_cached() -> &'static NavGroups {
+    static NAV: OnceLock<NavGroups> = OnceLock::new();
+    NAV.get_or_init(|| {
+        let all_cards = all_cards();
+        crate::boxes::ui::UI_GROUPS
+            .iter()
+            .map(|g| {
+                let chips = g
+                    .cards
+                    .iter()
+                    .map(|id| {
+                        let title = all_cards
+                            .iter()
+                            .find(|c| c.card == *id)
+                            .map(|c| c.title.to_owned())
+                            .unwrap_or_else(|| id.to_string());
+                        let blurb = crate::boxes::guide::entry(id)
+                            .map(|e| e.blurb.to_string())
+                            .unwrap_or_default();
+                        (
+                            format!("/?group={}#b-{id}", g.id),
+                            title,
+                            id.to_string(),
+                            g.id.to_string(),
+                            crate::boxes::guide::icon_markup(id),
+                            blurb,
+                        )
+                    })
+                    .collect();
+                (g.id, g.label, chips)
+            })
+            .collect()
+    })
+}
+
 #[shard("/galaxy/grid")]
 async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
     let active = signal(cx, move || group);
@@ -4030,34 +4074,7 @@ async fn grid_live(cx: &Cx, group: String) -> topcoat::Result<impl View + '_> {
     // Sidebar like the legacy shell (owner screenshot): every group with a
     // nav tab and chips for all 40 cards, in registry order. Chips reload
     // the shell seeded with their group so the anchor lands on a live card.
-    let all_cards = all_cards();
-    type NavChips = Vec<(String, String, String, String, String, String)>;
-    let mut nav_groups: Vec<(&str, &str, NavChips)> = Vec::new();
-    for g in crate::boxes::ui::UI_GROUPS {
-        let chips = g
-            .cards
-            .iter()
-            .map(|id| {
-                let title = all_cards
-                    .iter()
-                    .find(|c| c.card == *id)
-                    .map(|c| c.title.to_owned())
-                    .unwrap_or_else(|| id.to_string());
-                let blurb = crate::boxes::guide::entry(id)
-                    .map(|e| e.blurb.to_string())
-                    .unwrap_or_default();
-                (
-                    format!("/?group={}#b-{id}", g.id),
-                    title,
-                    id.to_string(),
-                    g.id.to_string(),
-                    crate::boxes::guide::icon_markup(id),
-                    blurb,
-                )
-            })
-            .collect();
-        nav_groups.push((g.id, g.label, chips));
-    }
+    let nav_groups = nav_groups_cached();
     let tab_class = |id: &str| -> &'static str {
         if group == id {
             "nav-tab active"
