@@ -3320,6 +3320,289 @@ fn ide_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
     })
 }
 
+/// Topcoat body for the `about` card (`guide::render_about`): the hero, the
+/// how-to and legend prose, and one icon grid per group from `GROUP_GUIDE` /
+/// `CARD_GUIDE`.
+fn about_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::guide::{icon_markup, CARD_GUIDE, GROUP_GUIDE};
+    use crate::boxes::ui::{err_html, not_ok};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    type AboutItem = (String, String, String, String);
+    type AboutGroup = (String, String, String, Vec<AboutItem>);
+    let groups: Vec<AboutGroup> = GROUP_GUIDE
+        .iter()
+        .map(|(gid, glabel, gblurb)| {
+            let items: Vec<AboutItem> = CARD_GUIDE
+                .iter()
+                .filter(|e| e.group == *gid)
+                .map(|e| {
+                    (
+                        e.id.to_string(),
+                        e.title.to_string(),
+                        e.blurb.to_string(),
+                        icon_markup(e.id),
+                    )
+                })
+                .collect();
+            (
+                gid.to_string(),
+                glabel.to_string(),
+                gblurb.to_string(),
+                items,
+            )
+        })
+        .collect();
+    let about_icon = icon_markup("about");
+    Box::pin(view! {
+        <div class="about-hero">
+            <div class="about-mark">(RawHtml(about_icon))</div>
+            <div>
+                <strong>"Galaxy StarWalker Vision"</strong>
+                <div class="dim">"Live dashboard for the GSV vision server at " <kbd>"127.0.0.1:9999"</kbd>". Hover any control, chip, or card title for a one-line tip."</div>
+            </div>
+        </div>
+        <h3 class="about-h">"How to move around"</h3>
+        <ol class="about-ol">
+            <li>"Left tabs switch " <strong>"Ops"</strong>", " <strong>"Vision"</strong>", " <strong>"Sprint"</strong>" and " <strong>"Studio"</strong>"."</li>
+            <li>"This About card stays on screen in every tab until you minimize it (then restore from the dock)."</li>
+            <li><kbd>"_"</kbd>" minimizes a card. " <kbd>"□"</kbd>" opens it below the header so the buttons stay clickable. " <kbd>"Esc"</kbd>" exits."</li>
+            <li>"Header: " <strong>"A− / A+"</strong>" changes text size (default 14), " <strong>"GPU"</strong>" changes star density, " <strong>"Auto"</strong>" refreshes cards every 60s, " <strong>"Resync"</strong>" refreshes now, " <strong>"Power"</strong>" remirrors Vision."</li>
+            <li>"Yellow " <strong>"Update"</strong>" badge = a newer binary is ready. Click it to swap the live copy."</li>
+        </ol>
+        <h3 class="about-h">"What the pictures mean"</h3>
+        <ul class="about-ol">
+            <li><strong>"Speed Index"</strong>" is a line: height = cargo test seconds, green dot = pass, red = fail."</li>
+            <li><strong>"Rust Diagnostics"</strong>" is stacked bars: orange = clippy warnings, red = errors."</li>
+            <li><strong>"Sprint Focus"</strong>" is a map: bright nodes are in the sprint, dim nodes are not."</li>
+            <li><strong>"Ratio"</strong>" is a ring: how much of the product is Rust (gate 95%+)."</li>
+            <li><strong>"Vision Map"</strong>" poster is a static L0–L5 legend. The live graph is the colored chips under it."</li>
+            <li>"Each card has its own glyph in the sidebar — they are not decorative clones."</li>
+        </ul>
+        <div class="dim" style="margin:8px 0 6px">"Icon legend (same glyphs as the sidebar)"</div>
+        <img class="about-sheet" src="/api/ui/icons.svg" alt="Galaxy card icons — hover a tile for the tip" width="528" height="auto">
+        for (gid, glabel, gblurb, items) in groups {
+            <h3 class="about-h">(glabel)" " <span class="dim">(gblurb)</span></h3>
+            <div class="about-grid">
+                for (id, title, blurb, icon) in items {
+                    <a class="about-item" href=(format!("#b-{id}")) data-group=(gid.clone()) data-card-jump=(id) title=(blurb.clone()) data-tip=(blurb.clone())>
+                        (RawHtml(icon))
+                        <span><strong>(title)</strong><span class="dim">(blurb)</span></span>
+                    </a>
+                }
+            </div>
+        }
+    })
+}
+
+/// Topcoat body for the `telegram` card (`boxes::ui::render_telegram`): the
+/// pill head, the field/value table, and the poll-now action.
+fn telegram_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let channel = s(&d["channel_id"]);
+    let token_set = d["token_set"].as_bool().unwrap_or(false);
+    let is_empty = !token_set && channel.is_empty();
+    let dry = d["dry_run"].as_bool().unwrap_or(false);
+    let polling = d["polling"].as_bool().unwrap_or(false);
+    let poll_alive = d["poll_alive"].as_bool().unwrap_or(false);
+    let last_poll = s(&d["last_poll_ts"]);
+    let bot = s(&d["bot_username"]);
+    let title = s(&d["chat_title"]);
+    let probe = s(&d["last_probe"]);
+    let bus_ts = s(&d["last_bus_ts"]);
+    let bus_err = s(&d["last_bus_error"]);
+    let member_count = d["member_count"].as_u64().unwrap_or(0);
+    let chat_role = s(&d["chat_role"]);
+    let last_ticket = s(&d["last_ticket_id"]);
+    let kind = s(&d["last_ingest_kind"]);
+    let ingest_id = s(&d["last_ingest_id"]);
+    let hint = s(&d["last_hint"]);
+    let next = s(&d["last_next"]);
+    let body = s(&d["last_body"]);
+    let hint_p = !hint.is_empty();
+    let next_p = !next.is_empty();
+    let body_p = !body.is_empty();
+    let sep_next = if hint_p { " · " } else { "" };
+    let sep_body = if hint_p || next_p { " · " } else { "" };
+    let signal_shown = hint_p || next_p || body_p;
+    Box::pin(view! {
+        if is_empty {
+            (RawHtml(empty_html("telegram")))
+        }
+        <div class="tg-head">
+            <span class=(if token_set { "pill ok" } else { "pill warn" })>(if token_set { "token set" } else { "token unset" })</span>
+            <span class=(if dry { "pill warn" } else { "pill ok" })>(if dry { "dry-run" } else { "live" })</span>
+            <span class=(if polling { if last_poll.is_empty() { "pill warn" } else { "pill ok" } } else { "pill" })>(if polling { "polling on" } else { "polling off" })</span>
+            <span class=(if poll_alive { "pill ok" } else { "pill" })>(if poll_alive { "poll loop alive" } else { "poll loop off" })</span>
+        </div>
+        <div class="kv">
+            <table>
+                <tr><th>"field"</th><th>"value"</th></tr>
+                <tr>
+                    <td>"channel"</td>
+                    <td>
+                        if channel.is_empty() {
+                            <span class="dim">"—"</span>
+                        } else {
+                            <kbd>(channel)</kbd>
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>"bot"</td>
+                    <td>
+                        if bot.is_empty() {
+                            <span class="dim">"—"</span>
+                        } else {
+                            <kbd>(bot)</kbd>
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>"chat"</td>
+                    <td>
+                        if title.is_empty() {
+                            <span class="dim">"—"</span>
+                        } else {
+                            (title)
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>"members"</td>
+                    <td>
+                        if member_count == 0 {
+                            <span class="dim">"—"</span>
+                        } else {
+                            <kbd>(member_count)</kbd>
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>"role"</td>
+                    <td>
+                        if chat_role.is_empty() {
+                            <span class="dim">"—"</span>
+                        } else {
+                            <kbd>(chat_role)</kbd>
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>"last probe"</td>
+                    <td>
+                        if probe.is_empty() {
+                            <span class="dim">"—"</span>
+                        } else {
+                            (probe)
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>"polling"</td>
+                    <td>
+                        if polling {
+                            <span class="ok">"on"</span>
+                        } else {
+                            <span class="dim">"off"</span>
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>"last bus"</td>
+                    <td>
+                        if bus_ts.is_empty() {
+                            <span class="dim">"—"</span>
+                        } else {
+                            (bus_ts)
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>"bus error"</td>
+                    <td>
+                        if bus_err.is_empty() {
+                            <span class="dim">"—"</span>
+                        } else {
+                            <span class="err">(bus_err)</span>
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>"last ticket"</td>
+                    <td>
+                        if last_ticket.is_empty() {
+                            <span class="dim">"—"</span>
+                        } else {
+                            <kbd>(last_ticket)</kbd>
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>"poll loop"</td>
+                    <td>
+                        if poll_alive {
+                            <span class="ok">"alive"</span>
+                        } else {
+                            <span class="dim">"off"</span>
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>"last poll"</td>
+                    <td>
+                        if last_poll.is_empty() {
+                            <span class="dim">"—"</span>
+                        } else {
+                            (last_poll)
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>"last ingest"</td>
+                    <td>
+                        if kind.is_empty() {
+                            <span class="dim">"—"</span>
+                        } else if ingest_id.is_empty() {
+                            <kbd>(kind)</kbd>
+                        } else {
+                            <kbd>(kind)</kbd>" " (ingest_id)
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>"MCP signal"</td>
+                    <td>
+                        if !signal_shown {
+                            <span class="dim">"—"</span>
+                        } else {
+                            if hint_p {
+                                <kbd>(hint)</kbd>
+                            }
+                            if next_p {
+                                (sep_next) <kbd>(next)</kbd>
+                            }
+                            if body_p {
+                                (sep_body) (body)
+                            }
+                        }
+                    </td>
+                </tr>
+            </table>
+        </div>
+        <div class="dim">"inbound poll loop is the automation · MCP " <kbd>"gsv_telegram_decode"</kbd></div>
+        <div class="set-actions"><button type="button" data-action="telegram-poll" title="Fetch new Godfather messages now (tickets, hook, bus)." data-tip="Fetch new Godfather messages now (tickets, hook, bus).">"poll now"</button></div>
+    })
+}
+
 /// One card body: migrated cards render as Topcoat views, the rest keeps the
 /// legacy string renderer until their own band. Every arm returns the same
 /// [`BoxView`], so the grid loop stays a single expression.
@@ -3366,6 +3649,8 @@ fn card_body<'a>(
         "vdc" => vdc_body(cx, wire),
         "wgpu-cluster" => wgpu_cluster_body(cx, wire),
         "ide" => ide_body(cx, wire),
+        "about" => about_body(cx, wire),
+        "telegram" => telegram_body(cx, wire),
         _ => Box::pin(view! { (RawHtml(legacy)) }),
     }
 }

@@ -970,6 +970,8 @@ async fn shell_migrated_cards_match_the_legacy_card_routes() {
         "vdc",
         "wgpu-cluster",
         "ide",
+        "about",
+        "telegram",
     ] {
         let (status, legacy) = get_text(&app, &format!("/api/ui/card/{card}")).await;
         assert_eq!(status, StatusCode::OK, "legacy route {card}");
@@ -1096,8 +1098,12 @@ async fn shell_icons_about_and_top_feed() {
     // About box itself: icon legend sheet + per-box icon/explanation items.
     assert!(page.contains("about-grid"), "About explanations grid");
     assert!(page.contains("/api/ui/icons.svg"), "About icon legend");
+    // The Topcoat about body emits double-quoted attributes, the legacy
+    // renderer single-quoted ones: count both.
+    let about_items =
+        page.matches("class='about-item'").count() + page.matches("class=\"about-item\"").count();
     assert_eq!(
-        page.matches("class='about-item'").count(),
+        about_items,
         gsv::boxes::ui::layout_card_ids().len(),
         "About explains every box with its icon"
     );
