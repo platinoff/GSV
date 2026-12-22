@@ -92,6 +92,10 @@ path = "src/bin/gsv_ui_probe.rs"
 name = "gsv-cursor-rules"
 path = "src/bin/gsv_cursor_rules.rs"
 
+[[bin]]
+name = "gsv-gh"
+path = "src/bin/gsv_gh.rs"
+
 [[bench]]
 name = "gsv_dev"
 harness = false

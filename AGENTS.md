@@ -56,6 +56,7 @@ Trigger skill: `.agents/skills/abracadabra/` (same drain). `agi` (`.agents/skill
 4. If **gsv:** do **not** kill `target/live/gsv-server.exe` before `cargo test` / `cargo build`. Only stop `target/debug/gsv-server.exe` if that file is the listener.
 5. `cargo fmt --all` → product tests (`cargo test` here; `cargo test-ci` in PoolAI).
 6. One commit **in the product repo**. GitHub remote: `origin` → `https://github.com/platinoff/GSV` (create if missing, then `git push`).
+7. `gh` (GitHub CLI) без окремого логіна: `cargo run --bin gsv-gh -- <args>` бере той самий токен із git credential helper і передає його лише дочірньому `gh` через `GH_TOKEN` (нічого не зберігає й не друкує).
 
 ## OpenCode (Windows)
 
