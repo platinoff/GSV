@@ -100,7 +100,7 @@ follow-ups are listed below the table.
 |---|---|---|---|---|---|
 | **Serde** | RS27-1 matrix | 15/15 products (13 declared, 2 transitive); GSV `Cargo.lock` on 1.0.230 (current; 1.0.229 is yanked upstream — never pin it) | none | **adopt** — keep as baseline | **adopt** (owner 2026-12-20) |
 | **Hyper** | RS27-1 matrix | transitive in 10/15 via axum; 5/15 no web surface; hub hand-rolled WS loop is documented exception | low (already substrate) | **adopt** — keep as baseline substrate | **adopt** (owner 2026-12-20) |
-| **Topcoat** | RS27-1 matrix + GSV-UI/TC bands | in 9/15 (`=0.12.1`); GSV hub default-on since GSV-UI-4 (owner option A, `default = ["topcoat-ui"]`); `sport-forcast`, `rebook`, `adoreble_wifi` and `gsv-fruttyfly` flipped default-on 2026-12-22; remaining plugin repos still default off; `mesh-node` has no web surface | medium (0.x, UI parity) | **partial** — hub default stands; each plugin flips only after its own parity band | **partial** (owner 2026-12-20) |
+| **Topcoat** | RS27-1 matrix + GSV-UI/TC bands | in 9/15 (`=0.12.1`); GSV hub default-on since GSV-UI-4 (owner option A, `default = ["topcoat-ui"]`); `sport-forcast`, `rebook`, `adoreble_wifi`, `gsv-fruttyfly` and `coreboard_labs_shop` flipped default-on 2026-12-22; remaining plugin repos still default off; `mesh-node` has no web surface | medium (0.x, UI parity) | **partial** — hub default stands; each plugin flips only after its own parity band | **partial** (owner 2026-12-20) |
 | **Moka** | RS27-2 (`79d888f`) | real chunk-cache trace (33257 reads / 2995 chunks / 2.88 GB). 256 MiB: LRU 0.8460 / 6.83 s vs Moka 0.7770 / 27.44 s. 8 MiB: LRU 0.5367 / 78.14 s vs Moka 0.6263 / 59.86 s. Windows re-measure 2026-12-21: 256 MiB LRU 0.8460 / 7.16 s vs Moka 0.7792 / 25.96 s; 8 MiB LRU 0.5367 / 77.58 s vs Moka 0.6264 / 58.99 s | low (feature-gated, exact pin `=0.12.16`) | **partial** — do not adopt as default (LRU wins at production budget); keep optional `chunk-cache-moka` for tight-memory experiments | **partial** (owner 2026-12-20) |
 | **Rig** | RS27-3 (`4d9690d20`, poolAI) | sandbox compiled+ran (`rig-core`/`rig-agent` `=0.47.2`, test-utils, no HTTP): tool loop OK (4 transcript msgs). poolAI real surface = `ModelInterface`/`ModelManager` (no `OmniRouter` symbol) | high (0.x churn, transitive surface, overlaps lifecycle/metrics) | **defer as a dependency**; adopt idea only (small in-repo tool/agent-loop trait) if/when agentic tool-calling lands | **defer** (owner 2026-12-20) |
 | **Blaze** | RS27-4 (`9658425`) | **not measured**: release `v0.20261203.1` has no x86_64 Windows asset (aarch64 mac/linux only); Windows installer PowerShell-only (forbidden by canon) | high (toolchain replacement) | **defer/blocked** until an x86_64 artifact exists (none for Windows or Linux; aarch64 only); no install, no CI | **defer/blocked** (owner 2026-12-20) |
@@ -128,7 +128,7 @@ What the words mean:
 |---|---|---|---|
 | Serde | 15/15 products; lock on 1.0.230, 1.0.229 yanked | adopt | none — baseline already; just never pin the yanked release |
 | Hyper | transitive substrate in 10/15 via axum; hub WS loop is the documented exception | adopt | none — no direct dependency, no second server stack |
-| Topcoat | `=0.12.1` in 9/15; GSV hub default-on since GSV-UI-4; sport-forcast/rebook/adoreble_wifi/gsv-fruttyfly default-on 2026-12-22; remaining plugins default off; mesh-node has no web surface | partial | per-plugin parity → flip bands (adoreble_wifi and gsv-fruttyfly done 2026-12-22; next coreboard_labs_shop → linfs → telenetis → poolAI) |
+| Topcoat | `=0.12.1` in 9/15; GSV hub default-on since GSV-UI-4; sport-forcast/rebook/adoreble_wifi/gsv-fruttyfly/coreboard_labs_shop default-on 2026-12-22; remaining plugins default off; mesh-node has no web surface | partial | per-plugin parity → flip bands (adoreble_wifi, gsv-fruttyfly, coreboard_labs_shop done 2026-12-22; next linfs → telenetis → poolAI) |
 | Moka | optional `chunk-cache-moka` (`=0.12.16`, default off); loses to LRU at the 256 MiB production budget, wins at 8 MiB | partial | none by default; tight-memory products may opt in with their own trace |
 | Rig | sandbox only in poolAI (`=0.47.2`, no production wiring); 0.x churn, overlaps `ModelInterface` | defer (dependency) | if agentic tool-calling lands: small in-repo tool/agent-loop trait first, Rig re-evaluated then |
 | Blaze | not installed; no x86_64 artifact for Windows or Linux (aarch64 mac/linux only) | defer/blocked | re-open RS27-4 measurement when an x86_64 artifact ships; never CI default without a new owner gate |
@@ -198,13 +198,13 @@ in its own GSV bands:
   instead of grid identity (`9d141ec`: cold ~1.8-2.0 s, warm 223 ms, same-tab
   26 ms; previously the 30 s fallback).
 - Still open per this plan: Topcoat parity flips in the remaining plugin repos
-  (default off in `poolai`, `linfs`, `telenetis`, `coreboard_labs_shop`),
+  (default off in `poolai`, `linfs`, `telenetis`),
   Moka stays the optional measured
   lane, Rig stays a sandbox in poolAI, and Blaze waits for an x86_64 artifact
   before RS27-4 can re-open. Update 2026-12-22: `sport-forcast` and `rebook`
-  are wrapped and flipped to default on, `adoreble_wifi` and `gsv-fruttyfly`
-  followed (parity contracts, gate PASS); `mesh-node` has no web surface, so
-  nothing to wrap.
+  are wrapped and flipped to default on, `adoreble_wifi`, `gsv-fruttyfly` and
+  `coreboard_labs_shop` followed (parity contracts, gates PASS); `mesh-node`
+  has no web surface, so nothing to wrap.
 
 ## Constraints
 
