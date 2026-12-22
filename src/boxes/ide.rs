@@ -107,23 +107,35 @@ fn scan_cursor() -> Vec<IdeSession> {
 }
 
 /// Collect `*.jsonl` chat/session files under `base` (recursive, capped).
+///
+/// Walks `DirEntry`s instead of paths: on Windows `file_type` is already in
+/// the directory entry we just read, while `fs::metadata` opens every entry
+/// again (two trees here hold ~9k entries, and the scan is capped at 2000 per
+/// tree). Only chat files pay one `metadata` for their mtime; symlinks keep
+/// the old follow semantics via the fallback.
 fn collect_jsonl(base: &Path, tool: &str, out: &mut Vec<IdeSession>) {
     let Ok(read) = fs::read_dir(base) else {
         return;
     };
-    let mut stack: Vec<PathBuf> = read.flatten().map(|e| e.path()).collect();
+    let mut stack: Vec<fs::DirEntry> = read.flatten().collect();
     let mut guard = 0usize;
-    while let Some(p) = stack.pop() {
+    while let Some(entry) = stack.pop() {
         guard += 1;
         if guard > 2000 {
             break;
         }
-        let Ok(meta) = fs::metadata(&p) else {
-            continue;
+        let p = entry.path();
+        let ftype = match entry.file_type() {
+            Ok(ft) if ft.is_symlink() => match fs::metadata(&p) {
+                Ok(m) => m.file_type(),
+                Err(_) => continue,
+            },
+            Ok(ft) => ft,
+            Err(_) => continue,
         };
-        if meta.is_dir() {
+        if ftype.is_dir() {
             if let Ok(rd) = fs::read_dir(&p) {
-                stack.extend(rd.flatten().map(|e| e.path()));
+                stack.extend(rd.flatten());
             }
             continue;
         }
@@ -133,6 +145,11 @@ fn collect_jsonl(base: &Path, tool: &str, out: &mut Vec<IdeSession>) {
         if !is_chat {
             continue;
         }
+        let modified = entry
+            .metadata()
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .unwrap_or(SystemTime::UNIX_EPOCH);
         out.push(IdeSession {
             tool: tool.to_string(),
             id: format!(
@@ -144,7 +161,7 @@ fn collect_jsonl(base: &Path, tool: &str, out: &mut Vec<IdeSession>) {
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_default(),
             path: p.to_string_lossy().to_string(),
-            modified: mtime_rfc3339(&p),
+            modified: crate::vision::system_to_rfc3339(modified),
         });
     }
     out.sort_by(|a, b| b.modified.cmp(&a.modified));
