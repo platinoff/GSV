@@ -2226,6 +2226,453 @@ fn sprint_board_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxVie
     })
 }
 
+/// Topcoat body for the `ratio` card (`boxes::ui::render_ratio`): the ring SVG
+/// (shared helper), the ratio line, and the by-category table.
+fn ratio_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{empty_html, err_html, not_ok};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let meets = d["meets_min_ratio"].as_bool().unwrap_or(false);
+    let pct = d["rust_ratio_pct"].as_f64().unwrap_or(0.0);
+    let band = d["formal_band_min"].as_f64().unwrap_or(0.0) * 100.0;
+    let ring = crate::boxes::guide::ratio_ring_svg(pct, band);
+    let pct_bit = format!("{pct:.2}%");
+    let band_bit = format!("{band:.0}%");
+    let rust_loc = d["rust_loc"].as_u64().unwrap_or(0);
+    let non_rust = d["non_rust_product_loc"].as_u64().unwrap_or(0);
+    let product = d["product_loc_total"].as_u64().unwrap_or(0);
+    let rows: Vec<(String, u64, u64)> = d["by_category"]
+        .as_object()
+        .map(|obj| {
+            obj.iter()
+                .map(|(k, v)| {
+                    (
+                        k.clone(),
+                        v["files"].as_u64().unwrap_or(0),
+                        v["loc"].as_u64().unwrap_or(0),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Box::pin(view! {
+        (RawHtml(ring))
+        <div>"Rust ratio " <span class=(if meets { "ok" } else { "err" })>(pct_bit)</span>" · band min " (band_bit)</div>
+        <div class="dim">"rust " (rust_loc)" / non-rust " (non_rust)" · product " (product)</div>
+        if rows.is_empty() {
+            (RawHtml(empty_html("ratio by-category")))
+        } else {
+            <table>
+                <tr><th>"category"</th><th>"files"</th><th>"loc"</th></tr>
+                for (category, files, loc) in rows {
+                    <tr><td>(category)</td><td>(files)</td><td>(loc)</td></tr>
+                }
+            </table>
+        }
+    })
+}
+
+/// Topcoat body for the `speed-index` card (`boxes::ui::render_speed_index`):
+/// host line, test-ci/bench line with the pass mark, and row counters.
+fn speed_index_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    if !d["present"].as_bool().unwrap_or(false) {
+        return Box::pin(view! {
+            <div class="dim">"no speed_index.json — run cargo xtask record-speed"</div>
+        });
+    }
+    let si = &d["speed_index"];
+    let host = s(&si["host_label"]);
+    let generated = s(&si["generated_at"]);
+    let git = s(&si["git_head"]);
+    let l = &si["latest"];
+    let wall = format!("{:.1}", l["test_ci_wall_secs"].as_f64().unwrap_or(0.0));
+    let bench = match l["last_bench_median_ns"].as_f64() {
+        Some(ns) => format!("{:.2} ms", ns / 1e6),
+        None => "—".to_string(),
+    };
+    let ci_ok = l["test_ci_ok"].as_bool().unwrap_or(false);
+    let test_ci_count = si["test_ci_count"].as_u64().unwrap_or(0);
+    let bench_count = si["bench_count"].as_u64().unwrap_or(0);
+    Box::pin(view! {
+        <div class="dim">(host)" · "(generated)" · git "(git)</div>
+        <div>"test-ci " <kbd>(wall)"s"</kbd>
+            if ci_ok {
+                " " <span class="ok">"ok"</span>
+            } else {
+                " " <span class="err">"fail"</span>
+            }
+            " · bench " <kbd>(bench)</kbd>
+        </div>
+        <div class="dim">(test_ci_count)" test-ci rows · "(bench_count)" bench rows"</div>
+    })
+}
+
+/// Topcoat body for the `rust-diagnostics` card
+/// (`boxes::ui::render_rust_diagnostics`): host line, warning/error counters
+/// with the clean mark, history rows, and the top-code chips.
+fn rust_diagnostics_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    if !d["present"].as_bool().unwrap_or(false) {
+        return Box::pin(view! {
+            <div class="dim">"no rust_diagnostics.json — run cargo xtask record-rust"</div>
+        });
+    }
+    let rd = &d["rust_diagnostics"];
+    let l = &rd["latest"];
+    let warnings = l["warnings"].as_u64().unwrap_or(0);
+    let errors = l["errors"].as_u64().unwrap_or(0);
+    let ok = l["ok"].as_bool().unwrap_or(false);
+    let history_count = rd["history_count"].as_u64().unwrap_or(0);
+    let host = s(&rd["host_label"]);
+    let generated = s(&rd["generated_at"]);
+    let git = s(&rd["git_head"]);
+    let top: Vec<String> = arr(&l["top_codes"]).iter().take(5).map(s).collect();
+    Box::pin(view! {
+        <div class="dim">(host)" · "(generated)" · git "(git)</div>
+        <div>"warnings " <span class=(if warnings > 0 { "warn" } else { "ok" })>(warnings)</span>" · errors " <span class=(if errors > 0 { "err" } else { "ok" })>(errors)</span>
+            if ok {
+                " " <span class="ok">"clean"</span>
+            } else {
+                " " <span class="err">"fail"</span>
+            }
+            " · " <span class="dim">(history_count)" history rows"</span>
+        </div>
+        if !top.is_empty() {
+            <div class="dim">"top: "
+                for code in top {
+                    <kbd>(code)</kbd>" "
+                }
+            </div>
+        }
+    })
+}
+
+/// Topcoat body for the `rust-intel` card (`boxes::ui::render_rust_intel`):
+/// source line, severity counters, and the advisory table (or the clean hint).
+fn rust_intel_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    let c = &d["counts"];
+    let fresh = d["fresh"].as_bool().unwrap_or(false);
+    let source = s(&d["source"]);
+    let deps_total = d["deps_total"].as_u64().unwrap_or(0);
+    let critical = c["critical"].as_u64().unwrap_or(0);
+    let high = c["high"].as_u64().unwrap_or(0);
+    let moderate = c["moderate"].as_u64().unwrap_or(0);
+    let low = c["low"].as_u64().unwrap_or(0);
+    let unknown = c["unknown"].as_u64().unwrap_or(0);
+    let hint = s(&d["hint"]);
+    let rows: Vec<(String, String, String, String, String)> = arr(&d["advisories"])
+        .iter()
+        .take(40)
+        .map(|a| {
+            (
+                s(&a["severity"]),
+                s(&a["package"]),
+                s(&a["version"]),
+                s(&a["id"]),
+                s(&a["summary"]),
+            )
+        })
+        .collect();
+    let uc = &d["update_counts"];
+    let deps_direct = d["deps_direct"].as_u64().unwrap_or(0);
+    let uc_current = uc.get("current").and_then(|v| v.as_u64()).unwrap_or(0);
+    let uc_major = uc.get("major").and_then(|v| v.as_u64()).unwrap_or(0);
+    let uc_minor = uc.get("minor").and_then(|v| v.as_u64()).unwrap_or(0);
+    let uc_patch = uc.get("patch").and_then(|v| v.as_u64()).unwrap_or(0);
+    let uc_unknown = uc.get("unknown").and_then(|v| v.as_u64()).unwrap_or(0);
+    let behind = uc_patch + uc_minor + uc_major;
+    let updates: Vec<(String, String, String, String, bool)> = arr(&d["updates"])
+        .into_iter()
+        .filter(|x| {
+            let k = s(&x["kind"]);
+            k == "minor" || k == "major" || k == "patch"
+        })
+        .take(30)
+        .map(|x| {
+            let kind = s(&x["kind"]);
+            let is_major = kind == "major";
+            (
+                s(&x["name"]),
+                s(&x["installed"]),
+                s(&x["latest"]),
+                kind,
+                is_major,
+            )
+        })
+        .collect();
+    let proposals_raw = arr(&d["proposals"]);
+    let props_n = proposals_raw.len();
+    let proposals: Vec<(String, String, String)> = proposals_raw
+        .iter()
+        .take(20)
+        .map(|p| (s(&p["reason"]), s(&p["crate_name"]), s(&p["command"])))
+        .collect();
+    let deny = d.get("deny").map(|deny| {
+        let src = s(&deny["source"]);
+        let src_bit = if src == "deny" {
+            String::new()
+        } else {
+            format!(" ({src})")
+        };
+        let diags: Vec<(String, String, String)> = arr(&deny["diagnostics"])
+            .iter()
+            .take(10)
+            .map(|x| (s(&x["severity"]), s(&x["krate"]), s(&x["message"])))
+            .collect();
+        let hints: Vec<String> = arr(&deny["hints"]).iter().take(2).map(s).collect();
+        (
+            src_bit,
+            deny["license_errors"].as_u64().unwrap_or(0),
+            deny["license_warnings"].as_u64().unwrap_or(0),
+            deny["ban_errors"].as_u64().unwrap_or(0),
+            deny["advisory_errors"].as_u64().unwrap_or(0),
+            deny["advisory_warnings"].as_u64().unwrap_or(0),
+            deny["fresh"].as_bool().unwrap_or(false),
+            diags,
+            hints,
+        )
+    });
+    let has_deny = deny.is_some();
+    let (
+        deny_src,
+        deny_lic_err,
+        deny_lic_warn,
+        deny_ban_err,
+        deny_adv_err,
+        deny_adv_warn,
+        deny_fresh,
+        deny_diags,
+        deny_hints,
+    ) = deny.unwrap_or_default();
+    let hygiene = d.get("hygiene").map(|hyg| {
+        let src = s(&hyg["source"]);
+        let src_bit = if src == "machete" {
+            String::new()
+        } else {
+            format!(" ({src})")
+        };
+        let findings = arr(&hyg["findings"]);
+        let names: Vec<String> = findings
+            .iter()
+            .take(10)
+            .map(|x| s(&x["crate_name"]))
+            .collect();
+        let hints: Vec<String> = arr(&hyg["hints"]).iter().take(2).map(s).collect();
+        (
+            src_bit,
+            findings.len(),
+            hyg["fresh"].as_bool().unwrap_or(false),
+            names,
+            hints,
+        )
+    });
+    let has_hygiene = hygiene.is_some();
+    let (hyg_src, hyg_n, hyg_fresh, hyg_names, hyg_hints) = hygiene.unwrap_or_default();
+    let workflow = d.get("workflow").map(|wf| {
+        let src = s(&wf["source"]);
+        let src_bit = if src == "github-api" {
+            String::new()
+        } else {
+            format!(" ({src})")
+        };
+        let findings = arr(&wf["findings"]);
+        let names: Vec<String> = findings
+            .iter()
+            .take(10)
+            .map(|x| s(&x["source_repo"]))
+            .collect();
+        let hints: Vec<String> = arr(&wf["hints"]).iter().take(2).map(s).collect();
+        (
+            src_bit,
+            findings.len(),
+            wf["fresh"].as_bool().unwrap_or(false),
+            names,
+            hints,
+        )
+    });
+    let has_workflow = workflow.is_some();
+    let (wf_src, wf_n, wf_fresh, wf_names, wf_hints) = workflow.unwrap_or_default();
+    Box::pin(view! {
+        <div class="dim">"source " <kbd>(source)</kbd>" · deps " (deps_total)" · fresh " <span class=(if fresh { "ok" } else { "dim" })>(if fresh { "yes" } else { "no" })</span></div>
+        <div>"critical " <span class="err">(critical)</span>" · high " <span class="err">(high)</span>" · moderate " (moderate)" · low " (low)" · unknown " (unknown)</div>
+        if rows.is_empty() {
+            if hint.is_empty() {
+                <div class="ok">"No advisories — Cargo.lock deps clean"</div>
+            } else {
+                <div class="dim">(hint)</div>
+            }
+        } else {
+            <table class="intel-tbl">
+                <thead><tr><th>"sev"</th><th>"package"</th><th>"ver"</th><th>"id"</th><th>"summary"</th></tr></thead>
+                <tbody>
+                    for (sev, package, version, id, summary) in rows {
+                        <tr>
+                            <td><span class=(match sev.as_str() { "critical" | "high" => "err", "moderate" => "warn", _ => "dim" })>(sev)</span></td>
+                            <td>(package)</td>
+                            <td>(version)</td>
+                            <td><kbd>(id)</kbd></td>
+                            <td>(summary)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        <div style="margin-top:8px">"framework: direct " (deps_direct)" · current " (uc_current)" · " <span class="warn">"behind " (behind)</span>" (major " <span class="err">(uc_major)</span>" minor " (uc_minor)" patch " (uc_patch)") unknown " (uc_unknown)</div>
+        if !updates.is_empty() {
+            <table class="fresh-tbl">
+                <thead><tr><th>"crate"</th><th>"installed"</th><th>"latest"</th><th>"gap"</th></tr></thead>
+                <tbody>
+                    for (name, installed, latest, kind, is_major) in updates {
+                        <tr><td>(name)</td><td>(installed)</td><td>(latest)</td><td><span class=(if is_major { "err" } else { "warn" })>(kind)</span></td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+        if props_n > 0 {
+            <div style="margin-top:8px">"updates to run (" (props_n)")"</div>
+            <table class="patch-tbl">
+                <thead><tr><th>"why"</th><th>"crate"</th><th>"cmd"</th></tr></thead>
+                <tbody>
+                    for (why, krate, command) in proposals {
+                        <tr><td><span class=(if why == "security" { "err" } else { "warn" })>(why)</span></td><td>(krate)</td><td><kbd>(command)</kbd></td></tr>
+                    }
+                </tbody>
+            </table>
+            <div class="dim">"proposals only — apply via the command, nothing runs silently."</div>
+        }
+        if has_deny {
+            <div style="margin-top:8px">"deny" (deny_src)": license " <span class=(if deny_lic_err > 0 { "err" } else { "ok" })>(deny_lic_err)</span>"/" <span class=(if deny_lic_warn > 0 { "err" } else { "ok" })>(deny_lic_warn)" warn"</span>" · ban " <span class=(if deny_ban_err > 0 { "err" } else { "ok" })>(deny_ban_err)</span>" · advisory err " (deny_adv_err)" · advisory warn " (deny_adv_warn)" · " <span class=(if deny_fresh { "ok" } else { "dim" })>"fresh "(deny_fresh)</span></div>
+            if !deny_diags.is_empty() {
+                <table class="fresh-tbl">
+                    <thead><tr><th>"sev"</th><th>"crate"</th><th>"finding"</th></tr></thead>
+                    <tbody>
+                        for (sev, krate, message) in deny_diags {
+                            <tr><td><span class=(if sev == "error" { "err" } else { "warn" })>(sev)</span></td><td>(krate)</td><td>(message)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            for hint in deny_hints {
+                <div class="dim">(hint)</div>
+            }
+        }
+        if has_hygiene {
+            <div style="margin-top:8px">"hygiene" (hyg_src)": dead-deps " <span class=(if hyg_n > 0 { "warn" } else { "ok" })>(hyg_n)</span>" · " <span class="dim">"fresh "(hyg_fresh)</span></div>
+            if !hyg_names.is_empty() {
+                <span class="dim">(hyg_names.join(", "))</span>
+            }
+            for hint in hyg_hints {
+                <div class="dim">(hint)</div>
+            }
+        }
+        if has_workflow {
+            <div style="margin-top:8px">"workflow" (wf_src)": open-issues " <span class=(if wf_n > 0 { "warn" } else { "ok" })>(wf_n)</span>" · " <span class="dim">"fresh "(wf_fresh)</span></div>
+            if !wf_names.is_empty() {
+                <span class="dim">(wf_names.join(", "))</span>
+            }
+            for hint in wf_hints {
+                <div class="dim">(hint)</div>
+            }
+        }
+    })
+}
+
+/// Topcoat body for the `mds` card (`boxes::ui::render_mds`): memory/speed
+/// probe line, the field table (OS RAM, repo, disk), and the notes line.
+fn mds_body<'a>(cx: &'a Cx, wire: Option<&serde_json::Value>) -> BoxView<'a> {
+    let _ = cx;
+    use crate::boxes::ui::{arr, empty_html, err_html, not_ok, s};
+    let d = wire.cloned().unwrap_or(serde_json::Value::Null);
+    if let Some(msg) = not_ok(&d) {
+        return Box::pin(view! { (RawHtml(err_html(&msg))) });
+    }
+    if d.get("memory").is_none() && d.get("disk").is_none() && d.get("speed").is_none() {
+        return Box::pin(view! { (RawHtml(empty_html("mds"))) });
+    }
+    let mem = &d["memory"];
+    let disk = &d["disk"];
+    let speed = &d["speed"];
+    let name = {
+        let n = s(&d["name"]);
+        if n.is_empty() {
+            "gsv-mds".to_string()
+        } else {
+            n
+        }
+    };
+    let sample_bytes = mem["sample_bytes"].as_u64().unwrap_or(0);
+    let alloc_ns = mem["alloc_ns"].as_u64().unwrap_or(0);
+    let speed_label = s(&speed["label"]);
+    let speed_iters = speed["iters"].as_u64().unwrap_or(0);
+    let ns_per_iter = speed["ns_per_iter"].as_u64().unwrap_or(0);
+    let os_ram = match (
+        mem["total_bytes"].as_u64(),
+        mem["avail_bytes"].as_u64(),
+        mem["load_pct"].as_u64(),
+    ) {
+        (Some(total), Some(avail), Some(load)) => format!(
+            "{} MB avail / {} MB total · load {load}%",
+            avail / (1024 * 1024),
+            total / (1024 * 1024)
+        ),
+        _ => "—".into(),
+    };
+    let free = disk["free_gb"]
+        .as_u64()
+        .map(|v| format!("{v} GB"))
+        .unwrap_or_else(|| "—".into());
+    let repo = {
+        let r = s(&disk["repo"]);
+        if r.is_empty() {
+            "—".to_string()
+        } else {
+            r
+        }
+    };
+    let target = format!(
+        "{} MB (max {} GB)",
+        disk["target_mb"].as_u64().unwrap_or(0),
+        disk["max_target_gb"].as_u64().unwrap_or(0)
+    );
+    let disk_ok =
+        disk["ok"].as_bool().unwrap_or(false) && !disk["violation"].as_bool().unwrap_or(false);
+    let notes: Vec<String> = arr(&disk["notes"]).iter().map(s).collect();
+    Box::pin(view! {
+        <div class="dim">(name)" · memory sample " (sample_bytes)" B in " (alloc_ns)" ns · speed " (speed_label)" " (speed_iters)" iters · " (ns_per_iter)" ns/iter"</div>
+        <table>
+            <tr><th>"field"</th><th>"value"</th></tr>
+            <tr><td>"os ram"</td><td>(os_ram)</td></tr>
+            <tr><td>"repo"</td><td>(repo)</td></tr>
+            <tr><td>"disk free"</td><td>(free)</td></tr>
+            <tr><td>"target"</td><td>(target)</td></tr>
+            <tr><td>"disk ok"</td><td><span class=(if disk_ok { "ok" } else { "warn" })>(disk_ok)</span></td></tr>
+        </table>
+        if !notes.is_empty() {
+            <div class="dim">"notes: " (notes.join("; "))</div>
+        }
+    })
+}
+
 /// One card body: migrated cards render as Topcoat views, the rest keeps the
 /// legacy string renderer until their own band. Every arm returns the same
 /// [`BoxView`], so the grid loop stays a single expression.
@@ -2261,6 +2708,11 @@ fn card_body<'a>(
         "sprint-progress" => sprint_progress_body(cx, wire),
         "sprint-map" => sprint_map_body(cx, wire),
         "sprint-board" => sprint_board_body(cx, wire),
+        "ratio" => ratio_body(cx, wire),
+        "speed-index" => speed_index_body(cx, wire),
+        "rust-diagnostics" => rust_diagnostics_body(cx, wire),
+        "rust-intel" => rust_intel_body(cx, wire),
+        "mds" => mds_body(cx, wire),
         _ => Box::pin(view! { (RawHtml(legacy)) }),
     }
 }
