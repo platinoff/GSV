@@ -620,11 +620,23 @@ pub(crate) fn registered_aliases(data_dir: &Path) -> std::collections::HashSet<S
         .collect()
 }
 
+/// Read the whole tensor registry once. Callers that look up many entries per
+/// request should parse once and use [`tensor_entry_in`] instead of paying a
+/// full read+parse per lookup.
+pub(crate) fn tensor_entries(data_dir: &Path) -> Vec<Value> {
+    read_tensors(data_dir)
+}
+
+/// Look up one registered tensor entry in an already-parsed registry.
+pub(crate) fn tensor_entry_in(rows: &[Value], name: &str) -> Option<Value> {
+    rows.iter()
+        .find(|t| t.get("tensor").and_then(Value::as_str) == Some(name))
+        .cloned()
+}
+
 /// Look up one registered tensor entry.
 pub fn tensor_entry(data_dir: &Path, name: &str) -> Option<Value> {
-    read_tensors(data_dir)
-        .into_iter()
-        .find(|t| t.get("tensor").and_then(Value::as_str) == Some(name))
+    tensor_entry_in(&read_tensors(data_dir), name)
 }
 
 /// Load the bytes of one tensor, verifying chunk availability. Returns the raw

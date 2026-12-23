@@ -2663,7 +2663,10 @@ fn reduce_groups(tasks: &[Value], data_dir: &Path) -> Vec<Value> {
             }
         }
     }
-    let fallback_reference = matvec_reference();
+    let mut fallback_reference: Option<Vec<f64>> = None;
+    // Parsed once, on first real need: the registry is ~1 MB JSON and most
+    // groups are prechecked, so a per-group read+parse dominated the wire.
+    let mut registry: Option<Vec<Value>> = None;
     let mut rows: Vec<Value> = Vec::new();
     for g in groups {
         let shard_rows: Vec<&Value> = tasks
@@ -2697,12 +2700,21 @@ fn reduce_groups(tasks: &[Value], data_dir: &Path) -> Vec<Value> {
             } else {
                 None
             };
-        let is_artifact = shard_rows
-            .first()
-            .and_then(|t| t.get("tensor").and_then(Value::as_str))
-            .and_then(|n| crate::boxes::weight_store::tensor_entry(data_dir, n))
-            .map(|e| e.get("source").and_then(Value::as_str) == Some("artifact"))
-            .unwrap_or(false);
+        // Prechecked groups never consume `reference` (max_err is the stamped
+        // per-task max, scale floors at 1.0), so skip the registry lookup for
+        // them; otherwise parse the registry at most once per wire.
+        let is_artifact = if prechecked.is_some() {
+            false
+        } else {
+            let reg = registry
+                .get_or_insert_with(|| crate::boxes::weight_store::tensor_entries(data_dir));
+            shard_rows
+                .first()
+                .and_then(|t| t.get("tensor").and_then(Value::as_str))
+                .and_then(|n| crate::boxes::weight_store::tensor_entry_in(reg, n))
+                .map(|e| e.get("source").and_then(Value::as_str) == Some("artifact"))
+                .unwrap_or(false)
+        };
         let reference: Vec<f64> = if is_artifact {
             // Artifact-backed huge experts: never dequantize the whole tensor
             // for a UI group summary. Length only; errors come from stamped
@@ -2723,10 +2735,15 @@ fn reduce_groups(tasks: &[Value], data_dir: &Path) -> Vec<Value> {
                 .first()
                 .and_then(|t| expand_task_x(t))
                 .unwrap_or_default();
-            weights_matvec_reference(data_dir, tensor_name, &x)
-                .unwrap_or_else(|| fallback_reference.clone())
+            weights_matvec_reference(data_dir, tensor_name, &x).unwrap_or_else(|| {
+                fallback_reference
+                    .get_or_insert_with(matvec_reference)
+                    .clone()
+            })
         } else {
-            fallback_reference.clone()
+            fallback_reference
+                .get_or_insert_with(matvec_reference)
+                .clone()
         };
         // R4 block: no task-level `partial` exists — the result handler verifies
         // every item against the golden-x chunk store and stamps per-task
