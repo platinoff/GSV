@@ -171,3 +171,29 @@ manager and covers 401 / 403 (operator) / admin starts it, status Running
 Gates: fmt, `cargo check -p poolai --lib -j1` default + feature, clippy `-D warnings`,
 `poolai-vision-sync --check` ok (rev 514).
 **TC-9d wasm slice result 2026-12-22 (SubQ Windows, poolAI `69747b1a0`):** owner decision after the TC-9c flip - remove the browser wasm UI now, keep the legacy axum HTML UI until Topcoat covers its pages (Topcoat today = 11 read-only pages + 13 write procedures). Removed `crates/poolai-ui-wasm` (1107-line lib), `src/ui/wasm_static.rs`, `bin/build-ui-wasm.sh`, the wasm32 target config and 5 browser-only `poolai-ui-core` modules (admin_dom, api_error, grid_verification, lease, updates_compat; 426 lines; `prometheus` stays for `stand_smoke_metrics`). Legacy admin pages keep working through plain-JS fallbacks (`src/ui/admin_ui_helpers.js`, no .wasm served); wasm-only renderer strips simply no longer render. Vision canon rev 517, FM footer updated. Gate: `cargo gate` PASS 161.8s (fmt / ratio 95.83% / deny both graphs / clippy / lib 644 passed 0 failed 1 ignored), `clippy --features enterprise -D warnings` clean, `galaxy_horizon_bands_02` 93/93 with `--test-threads=1`; full `cargo test-ci` verdict stays on GitHub Actions. Ticket TC-6 done.
+
+## TC-9d unblock order (2026-12-22 late, SubQ Windows)
+
+TC-9d waits until Topcoat serves every page the legacy axum UI still owns. Topcoat
+today: 11 read-only pages + 13 write procedures; legacy still owns **home, login,
+workers, libs, vm, raid, help, admin**. One page per band, least risk first:
+
+1. `workers` - list page + POST/DELETE procedures.
+2. `libs` - list + install; the test needs a real archive fixture.
+3. `vm` - instance list + create/delete; `VmManager` attached through `test-utils`.
+4. `raid` - artifacts list/create/delete.
+5. `admin` - users/tenants/quotas (`admin:all` where the axum handler checks it).
+6. `help` - static page, trivial.
+7. `home` + `login` - the session pair LAST (cookies/JWT); port only after the write pages.
+
+Honesty rule for every procedure: it keeps **exactly the axum route's current bar**
+- some legacy routes are auth-only or unauthenticated today; do not invent
+permissions, and leave the missing server-side checks to UIX-8.1/8.2 (they are
+listed in the remaining-write inventory above).
+
+Per-band gate (same as the batches above): page `view!` + guarded `#[procedure]`
+per write (auth/role semantics inside the procedure, never layout-only), tests
+(401 / 403 / ok), `cargo check -p poolai --lib -j1` default + feature, clippy
+`-D warnings`, `poolai-vision-sync --check`, one poolAI commit, a ticket on the
+GSV board. After the last page: TC-9d deletes the legacy handlers + their tests,
+the wasm delta is recorded, and the TC-9 ticket closes.

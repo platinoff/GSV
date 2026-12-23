@@ -218,6 +218,8 @@ Re-read upstream on 2026-12-22 (crates.io API + Blaze release API; full table in
 
 The RS27 owner decisions do not change. The only Topcoat work left is the owner visual check and TC-9d (delete the old poolAI UI).
 
+Re-checked again 2026-12-22 late (SubQ Windows session, live crates.io + Blaze release APIs): identical versions - Topcoat 0.12.1, Moka 0.12.16, Rig 0.47.2, Serde 1.0.230, Hyper 1.13.1, Blaze v0.20261202.0 (aarch64 mac/linux only). No RS27 decision moves and RS27-4 stays blocked. Note for the research script: crates.io answers 403 without a User-Agent header.
+
 ## Speed sweep 2026-12-22 (ecosystem tests + benches, no code change)
 
 One sequential pass over the steady-state trees (full report:
