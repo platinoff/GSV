@@ -9,6 +9,7 @@
 - **poolAI `e9bce4e21` feat(ui): port the Telegram seats page to Topcoat (TC-9b)** - `/admin/telegram-seats` (enterprise): read-only снапшот `/api/v1/grid/telegram-seats` кожні 10 s з Bearer-токеном. `ui::topcoat_ui` 17/17. Тікет `t-1798039293001138300`.
 - **poolAI `7b8f9713f` feat(ui): port the seed inventory page to Topcoat (TC-9b)** - `/admin/seed-inventory` (enterprise): read-only `/api/v1/grid/seed-inventory` кожні 15 s через спільний `snapshot_script` хелпер (перший користувач; решта snapshot-сторінок його переюзає). `ui::topcoat_ui` 18/18. Тікет `t-1798039651741204800`.
 - **poolAI `114ab0951` feat(ui): port the security advisories page to Topcoat (TC-9b)** - `/admin/security-advisories` (enterprise): stub-список `/api/v1/admin/security-advisories` + ack-процедура `/api/topcoat/advisories/acknowledge` з точним баром хендлера (auth + `admin:all`), той самий `acknowledge_security_advisory`. `ui::topcoat_ui` 19/19. Тікет `t-1798040027324772600`.
+- **poolAI `4aefae85e` feat(ui): port the grid verification page to Topcoat (TC-9b)** - `/admin/grid-verification` (enterprise): read-only `verification-checker/tasks` + `verification-metrics` кожні 10 s. `ui::topcoat_ui` 20/20. Тікет `t-1798040374910244100`.
 - Наступні сторінки серії: security · monitoring · vm · jobs · grid-pricing · updates · payout… по одній на банду (рецепт - Topcoat-план §«TC-9d unblock order»).
 
 ## 2026-12-22 пізня ніч (SubQ Windows): три перф-банди GSV + TC-9b workers + live swap
