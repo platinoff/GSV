@@ -27,6 +27,12 @@ pub const EVENT_CAP: usize = 256;
 pub const SESSION_CAP: usize = 64;
 /// Fail-open OmniRoute pull budget.
 pub const OMNIROUTE_PULL_MS: u64 = 400;
+/// Minimum interval between OmniRoute pulls on read paths: cards re-render
+/// far more often than OmniRoute stats change, and a down peer otherwise
+/// costs the full pull budget plus a store write on every render.
+const OMNIROUTE_PULL_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
+static LAST_OMNIROUTE_PULL: std::sync::OnceLock<std::sync::Mutex<Option<std::time::Instant>>> =
+    std::sync::OnceLock::new();
 
 /// Token counts from one completion (or an OmniRoute aggregate).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -533,8 +539,28 @@ pub async fn pull_omniroute(client: &reqwest::Client) -> OmniroutePull {
     }
 }
 
+/// Decide whether a pull is due at `now` and stamp it when it is. Pure over
+/// the slot so tests can drive it without the process-global.
+fn pull_due(last: &mut Option<std::time::Instant>, now: std::time::Instant) -> bool {
+    if let Some(t) = *last {
+        if now.duration_since(t) < OMNIROUTE_PULL_EVERY {
+            return false;
+        }
+    }
+    *last = Some(now);
+    true
+}
+
 pub async fn merge_omniroute_pull(state: &crate::AppState) {
     if update::is_cargo_test_harness() {
+        return;
+    }
+    let slot = LAST_OMNIROUTE_PULL.get_or_init(|| std::sync::Mutex::new(None));
+    let due = match slot.lock() {
+        Ok(mut last) => pull_due(&mut last, std::time::Instant::now()),
+        Err(_) => true,
+    };
+    if !due {
         return;
     }
     let pull = pull_omniroute(&state.omni.client).await;
@@ -622,5 +648,22 @@ mod tests {
         let mut off = json!({ "model": "x" });
         ensure_stream_include_usage(&mut off);
         assert!(off.get("stream_options").is_none());
+    }
+
+    #[test]
+    fn omniroute_pull_is_throttled_to_the_window() {
+        let t0 = std::time::Instant::now();
+        let secs = std::time::Duration::from_secs;
+        let mut last = None;
+        assert!(pull_due(&mut last, t0), "first pull is always due");
+        assert!(
+            !pull_due(&mut last, t0 + secs(3)),
+            "inside the window: skip"
+        );
+        assert!(pull_due(&mut last, t0 + secs(11)), "window elapsed: pull");
+        assert!(
+            !pull_due(&mut last, t0 + secs(12)),
+            "window restarts at the pull"
+        );
     }
 }
