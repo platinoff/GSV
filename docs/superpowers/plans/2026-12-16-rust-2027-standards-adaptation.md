@@ -278,6 +278,40 @@ runs on this box): compare a series, not a single run. Remaining candidates:
 reclaim_stale per ticket after solo_walk already reclaimed at entry) and the
 long test suites.
 
+## Live version re-check 2026-12-23 (canon loop, no code change)
+
+Fetched from the live APIs (crates.io + GitHub releases):
+
+| Tool | Latest | State |
+|---|---|---|
+| Topcoat | 0.12.1 | unchanged, default UI |
+| Moka | 0.12.16 | unchanged, optional only (RS27-2 parked) |
+| Rig | 0.47.2 stable (`0.48.0-rc.3` is an RC) | unchanged, RS27-3 parked |
+| Serde | 1.0.230 (1.0.229 yanked) | unchanged, adopted |
+| Hyper | 1.13.1 | unchanged, adopted |
+| Blaze | `v0.20261222.2` | **new: ships `x86_64-unknown-linux-gnu` now** (plus aarch64 mac/linux) |
+
+Blaze note: RS27-4 was blocked on "no x86_64 artifact". The x86_64
+criterion is now technically met, but the artifact is Linux-only and this
+host is Windows - re-open RS27-4 only on owner word (WSL/container lane,
+or wait for a windows build). No default changes.
+
+## Optimization continuation 2026-12-23
+
+The hub cold-price queue is closed: three more measured bands on
+2026-12-22 late (each gate PASS, pushed, in HANDOFF): wgpu-cluster
+`546321d` (mesh wire parses the tensor registry once: 971 -> 4.9 ms
+debug; live 0.87 -> 0.013 s), keep-live `dc3a420` (concurrent probes:
+534 -> 270 ms; live 0.53 -> 0.28 s), usage `77d0dc2` (10 s re-pull
+window: 419 -> 3 ms). The same registry fix removes the per-push parse
+from the ws push loop.
+
+The active optimization track is now the Topcoat migration in poolAI
+(TC-9b pages -> TC-9d legacy removal, plan
+`2026-12-15-topcoat-default-ui-switch.md`), then RS27-2/3/4 only when
+their blockers move (Moka optional, Rig on agentic tool-calling, Blaze on
+the owner's platform word).
+
 ## Constraints
 
 - One product per band, one commit, evidence numbers in the ticket.
