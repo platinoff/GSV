@@ -13,6 +13,7 @@
 - **poolAI `a0fc7b55b` feat(ui): port the grid replication/pricing page to Topcoat (TC-9b)** - `/admin/grid-replication-pricing` (enterprise): replication + pricing метрики кожні 15 s; snapshot-хелпери зведено в один `wires_script(targets, interval)` (спільний для seed-inventory/grid-verification/нової сторінки). `ui::topcoat_ui` 21/21. Тікет `t-1798040759011397600`.
 - **poolAI `ebb9b7aab` feat(ui): port the payout batch page to Topcoat (TC-9b)** - `/admin/payout-batch` (enterprise): чотири read-only wire (latest batch, history last 5, settlement metrics, trust metrics) кожні 15 s через `wires_script`. `ui::topcoat_ui` 22/22. Тікет `t-1798041108934375700`.
 - **poolAI `2878b8c4b` feat(ui): port the network profiles page to Topcoat (TC-9b)** - `/admin/network-profiles` (enterprise): список peer id + профілі кожні 15 s, upsert-форма на той самий PUT-роут (неаутентифікований у axum сьогодні - без нової процедури й вигаданих дозволів; UIX-8.1/8.2). `ui::topcoat_ui` 23/23. Тікет `t-1798041493581057400`.
+- **poolAI `7998cbcb1` feat(ui): port the admin VM page to Topcoat (TC-9b)** - `/admin/vm` (enterprise): переюзує `vm_script()` і guarded `vm_create`/`vm_delete`/`vm_action` (список інстансів + lifecycle-форми). `ui::topcoat_ui` 24/24. Тікет `t-1798041873083839800`.
 - Наступні сторінки серії: security · monitoring · vm · jobs · grid-pricing · updates · payout… по одній на банду (рецепт - Topcoat-план §«TC-9d unblock order»).
 
 ## 2026-12-22 пізня ніч (SubQ Windows): три перф-банди GSV + TC-9b workers + live swap
