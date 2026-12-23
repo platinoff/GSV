@@ -192,6 +192,38 @@ fn pick_omniroute<F: Fn(&str) -> (bool, u64, Option<String>, Option<u64>)>(
     )
 }
 
+/// Async twin of [`pick_omniroute`]: probes every candidate concurrently and
+/// keeps the chain's preference order for the pick. With omniroute down each
+/// dead candidate used to pay its full connect timeout before the next one
+/// started (2 x 250 ms), which dominated the keep-live card.
+async fn probe_omniroute_async() -> OmniProbe {
+    let urls = omniroute_probe_urls();
+    let mut set = tokio::task::JoinSet::new();
+    for (i, u) in urls.iter().cloned().enumerate() {
+        set.spawn(async move { (i, probe_http(&u).await) });
+    }
+    let mut got: Vec<Option<Probe>> = vec![None; urls.len()];
+    while let Some(res) = set.join_next().await {
+        if let Ok((i, p)) = res {
+            got[i] = Some(p);
+        }
+    }
+    for (i, u) in urls.iter().enumerate() {
+        if let Some(p) = got[i].take() {
+            if p.alive {
+                return (u.clone(), true, p.latency_ms, p.version, p.uptime_secs);
+            }
+        }
+    }
+    (
+        urls.first().cloned().unwrap_or_default(),
+        false,
+        0,
+        None,
+        None,
+    )
+}
+
 /// Probe result: alive + version + latency + optional uptime parsed from body.
 #[derive(Debug, Clone, Default)]
 pub struct Probe {
@@ -506,41 +538,30 @@ pub async fn report_async() -> KeepLiveReport {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let gsv_url_str = gsv_url();
-    let (gsv_alive, gsv_ver, gsv_lat) = if let Some((h, p)) = self_gsv_authority(&gsv_url_str) {
-        let t0 = std::time::Instant::now();
-        let alive = tokio::time::timeout(
-            std::time::Duration::from_millis(500),
-            tokio::net::TcpStream::connect(format!("{h}:{p}")),
-        )
-        .await
-        .is_ok_and(|r| r.is_ok());
-        let ver = crate::boxes::update::crate_version(&PathBuf::from(env!("CARGO_MANIFEST_DIR")));
-        (alive, ver, t0.elapsed().as_millis() as u64)
-    } else {
-        let p = probe_http(&gsv_url_str).await;
-        (p.alive, p.version, p.latency_ms)
-    };
-    let tel = probe_http(&telenetis_url()).await;
-    let (omni_url, omni_alive, omni_lat, omni_ver, omni_up) = {
-        let urls = omniroute_probe_urls();
-        let mut out: Option<OmniProbe> = None;
-        for u in urls.iter() {
-            let p = probe_http(u).await;
-            if p.alive {
-                out = Some((u.clone(), true, p.latency_ms, p.version, p.uptime_secs));
-                break;
-            }
-        }
-        out.unwrap_or_else(|| {
-            (
-                urls.first().cloned().unwrap_or_default(),
-                false,
-                0,
-                None,
-                None,
+    let gsv_fut = async {
+        if let Some((h, p)) = self_gsv_authority(&gsv_url_str) {
+            let t0 = std::time::Instant::now();
+            let alive = tokio::time::timeout(
+                std::time::Duration::from_millis(500),
+                tokio::net::TcpStream::connect(format!("{h}:{p}")),
             )
-        })
+            .await
+            .is_ok_and(|r| r.is_ok());
+            let ver =
+                crate::boxes::update::crate_version(&PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+            (alive, ver, t0.elapsed().as_millis() as u64)
+        } else {
+            let p = probe_http(&gsv_url_str).await;
+            (p.alive, p.version, p.latency_ms)
+        }
     };
+    // The telenetis and omniroute probes are independent of the self probe and
+    // of each other: run them concurrently so the card pays the slowest one,
+    // not the sum.
+    let tel_url = telenetis_url();
+    let (tel, (omni_url, omni_alive, omni_lat, omni_ver, omni_up)) =
+        tokio::join!(probe_http(&tel_url), probe_omniroute_async());
+    let (gsv_alive, gsv_ver, gsv_lat) = gsv_fut.await;
     let llama_alive = heartbeat_fresh(&llama_heartbeat_path(), now);
     KeepLiveReport {
         gsv: KeepLiveEntry {
