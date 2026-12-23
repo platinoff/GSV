@@ -1,6 +1,25 @@
 # Промпт наступної сесії (GSV)
 
-## Промпт на наступну сесію (оновлено 2026-12-22 ніч: RS27-план звірено зі станами, черга автоматизована)
+## Промпт на наступну сесію (оновлено 2026-12-23 ніч: перф-черга GSV закрита, TC-9b workers зроблено, live оновлено)
+
+Reality-first: у GSV `git fetch origin` → `git status -sb` → `git log --oneline -5`, потім `cargo xtask products --state` і звір зі списком нижче. S0: `df -h /s` (мін 12G вільно; інакше `cargo xtask disk --clean` + чистка `target/debug/incremental` по деревах).
+
+- **Контекст:** ця сесія (SubQ Windows) закрила всю GSV перф-чергу холодних боксів і зробила першу сторінку TC-9b:
+  - GSV `546321d` wgpu-cluster (mesh_wire парсить реєстр раз: 971 → 4.9 ms; live 0.87 → 0.013 s) · `dc3a420` keep-live (конкурентні проби: 534 → 270 ms; live 0.53 → 0.28 s) · `77d0dc2` usage (10 s вікно: 419 → 3 ms). Live `:9999` уже на цих бандах.
+  - poolAI CI `51202769710` → **success** (усі джоби); poolAI `38b83a84d` TC-9b **workers** page (тікет `t-1797990892291335500`).
+- **Сталі стани (перед стартом перезвірити):** gsv = цей docs-коміт поверх `50d524e` · poolAI `38b83a84d` (+push наприкінці сесії; dirty 1 = owner `.gitignore`) · решта дерев як у блоці нижче (LinFS `12d28da` · telenetis `a804224` · llama-rs `169d2bb` · rebook `706435e` · ORR `1bc82a8` · omniroute `b6347a2` · rusty-engine `75bc761` · GSV-WGPU `4ca98f9` · sport-forcast `ee4d9df` · fruttyfly `d9113f1` · coreboard `f35032e` · adoreble_wifi `de9ddb3` · mesh-node `53bf494`). Keep-live: gsv up · telenetis `:9800` up · llama-rs/rusty down · omniroute policy-down · poolAI `:8091` down (ECO-8.4, owner-gated).
+- **Черга (зверху вниз; [auto] = агент сам, [owner] = лише за словом власника):**
+  1. **[auto] TC-9b наступна сторінка - `libs`** (list + install; тест потребує реального archive fixture), далі `vm` · `raid` · `admin` · `help` · `home`+`login` останніми. Рецепт: [`superpowers/plans/2026-12-15-topcoat-default-ui-switch.md`](superpowers/plans/2026-12-15-topcoat-default-ui-switch.md) §«TC-9d unblock order». Кожна банда: page `view!` + guarded `#[procedure]` (бар = точний бар axum-роута, без вигаданих дозволів), тести 401/403/ok, `cargo check -p poolai --lib -j1` default+feature, clippy `-D warnings`, `poolai-vision-sync --check`, один poolAI коміт, тікет на борді.
+  2. **[auto] TC-9d (повний) після останньої сторінки:** видалити легасі axum UI-хендлери + їх тести, записати wasm-delta, закрити тікет TC-9.
+  3. **[auto] poolAI CI на новому HEAD** після push `38b83a84d`: дочекатись вердикту, червоне лікувати причиною (спільний lock/актуальні дані, не послабленням).
+  4. **[owner] Owner check:** Topcoat `/ui/*` сторінки poolAI (сервер підняти лише за словом власника) і GSV shell `/?group=ops|vision|sprint|studio|all` на live.
+  5. **[parked] RS27-2/3/4 не чіпати, доки блокери стоять:** Moka - optional · Rig - лише з agentic tool-calling (**0.48.0-rc.3 не брати**) · Blaze - лише з x86_64 артефактом. Ресерч: crates.io API (без User-Agent = 403) + `api.github.com/repos/indexable-inc/blaze/releases/latest`.
+  6. **[owner] omniroute CI:** `TS2307` на `@huggingface/transformers` - власник ще не вирішив, не чіпати.
+  7. **[owner] Owner-gated рядки:** UIX-8.1 (блокує UIX-8.8), telenetis license, rebook genpdf, TLS/mkcert, API keys, ORR MPL, poolAI `:8091` (ECO-8.4).
+- **Канон 2027 перед код-бандою:** [`gsv/GSV_RUST_STANDARDS_2027.md`](gsv/GSV_RUST_STANDARDS_2027.md) + план [`superpowers/plans/2026-12-16-rust-2027-standards-adaptation.md`](superpowers/plans/2026-12-16-rust-2027-standards-adaptation.md). Rust-first 95-100% (stretch 96), Topcoat - дефолт UI, npm/Node не використовуються.
+- **Не чіпати:** owner-рядки (poolAI `.gitignore`, llama-rs `vendor/`, mesh-node untracked файл), `data/*`, `.env*`, ключі; `git add -A` заборонено; без vbs/HKCU Run.
+
+## (виконано 2026-12-22 ніч) Промпт на наступну сесію: RS27-план звірено зі станами, черга автоматизована
 
 Reality-first: у GSV `git fetch origin` → `git status -sb` → `git log --oneline -5`, потім `cargo xtask products --state` і звір зі списком нижче. S0: `df -h /s` (мін 12G вільно; інакше `cargo xtask disk --clean` + чистка `target/debug/incremental` по деревах).
 
