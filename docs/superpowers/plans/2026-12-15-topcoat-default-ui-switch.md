@@ -35,6 +35,12 @@ feature-gated fallback until the switch is verified.
 - Remove the axum UI handlers and the browser wasm UI helpers from `poolai-ui-core`; record the
   wasm-surface delta (wasm stays for compute).
 - The existing UI tests move to the Topcoat pages or are deleted with their page.
+- **Path canon (2026-12-23, plan D5):** `/admin/*` (Topcoat) is the canonical admin URL space;
+  the legacy `/ui/admin/*` routes are temporary. Before deleting the legacy handlers, add 301
+  redirects `/ui/admin/*` -> the matching `/admin/*` path, migrate the Playwright specs and
+  bookmarks to `/admin/*`, then delete the legacy routes and their UI tests. The known-red
+  Playwright baseline (`docs/gsv/reports/POOLAI_PLAYWRIGHT_KNOWN_RED_2026-12-23.md`) is retired
+  at that point - do not carry it over to Topcoat pages.
 
 ## Risks the switch must keep honest
 
