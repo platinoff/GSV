@@ -152,7 +152,7 @@ update — легасі UI шле `{policy:{...}}`, а хендлер прийм
 | Банда | Зміст | Оцінка | Стан |
 |---|---|---|---|
 | **D6a** | shell `/admin/security` (enterprise): header badges + 4 вкладки, read wires: sso/policy store, oauth2 list/get, saml list/get, policies list/get, secret rotation status | 1 банда | ✅ poolAI `64c8c3c11` · тікет `t-1798104476559558900` |
-| **D6b** | OAuth2 write: create / update / delete (3 guarded процедури, бар auth + `admin:all`) | 1 банда | open `t-1798104476726607600` |
+| **D6b** | OAuth2 write: create / update / delete (3 guarded процедури, бар auth + `admin:all`) | 1 банда | ✅ poolAI `8884d1fe3` · тікет `t-1798104476726607600` |
 | **D6c** | SAML write: create / update / delete | 1 банда | open `t-1798104476913216500` |
 | **D6d** | Security policies write: create / update / delete (+ звірити PUT-тіло з хендлером) | 1 банда | open `t-1798104477084327300` |
 | **D6e** | Secret rotation: `POST /api/topcoat/secrets/rotate` (+ refresh статусу) | 1 банда | open `t-1798104477258562200` |
