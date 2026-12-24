@@ -92,3 +92,67 @@ users, config) → home/login → TC-9d. D7 - коли власник скаже
 - **Gate policy:** локальний гейт = check (default + enterprise) + clippy all-targets +
   lib-тести з `topcoat-ui,enterprise,test-utils`; вердикт CI - наступна сесія (D4).
 - **Path canon:** `/admin/*` канон, `/ui/admin/*` - 301 до видалення в TC-9d (D5).
+
+## D6 inventory — `security` page (2026-12-23, docs-only)
+
+Джерело: `poolAI/src/ui/admin/security.rs` (1165 рядків) + `src/network/enterprise_api/{mod,security}.rs` +
+`src/network/api/admin.rs`. Легасі-роут `/ui/admin/security`; API під `/api/enterprise/*` існує лише
+з фічею `enterprise` → Topcoat-сторінка `/admin/security` реєструється під `#[cfg(feature = "enterprise")]`.
+Усі read-хендлери без auth-middleware; усі write-хендлери мають `auth_middleware` (401 без JWT) і
+`check_permission(&claims, "admin:all")` у хендлері (403 без ролі) → бар процедур = **auth + `admin:all`**.
+Легасі UI додатково перевіряє `getUser().role === 'Admin'` лише на клієнті (не бар сервера).
+
+### Вкладки/секції
+
+| Секція | Що рендерить |
+|---|---|
+| Shell / header | 2 badges: `#sso-store-badge` (`GET /api/enterprise/security/sso/store`), `#policy-store-badge` (`GET /api/enterprise/policy/store`) — mode/configured/durable_path |
+| Tab `oauth2` (default) | таблиця Name / Client ID / Authorization URL / Status / Actions (Refresh, Register Provider, Edit, Delete) |
+| Tab `saml` | таблиця Name / Entity ID / SSO URL / Status / Actions (Refresh, Register Provider, Edit, Delete) |
+| Tab `policies` | таблиця Name / Description / MFA Required / Session Timeout / Max Failed Attempts / Actions (Refresh, Create Policy, Edit, Delete) |
+| Tab `rotation` | `poolaiRenderSecretRotationPanel(rows)` з `GET /api/v1/admin/secrets/rotation`; кнопка rotate на рядок (`kind`) |
+
+### API-виклики
+
+| Секція | Дія | Method + шлях | Хендлер | Auth бар | Тип |
+|---|---|---|---|---|---|
+| Header | SSO store wire | `GET /api/enterprise/security/sso/store` | `sso_store_wire_handler` | без auth | read |
+| Header | Policy store wire | `GET /api/enterprise/policy/store` | `policy_store_wire_handler` | без auth | read |
+| OAuth2 | список | `GET /api/enterprise/security/oauth2/providers` | `security_oauth2_providers_handler` | без auth | read |
+| OAuth2 | один (заповнення edit-форми) | `GET /api/enterprise/security/oauth2/providers/{name}` | `security_oauth2_provider_get_handler` | без auth | read |
+| OAuth2 | створити | `POST /api/enterprise/security/oauth2/providers` | `security_oauth2_provider_register_handler` | auth + `admin:all` | write |
+| OAuth2 | оновити | `PUT /api/enterprise/security/oauth2/providers/{name}` | `security_oauth2_provider_update_handler` | auth + `admin:all` | write |
+| OAuth2 | видалити | `DELETE /api/enterprise/security/oauth2/providers/{name}` | `security_oauth2_provider_delete_handler` | auth + `admin:all` | write |
+| SAML | список | `GET /api/enterprise/security/saml/providers` | `security_saml_providers_handler` | без auth | read |
+| SAML | один (edit-форма) | `GET /api/enterprise/security/saml/providers/{name}` | `security_saml_provider_get_handler` | без auth | read |
+| SAML | створити | `POST /api/enterprise/security/saml/providers` | `security_saml_provider_register_handler` | auth + `admin:all` | write |
+| SAML | оновити | `PUT /api/enterprise/security/saml/providers/{name}` | `security_saml_provider_update_handler` | auth + `admin:all` | write |
+| SAML | видалити | `DELETE /api/enterprise/security/saml/providers/{name}` | `security_saml_provider_delete_handler` | auth + `admin:all` | write |
+| Policies | список | `GET /api/enterprise/security/policies` | `security_policies_handler` | без auth | read |
+| Policies | один (edit-форма) | `GET /api/enterprise/security/policies/{name}` | `security_policy_get_handler` | без auth | read |
+| Policies | створити | `POST /api/enterprise/security/policies` | `security_policy_create_handler` | auth + `admin:all` | write |
+| Policies | оновити | `PUT /api/enterprise/security/policies/{name}` | `security_policy_update_handler` | auth + `admin:all` | write |
+| Policies | видалити | `DELETE /api/enterprise/security/policies/{name}` | `security_policy_delete_handler` | auth + `admin:all` | write |
+| Rotation | статус | `GET /api/v1/admin/secrets/rotation` | `admin_secrets_rotation_status_handler` | без auth | read |
+| Rotation | ротація | `POST /api/v1/admin/secrets/rotate` (`{kind}`) | `admin_secrets_rotate_handler` | auth + `admin:all` | write |
+
+Тіла: OAuth2 create `{name, config:{client_id, client_secret, authorization_url, token_url, redirect_uri, scopes}, enabled}`,
+update `{config, enabled}`; SAML create `{name, config:{entity_id, sso_url, slo_url?, certificate, attribute_mapping}, enabled}`,
+update `{config, enabled}`; policy create `{name, policy:{name, description, allowed_ip_ranges, require_mfa, session_timeout, max_failed_attempts}}`,
+update — легасі UI шле `{policy:{...}}`, а хендлер приймає `Json<SecurityPolicy>` (плоский об'єкт) → під час D6d
+звірити контракт (не вигадувати новий бар/ендпоінт); rotate `{kind}` → відповідь `{success,...}`.
+
+Додаткові факти для порту:
+- `POST /api/enterprise/security/policies/validate` (без auth) існує для smoke, легасі security-сторінка його не кличе.
+- `GET .../providers/{name}` повертає повний `config` включно з `client_secret` (легасі edit-форма кладе його в password-поле); у Topcoat-формі не виводити секрет у текст/стан, лише в password-полі, як легасі.
+- Іменування процедур Topcoat: `/api/topcoat/security/oauth2/create|update|delete`, `.../saml/create|update|delete`, `.../policies/create|update|delete`, `/api/topcoat/secrets/rotate` (кожна з `require_mutation` + `admin:all`).
+
+### Підбанди (тікети створено на борді)
+
+| Банда | Зміст | Оцінка |
+|---|---|---|
+| **D6a** | shell `/admin/security` (enterprise): header badges + 4 вкладки, read wires: sso/policy store, oauth2 list/get, saml list/get, policies list/get, secret rotation status | 1 банда |
+| **D6b** | OAuth2 write: create / update / delete (3 guarded процедури, бар auth + `admin:all`) | 1 банда |
+| **D6c** | SAML write: create / update / delete | 1 банда |
+| **D6d** | Security policies write: create / update / delete (+ звірити PUT-тіло з хендлером) | 1 банда |
+| **D6e** | Secret rotation: `POST /api/topcoat/secrets/rotate` (+ refresh статусу) | 1 банда |
