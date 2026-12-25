@@ -30,6 +30,35 @@ This file only **enriches** a pick that is already registered.
 | **mesh-node** | `S:/rust/mesh-node` | `S:/rust/mesh-node/AGENTS.md` (немає HANDOFF/NEXT; Pi-only агент) | — (немає drain; зареєстровано 2026-11-17 як Pi mesh-agent) | `cargo fmt -- --check` → `cargo clippy --all-targets` → `cargo test` (на ПК; на Pi 4 — лише `mesh-node selftest`) | n/a (agent) |
 | **adoreble_wifi** | `S:/rust/adoreble_wifi` | [`docs/HANDOFF_NEW_SESSION.md`](../../adoreble_wifi/docs/HANDOFF_NEW_SESSION.md) | [`docs/NEXT_SESSION_PROMPT.md`](../../adoreble_wifi/docs/NEXT_SESSION_PROMPT.md) | `cargo fmt -- --check` → `cargo clippy --all-targets` → `cargo test` (MIT, loopback Wi-Fi control plane, `:9770`, 2026-11-18 ADO-0 scaffold) | Rust **90–100%** |
 | **gsv-fruttyfly** | `S:/rust/gsv-fruttyfly` | [`docs/HANDOFF_NEW_SESSION.md`](../../gsv-fruttyfly/docs/HANDOFF_NEW_SESSION.md) | [`docs/NEXT_SESSION_PROMPT.md`](../../gsv-fruttyfly/docs/NEXT_SESSION_PROMPT.md) | `cargo fmt --all -- --check` → `cargo clippy --all-targets -- -D warnings` → `cargo test` (`cargo xtask verify`; wasm: `cargo xtask wasm`; MIT, digital fly organism + GSV mesh wires + web lab `:9781`, FF-0 scaffold 2026-12-09) | Rust **95–100%** |
+| **gsv-agentportal** | `S:/rust/gsv-agentportal` (repo ще нема — owner-gated, див. нижче) | `S:/rust/gsv-agentportal/docs/HANDOFF_NEW_SESSION.md` (після scaffold-банди) | `S:/rust/gsv-agentportal/docs/NEXT_SESSION_PROMPT.md` (після scaffold-банди) | `cargo fmt --all -- --check` → `cargo clippy --all-targets -- -D warnings` → `cargo test` (MIT, канон 2027, Windows/Linux bin/exe; зареєстровано 2026-12-25, scaffold окремою бандою в його репо) | Rust **95–100%** |
+
+### gsv-agentportal (muse, xbot) — registered 2026-12-25, owner-gated repo pending
+
+Власник запропонував 2026-12-21, ця банда реєструє. **Стани окремо, не змішувати:**
+proposed (2026-12-21) → **registered** (цей рядок, 2026-12-25) → built scaffold
+(окрема банда в його власному репо, паралельно іншим виконавцем локально) →
+connected (**НІ**, ще не підключено).
+
+- **Що це:** портал Windows/Linux (bin/exe), вхід через Google-пошту або соцмережу
+  (identity provider, без передачі паролів), маска git, прив'язка Muse або xbot;
+  після прив'язки вікно згортається в трей, і Muse/xbot має доступ до середовища
+  екосистеми. Прив'язка явна й відклична: кожен агент — власна маска/ідентичність,
+  доступ лише до названого workspace/репозиторіїв, видимий стан у треї з disconnect,
+  audit log дій спареного агента. Токени/секрети в репо, реєстр чи handoff не класти.
+- **Канон:** MIT open source, Rust-first 95–100%, стандарти 2027
+  ([`GSV_RUST_STANDARDS_2027.md`](./GSV_RUST_STANDARDS_2027.md): Serde/Hyper adopt,
+  Topcoat/Moka partial, Rig/Blaze defer; RS27-5 не перевідкривати).
+- **Порядок:** Muse будує/тестує на Linux-стороні першим (включно з формою
+  cross-platform bin), потім самодостатній промт Windows-моделі (зараз DeepSeek,
+  не SubQ) локально зібрати й запустити підключення; connected — лише коли локальний
+  запуск це доведе, не за фактом scaffold.
+- **Owner gate:** GitHub repo ще нема і доступу GitHub App до нього нема. Доки власник
+  не створить repo і не вибере його для App, проєкт owner-gated: drain/scaffold-пуш
+  у його репо не обіцяти.
+- **Рахунок реєстру 2026-12-25:** 16 зареєстрованих рядків = 10 доступних Muse
+  (gsv, poolai, orr_desktop, linfs, telenetis, llama-rs, rebook, rusty-engine,
+  adoreble_wifi, gsv-fruttyfly) + 6 owner-gate/read-only окремо (omniroute,
+  coreboard_labs_shop, sport-forcast, gsv-wgpu, mesh-node, gsv-agentportal repo pending).
 
 **gsv-wgpu mesh plan (2026-11-12, owner):** bands A/B/C closed — browser mesh worker loop
 (join/poll/result), 2+ peers fan-out, `matvec` LLM shard as a mesh op; live mesh = 3 browser

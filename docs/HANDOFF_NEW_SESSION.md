@@ -1,5 +1,12 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-25 (Muse Linux): gsv-agentportal зареєстровано в PRODUCTS.md (16 рядків), repo owner-gated
+- **Банда:** docs-only, гілка `band/agentportal-registry`, перебазовано на актуальний remote `main` `7f5d98e` (D6e secret rotation, D6a..D6e повна; чужий D6e-блок у HANDOFF збережено). Один коміт, poolAI не чіпався. Стара `linux-port` не видалялась.
+- **Що:** рядок `gsv-agentportal` (muse, xbot) у [`gsv/PRODUCTS.md`](gsv/PRODUCTS.md) + секція станів: proposed 2026-12-21 → registered 2026-12-25 → built scaffold окремою бандою в його репо → connected НІ. MIT, канон 2027, портал Windows/Linux bin/exe, вхід Google/соцмережа, маска git, прив'язка Muse/xbot, трей, доступ до середовища екосистеми; прив'язка явна/відклична, audit log, секретів у репо нема.
+- **Рахунок:** реєстр 16 = 10 доступних Muse + 6 owner-gate/read-only окремо (omniroute, coreboard_labs_shop, sport-forcast, gsv-wgpu, mesh-node, gsv-agentportal repo pending).
+- **Чекає власника:** створити GitHub repo `gsv-agentportal` і вибрати його для GitHub App — без цього scaffold-банда в його репо не пушиться і connected не настає. Далі: scaffold-банда (LICENSE/AGENTS/HANDOFF/deny/fmt, гейт на порожньому, але реальному bin) → промт Windows-моделі (зараз DeepSeek) зібрати/запустити локально.
+- **Застарілі `linux-port` remote (fetch 2026-12-25, нічого не видалялось):** GSV `df6e415` 1 ahead / 135 behind main; poolAI `0423e92` 0/38; ORR_DESKTOP `668ca02` 0/3 від master; у решти 7 доступних remote `linux-port` відсутня. Видалення — окреме слово власника.
+
 ## 2026-12-23 (SubQ Windows): admin-серія TC-9b почалась (dashboard + audit), Playwright a11y запарковано
 - **Рішення власника 2026-12-23:** червоний Playwright admin E2E клас **запарковано до TC-9d** - легасі admin-сторінки все одно замінить Topcoat, а E2E переписується під Topcoat після міграції. Окремої банди на a11y-дрифт зараз не робимо.
 - **poolAI `66f3cc0df` feat(ui): port the admin dashboard page to Topcoat (TC-9b)** - `/admin`: усі read-only wire легасі dashboard (overview+quick stats, monitoring alerts, audit events, metrics last hour, ratio96 / GPU-limits / GPU-limits-migration badges) з тим самим Bearer-токеном, що й легасі `fetchJson`. `cargo check -p poolai --lib -j1` default+topcoat-ui · clippy `--all-targets -D warnings` · `ui::topcoat_ui` 12/12 · vision-sync `--check` ok (rev 517). Тікет `t-1798035735717541900`.
