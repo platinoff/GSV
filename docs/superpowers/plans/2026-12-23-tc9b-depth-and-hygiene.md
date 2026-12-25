@@ -155,4 +155,4 @@ update — легасі UI шле `{policy:{...}}`, а хендлер прийм
 | **D6b** | OAuth2 write: create / update / delete (3 guarded процедури, бар auth + `admin:all`) | 1 банда | ✅ poolAI `8884d1fe3` · тікет `t-1798104476726607600` |
 | **D6c** | SAML write: create / update / delete | 1 банда | ✅ poolAI `a3bc04cc9` · тікет `t-1798104476913216500` |
 | **D6d** | Security policies write: create / update / delete (+ звірити PUT-тіло з хендлером) | 1 банда | ✅ poolAI `5eea7b13b` · тікет `t-1798104477084327300` (контракт: create `{name, policy}` як `SecurityPolicyCreateRequest`, update плоский `SecurityPolicy` + name-vs-path check, delete за ім'ям) |
-| **D6e** | Secret rotation: `POST /api/topcoat/secrets/rotate` (+ refresh статусу) | 1 банда | open `t-1798104477258562200` |
+| **D6e** | Secret rotation: `POST /api/topcoat/secrets/rotate` (+ refresh статусу) | 1 банда | ✅ poolAI `c3127f7ac` · тікет `t-1798104477258562200` (той самий `admin:all` бар, `SecretKind::parse` + `run_rotation`, звіт JSON; сторінка декодує Topcoat JSON-string return) |
