@@ -1,5 +1,12 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-25 (Muse Linux): плани оновлено, TC-9b усі гілки в remote
+- План: [`gsv/PLANS_2027_REFRESH_2026-12-25.md`](gsv/PLANS_2027_REFRESH_2026-12-25.md) — сталевий стан, вебресерч 2027, тікети T1–T14 по добробуту. RS27-5 не перевідкрито.
+- poolAI main `c3127f7`, TC-9b 9 гілок у remote (monitoring `4b50f69` … home-login `39fdfc9`), у main нема. Merge порядок T4, один без-cfg RawScript, далі TC-9d.
+- GSV main `7f5d98e`; реєстр 16 тільки в `band/agentportal-registry` `e4aeeab`; repo agentportal не існує, built not connected.
+- Наступний тікет T2 Serde lockfile аудит (1.0.229 yanked), P0 T1 poolAI CI ubuntu red причина.
+- Власник MSYS2 прийняття, Muse замість free AI без токенів, одна банда один коміт, gate цифрами.
+
 ## 2026-12-23 (SubQ Windows): admin-серія TC-9b почалась (dashboard + audit), Playwright a11y запарковано
 - **Рішення власника 2026-12-23:** червоний Playwright admin E2E клас **запарковано до TC-9d** - легасі admin-сторінки все одно замінить Topcoat, а E2E переписується під Topcoat після міграції. Окремої банди на a11y-дрифт зараз не робимо.
 - **poolAI `66f3cc0df` feat(ui): port the admin dashboard page to Topcoat (TC-9b)** - `/admin`: усі read-only wire легасі dashboard (overview+quick stats, monitoring alerts, audit events, metrics last hour, ratio96 / GPU-limits / GPU-limits-migration badges) з тим самим Bearer-токеном, що й легасі `fetchJson`. `cargo check -p poolai --lib -j1` default+topcoat-ui · clippy `--all-targets -D warnings` · `ui::topcoat_ui` 12/12 · vision-sync `--check` ok (rev 517). Тікет `t-1798035735717541900`.
