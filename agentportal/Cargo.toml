@@ -1,0 +1,19 @@
+[package]
+name = "gsv-agentportal"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "GSV agent portal: explicit, revocable pairing of Muse / xbot with a local ecosystem workspace (scaffold band)"
+repository = "https://github.com/platinoff/gsv-agentportal"
+
+# Scaffold band is std-only on purpose: zero dependencies, fast gate on the
+# owner's small laptop, nothing to audit yet. Canon 2027 note: Serde is the
+# serialization baseline (RS27-5: Serde/Hyper adopt, Topcoat/Moka partial,
+# Rig/Blaze defer) - the first band that adds a real wire format adopts
+# serde/serde_json instead of growing the hand-rolled JSON in src/config.rs.
+# Hyper/axum replace the std TcpListener loop in the same step; never a
+# second server stack.
+[dependencies]
+
+[profile.release]
+opt-level = 2

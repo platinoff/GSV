@@ -1,0 +1,24 @@
+---
+description: gsv-agentportal — Rust-first, honest pairing boundaries, one band one commit
+globs: "**/*"
+alwaysApply: true
+---
+
+# gsv-agentportal rules
+
+- Rust-first 95-100%, edition 2021. Runtime/API/tests in `.rs`; UI is thin
+  HTML/CSS/JS glue only. No Python/Java product files, npm/Node is not the hub.
+- Canon 2027 (RS27-5 decided, do not reopen): Serde/Hyper adopt,
+  Topcoat/Moka partial, Rig/Blaze defer.
+- Never invent a Muse/xbot API, OAuth secret, or fake authorization.
+  Google/social sign-in is design + integration points only until the owner
+  registers a real OAuth client: OIDC Authorization Code + PKCE, loopback
+  redirect, tokens in the OS keychain, never in the repo.
+- Pairing is explicit and revocable, one distinct identity mask per agent,
+  scope = the named workspace/repos only, tray state visible with a clear
+  disconnect, every pairing action in the audit log.
+- One band = one commit. Stage files by name, never `git add -A`. Never stage
+  `data/*` (except `.gitkeep`), `.env*`, `*.pem`/`*.key`, config or audit files.
+- Gate before commit: `cargo fmt -- --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo test`. Report numbers.
+- Search code with `rg`, not grep. Windows: MSYS2 bash, not PowerShell.

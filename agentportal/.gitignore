@@ -1,0 +1,8 @@
+/target/
+data/*
+!data/.gitkeep
+.env*
+*.pem
+*.key
+config.json
+audit.log

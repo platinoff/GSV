@@ -1,0 +1,31 @@
+# cargo-deny policy — gsv-agentportal scaffold band.
+# Zero dependencies today, so this passes trivially; it exists so the first
+# dependency band inherits the ecosystem policy instead of inventing one.
+# Run: cargo deny check licenses bans advisories
+
+[graph]
+targets = [
+    "x86_64-pc-windows-gnu",
+    "x86_64-unknown-linux-gnu",
+]
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "0BSD",
+    "BSL-1.0",
+    "Unlicense",
+    "Zlib",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[advisories]
+version = 2
