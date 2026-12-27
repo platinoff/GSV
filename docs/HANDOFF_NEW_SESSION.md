@@ -1,5 +1,25 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-27 (Muse Linux): реєстр 16 і плани 2027 злито в GSV main однією docs-бандою
+- **Банда:** docs-only, гілка `band/registry-plans-merge` від remote `main` `7f5d98e`; об'єднано вміст `band/agentportal-registry` `e4aeeab` (реєстр 16 у [`gsv/PRODUCTS.md`](gsv/PRODUCTS.md)) і `band/plans-2027-refresh` `0e7cf84` ([`gsv/PLANS_2027_REFRESH_2026-12-25.md`](gsv/PLANS_2027_REFRESH_2026-12-25.md), тікети T1–T14), обидва handoff-блоки 2026-12-25 збережено нижче. Один коміт, той самий snapshot у гілку і в `main`; вихідні гілки не видалялись. Це закриває тікет T5 планів; застарілий рядок «14 registered» у PRODUCTS.md оновлено на реєстр 16.
+- **Рахунок:** реєстр 16 у main = 10 доступних Muse + 6 owner-gate/read-only окремо (omniroute, coreboard_labs_shop, sport-forcast, gsv-wgpu, mesh-node, gsv-agentportal repo pending, built/not connected). Owner-gate проєкти не чіпались. RS27-5 (вирішено 2026-12-21) не перевідкрито.
+- **poolAI стан на 2026-12-27:** main `0a5904c`; CI 14/16 джобів зелені, червоні Playwright admin E2E і Pa11y розібрані окремою бандою. Сталевий стан і тікети в плані 2026-12-25 — історичні на дату написання; цей блок їх оновлює: T1/T4/T5 закрито ходом роботи, T2 закрито фактами (усі 10 доступних Cargo.lock на serde 1.0.230, yanked 1.0.229 ніде нема).
+- **Наступні тікети:** візуальна перевірка власником GSV shell і poolAI `/ui/*`; i18n slice 2 і visual baselines poolAI; T3 nextest/sccache пороги; T7 toolchain Rust 1.101.0; T8 cargo-deny 0.22.3; T9 Hyper 1.13.1; T10 agentportal connected (repo власника, жива tray-іконка, OIDC після OAuth-клієнта); T11 wgpu 31 окремою бандою; T14 Rig/Blaze watch без тікетів на впровадження. Відкриті рішення власника — розділ 4 плану 2027, без змін.
+
+## 2026-12-25 (Muse Linux): плани оновлено, TC-9b усі гілки в remote
+- План: [`gsv/PLANS_2027_REFRESH_2026-12-25.md`](gsv/PLANS_2027_REFRESH_2026-12-25.md) — сталевий стан, вебресерч 2027, тікети T1–T14 по добробуту. RS27-5 не перевідкрито.
+- poolAI main `c3127f7`, TC-9b 9 гілок у remote (monitoring `4b50f69` … home-login `39fdfc9`), у main нема. Merge порядок T4, один без-cfg RawScript, далі TC-9d.
+- GSV main `7f5d98e`; реєстр 16 тільки в `band/agentportal-registry` `e4aeeab`; repo agentportal не існує, built not connected.
+- Наступний тікет T2 Serde lockfile аудит (1.0.229 yanked), P0 T1 poolAI CI ubuntu red причина.
+- Власник MSYS2 прийняття, Muse замість free AI без токенів, одна банда один коміт, gate цифрами.
+
+## 2026-12-25 (Muse Linux): gsv-agentportal зареєстровано в PRODUCTS.md (16 рядків), repo owner-gated
+- **Банда:** docs-only, гілка `band/agentportal-registry`, перебазовано на актуальний remote `main` `7f5d98e` (D6e secret rotation, D6a..D6e повна; чужий D6e-блок у HANDOFF збережено). Один коміт, poolAI не чіпався. Стара `linux-port` не видалялась.
+- **Що:** рядок `gsv-agentportal` (muse, xbot) у [`gsv/PRODUCTS.md`](gsv/PRODUCTS.md) + секція станів: proposed 2026-12-21 → registered 2026-12-25 → built scaffold окремою бандою в його репо → connected НІ. MIT, канон 2027, портал Windows/Linux bin/exe, вхід Google/соцмережа, маска git, прив'язка Muse/xbot, трей, доступ до середовища екосистеми; прив'язка явна/відклична, audit log, секретів у репо нема.
+- **Рахунок:** реєстр 16 = 10 доступних Muse + 6 owner-gate/read-only окремо (omniroute, coreboard_labs_shop, sport-forcast, gsv-wgpu, mesh-node, gsv-agentportal repo pending).
+- **Чекає власника:** створити GitHub repo `gsv-agentportal` і вибрати його для GitHub App — без цього scaffold-банда в його репо не пушиться і connected не настає. Далі: scaffold-банда (LICENSE/AGENTS/HANDOFF/deny/fmt, гейт на порожньому, але реальному bin) → промт Windows-моделі (зараз DeepSeek) зібрати/запустити локально.
+- **Застарілі `linux-port` remote (fetch 2026-12-25, нічого не видалялось):** GSV `df6e415` 1 ahead / 135 behind main; poolAI `0423e92` 0/38; ORR_DESKTOP `668ca02` 0/3 від master; у решти 7 доступних remote `linux-port` відсутня. Видалення — окреме слово власника.
+
 ## 2026-12-23 (SubQ Windows): admin-серія TC-9b почалась (dashboard + audit), Playwright a11y запарковано
 - **Рішення власника 2026-12-23:** червоний Playwright admin E2E клас **запарковано до TC-9d** - легасі admin-сторінки все одно замінить Topcoat, а E2E переписується під Topcoat після міграції. Окремої банди на a11y-дрифт зараз не робимо.
 - **poolAI `66f3cc0df` feat(ui): port the admin dashboard page to Topcoat (TC-9b)** - `/admin`: усі read-only wire легасі dashboard (overview+quick stats, monitoring alerts, audit events, metrics last hour, ratio96 / GPU-limits / GPU-limits-migration badges) з тим самим Bearer-токеном, що й легасі `fetchJson`. `cargo check -p poolai --lib -j1` default+topcoat-ui · clippy `--all-targets -D warnings` · `ui::topcoat_ui` 12/12 · vision-sync `--check` ok (rev 517). Тікет `t-1798035735717541900`.
