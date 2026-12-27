@@ -59,3 +59,14 @@ deny = [
 # OSV radar). cargo-deny keeps advisory findings visible here (default lint
 # levels); the rules-check `deny` gate keys on license/ban errors only, so the
 # two radars never fight over the same failure.
+#
+# Scope pinned explicitly (T8, cargo-deny 0.22.3): 0.22.0 narrowed the
+# `unmaintained` default from `all` to `workspace` and added `unsound`
+# defaulting to `workspace`, so an empty [advisories] would silently stop
+# reporting unmaintained/unsound transitive crates. `all` preserves the
+# pre-0.22 visibility on both graphs; the collector's `-W unmaintained`
+# (src/boxes/deny.rs) keeps unmaintained warn-only, so this widens
+# reporting, not blocking. Tool pin: cargo-deny 0.22.3
+# (`cargo install cargo-deny --version 0.22.3 --locked`).
+unmaintained = "all"
+unsound = "all"

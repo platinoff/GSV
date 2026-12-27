@@ -239,7 +239,8 @@ fn run_step(root: &Path, step: Step, opts: GateOptions, test_args: &[&str]) -> S
                     }
                     "not-installed" => (
                         Verdict::Skip,
-                        "cargo-deny not installed (cargo install cargo-deny)".to_string(),
+                        "cargo-deny not installed (cargo install cargo-deny --version 0.22.3 --locked)"
+                            .to_string(),
                     ),
                     other => (
                         Verdict::Fail,
