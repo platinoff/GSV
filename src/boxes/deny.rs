@@ -15,7 +15,8 @@
 //! cargo xtask rules-check      # reads the cached report (deny.toml at repo root)
 //! ```
 //!
-//! Output shape (cargo-deny 0.20): ALL JSON lines land on **stderr** —
+//! Output shape (cargo-deny 0.22.3, pinned by T8): ALL JSON lines land on
+//! **stderr** —
 //! `{"type":"log"}` progress, `{"type":"diagnostic","fields":{severity,code,
 //! graphs,labels,message,…}}` per finding, and one closing
 //! `{"type":"summary","fields":{licenses:{errors,warnings},bans:{…},
@@ -279,7 +280,7 @@ fn collect_target(repo_root: &Path, target: &str) -> Result<TargetRun, std::io::
         ])
         .current_dir(repo_root)
         .output()?;
-    // cargo-deny 0.20 emits the JSON lines on stderr; fold stdout in so a
+    // cargo-deny 0.22.3 emits the JSON lines on stderr; fold stdout in so a
     // future stdout-emitting version still parses.
     let text = format!(
         "{}{}",
@@ -450,7 +451,8 @@ mod tests {
         d
     }
 
-    /// Real cargo-deny 0.20 stderr shape (condensed graphs/labels).
+    /// Real cargo-deny stderr shape (0.20 sample, unchanged in 0.22.3;
+    /// condensed graphs/labels).
     const SAMPLE: &str = concat!(
         r#"{"fields":{"level":"WARN","message":"unable to find a config path, falling back to default config"},"type":"log"}"#,
         "\n",
@@ -568,6 +570,18 @@ mod tests {
         assert!(
             raw.contains("\"ISC\""),
             "ISC must stay in the license allowlist"
+        );
+        // T8: advisory scope is explicit policy, never the tool default —
+        // cargo-deny 0.22.0 narrowed `unmaintained` from `all` to
+        // `workspace` and added `unsound` defaulting to `workspace`, which
+        // would silently drop transitive findings from both graphs.
+        assert!(
+            raw.contains("unmaintained = \"all\""),
+            "deny.toml must pin advisories.unmaintained = \"all\" explicitly"
+        );
+        assert!(
+            raw.contains("unsound = \"all\""),
+            "deny.toml must pin advisories.unsound = \"all\" explicitly"
         );
     }
 

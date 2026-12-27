@@ -127,6 +127,16 @@ Scope: this repo at the `linux-port` branch head. `cargo-audit` is not
 installed on the audit machine; `cargo-deny 0.20.2` was run instead, per
 graph, exactly as `deny.toml` prescribes.
 
+**T8 update — 2026-12-27:** tool pin is now `cargo-deny 0.22.3`
+(`cargo install cargo-deny --version 0.22.3 --locked`). 0.22.0 narrowed
+the `advisories.unmaintained` default from `all` to `workspace` and added
+`advisories.unsound` defaulting to `workspace`; `deny.toml` now pins both
+scopes to `"all"` explicitly so transitive unmaintained/unsound findings
+stay visible on both graphs (the collector's `-W unmaintained` keeps
+unmaintained warn-only). Per-graph 0.22.3 run: windows-gnu advisories
+0 errors / 0 warnings, licenses 0 errors / 1 warning, bans 0 / 13
+(duplicates); linux-gnu advisories 0 / 0, licenses 0 / 0, bans 0 / 13.
+
 | Check | Result |
 |-------|--------|
 | `cargo deny --target x86_64-unknown-linux-gnu check licenses bans advisories` | licenses ✅ · bans ✅ (openssl stack banned) · advisories ✅ (chrono migrated to jiff 2026-12-18) |
