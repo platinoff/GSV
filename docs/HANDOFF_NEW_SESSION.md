@@ -1,5 +1,10 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-28 (Muse Linux): Rattle/Blood proof prototype підтверджено власником, docs-банда
+- **Банда:** `band/rattle-blood-proof` від remote `main` `a4022cc`, один коміт, 2 файли: [`gsv/RATTLE_BLOOD_PROOF_PROTOTYPE_2026-12-28.md`](gsv/RATTLE_BLOOD_PROOF_PROTOTYPE_2026-12-28.md) + цей handoff. Коду не чіпано, RS27-5 не перевідкрито, owner-gate не чіпались.
+- **Суть:** математично доводити функціонал (requires/ensures, Kani першим, Verus за потреби), Rattle/Blood тільки дзеркало специфікації, LoRA тільки на перевірених парах код+доказ, wgpu-кластер розподіляє перевірки, poolAI тримає чергу. Прототип однією бандою після оновлення лімітів власника (<5% usage на момент підтвердження).
+- **Наступна банда:** чиста функція без I/O + специфікація + Kani harness, gate цифрами, один коміт.
+
 ## 2026-12-27 (Muse Linux): T8 cargo-deny 0.22.3 у GSV — явна політика advisories, один коміт
 - **Банда:** гілка `band/t8-cargo-deny-0-22-3` від remote `main` `c367e2b` (верифіковано ls-remote + list_commits до роботи), один коміт, той самий snapshot у гілку і за зеленого gate у `main`; гілки не видалялись, owner-gate проєкти й `.github/workflows` не чіпались, RS27-5 не перевідкрито.
 - **Знахідка:** cargo-deny 0.22.0 звузив дефолт `advisories.unmaintained` з `all` до `workspace` і додав `advisories.unsound` з дефолтом `workspace`; у GSV `[advisories]` була порожня, тож апгрейд мовчки прибрав би unmaintained/unsound transitive знахідки з обох графів. Колектор (`src/boxes/deny.rs`) кличе per-graph `cargo deny --format json --target <triple> check -W unmaintained licenses bans advisories` для windows-gnu і linux-gnu, тож unmaintained — warn-only видимість, не блок; HARD лишаються license/ban err, advisory err валить gate.
