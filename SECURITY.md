@@ -127,6 +127,16 @@ Scope: this repo at the `linux-port` branch head. `cargo-audit` is not
 installed on the audit machine; `cargo-deny 0.20.2` was run instead, per
 graph, exactly as `deny.toml` prescribes.
 
+**T13 update — 2026-12-28:** Topcoat stays exactly pinned `=0.12.1`
+in `Cargo.toml` (RS27-5: Topcoat partial, exact pin `=0.12.x` per
+repo); all 26 `topcoat*` packages in `Cargo.lock` are 0.12.1. A
+contract test (`topcoat_pin_exact_0_12_1_t13` in
+`tests/gsv_topcoat_contracts.rs`) pins both the exact requirement and
+every lock entry, so the pin cannot drift by a floating requirement
+or a lockfile update. The next upgrade is its own band, only with the
+upstream upgrade guide and the owner's visual shell check.
+Windows/MSYS2 not checked in this band.
+
 **T9 update — 2026-12-28:** hyper 1.13.0 → 1.13.1 in `Cargo.lock`
 (transitive via axum/reqwest; lock diff is the hyper entry only, a
 contract test pins 1.13.1). The hub serve loop is the documented
