@@ -384,6 +384,19 @@ mod tests {
     }
 
     #[test]
+    fn nextest_config_pins_security_floor_t3() {
+        // T3: RUSTSEC-2026-0412 fixed in cargo-nextest 0.9.150; the repo
+        // config must keep refusing older nextest. Floor only moves up.
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(".config/nextest.toml");
+        let text = std::fs::read_to_string(&path).expect(".config/nextest.toml must exist");
+        assert!(
+            text.contains("nextest-version = \"0.9.150\""),
+            "nextest security floor 0.9.150 missing in {}",
+            path.display()
+        );
+    }
+
+    #[test]
     fn skip_never_fails_the_gate_but_fail_does() {
         let mk = |verdict| StepResult {
             step: Step::Deny,

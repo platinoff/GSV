@@ -1,5 +1,11 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-28 (Muse Linux): T3 nextest security поріг у GSV — один коміт
+- **Банда:** `band/t3-nextest-threshold` від remote `main` `7832ebd` (верифіковано ls-remote, гілки не було), один коміт, 4 файли, той самий snapshot у гілку і за зеленого gate у `main`; owner-gate і workflow не чіпались, RS27-5 не перевідкрито.
+- **Що змінено:** `.config/nextest.toml` — `nextest-version = "0.9.150"` (RUSTSEC-2026-0412/GHSA-vc25-qg58-w57c, 0.9.125..=0.9.149 arbitrary code execution через malicious portable recording, фікс 0.9.150; старіший nextest відмовляє exit 92); контрактний тест `nextest_config_pins_security_floor_t3` у `src/boxes/gate.rs`; SECURITY.md T3-нотатка (sccache тільки 0.23.0+, у репо не встановлюється); цей handoff. Поріг тільки вгору.
+- **Gate:** повний `cargo xtask gate` PASS 54.8 с теплий (fmt 1.4, ratio 99.27% stretch-96, deny 3.5 обидва графи err 0, clippy PASS, test 49.5, **1264 passed / 0 failed / 11 ignored**), Linux toolchain 1.101.0, у копії дерева з іменем `GSV` (host-детект за іменем теки, як у T8). Nextest у VM не встановлено — поріг перевірено контрактним тестом і документацією nexte.st, не живим nextest. Windows/MSYS2 не перевірялось.
+- **Наступні тікети:** T3 для решти доступних проєктів окремими бандами; візуальна перевірка власником GSV shell і poolAI `/ui/*`; visual baselines PH-S37; T7 toolchain, T9 Hyper, T10 agentportal, T11 wgpu 31, T14 Rig/Blaze watch. Реєстр 16 = 10 доступних + 6 owner-gate/read-only окремо.
+
 ## 2026-12-28 (Muse Linux): Rattle/Blood proof prototype підтверджено власником, docs-банда
 - **Банда:** `band/rattle-blood-proof` від remote `main` `a4022cc`, один коміт, 2 файли: [`gsv/RATTLE_BLOOD_PROOF_PROTOTYPE_2026-12-28.md`](gsv/RATTLE_BLOOD_PROOF_PROTOTYPE_2026-12-28.md) + цей handoff. Коду не чіпано, RS27-5 не перевідкрито, owner-gate не чіпались.
 - **Суть:** математично доводити функціонал (requires/ensures, Kani першим, Verus за потреби), Rattle/Blood тільки дзеркало специфікації, LoRA тільки на перевірених парах код+доказ, wgpu-кластер розподіляє перевірки, poolAI тримає чергу. Прототип однією бандою після оновлення лімітів власника (<5% usage на момент підтвердження).
