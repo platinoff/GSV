@@ -317,21 +317,46 @@ fn parse_head(buf: &[u8], header_end: usize) -> std::io::Result<ParsedHead> {
                 .ok_or_else(|| std::io::Error::new(ErrorKind::InvalidData, "path"))?
                 .to_string();
             let mut out = Vec::new();
-            let mut content_length = 0usize;
+            let mut content_length: Option<usize> = None;
             for h in req.headers.iter() {
                 let name = HeaderName::from_bytes(h.name.as_bytes())
                     .map_err(|e| std::io::Error::new(ErrorKind::InvalidData, e))?;
                 let value = HeaderValue::from_bytes(h.value)
                     .map_err(|e| std::io::Error::new(ErrorKind::InvalidData, e))?;
+                // T9 ambiguous-framing guard: this hand-rolled loop (the
+                // documented hyper exception) frames bodies by
+                // Content-Length only. Any Transfer-Encoding — alone or
+                // beside Content-Length — is rejected instead of ignored,
+                // so leftover chunk bytes can never be reparsed as the
+                // next request (request-smuggling shape). Duplicate
+                // Content-Length must agree exactly; an unparseable value
+                // is an error, never silently 0.
+                if name == header::TRANSFER_ENCODING {
+                    return Err(std::io::Error::new(
+                        ErrorKind::InvalidData,
+                        "transfer-encoding not accepted (ambiguous framing)",
+                    ));
+                }
                 if name == header::CONTENT_LENGTH {
-                    content_length = std::str::from_utf8(h.value)
+                    let parsed = std::str::from_utf8(h.value)
                         .ok()
-                        .and_then(|s| s.parse().ok())
-                        .unwrap_or(0);
+                        .and_then(|s| s.trim().parse::<usize>().ok())
+                        .ok_or_else(|| {
+                            std::io::Error::new(ErrorKind::InvalidData, "content-length")
+                        })?;
+                    match content_length {
+                        Some(prev) if prev != parsed => {
+                            return Err(std::io::Error::new(
+                                ErrorKind::InvalidData,
+                                "conflicting content-length (ambiguous framing)",
+                            ));
+                        }
+                        _ => content_length = Some(parsed),
+                    }
                 }
                 out.push((name, value));
             }
-            Ok((method, path, out, content_length, n))
+            Ok((method, path, out, content_length.unwrap_or(0), n))
         }
         Ok(httparse::Status::Partial) => {
             Err(std::io::Error::new(ErrorKind::InvalidData, "partial"))

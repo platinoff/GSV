@@ -1,5 +1,12 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-28 (Muse Linux): T9 Hyper 1.13.1 + ambiguous-framing guard у GSV — один коміт
+- **Банда:** `band/t9-hyper` від remote `main` `d1abd00` (верифіковано ls-remote, гілки не було), один коміт, 5 файлів, той самий snapshot у гілку і за зеленого gate у `main`; owner-gate і workflow не чіпались, RS27-5 не перевідкрито. Реєстр 16 = 10 доступних + 6 owner-gate/read-only окремо.
+- **Що змінено:** hyper 1.13.0 → 1.13.1 у `Cargo.lock` (transitive via axum/reqwest, lock diff — тільки hyper entry); guard ambiguous framing у власному HTTP/1 loop (`src/server/serve.rs::parse_head`, документований виняток із hyper substrate): reject будь-який `Transfer-Encoding`, конфліктні дубль-`Content-Length`, непарсабельний `Content-Length` (раніше TE ігнорувався, битий CL мовчки ставав 0); контрактні тести `tests/gsv_hyper_framing_contracts.rs` 2/2 (raw-socket: control served, CL+TE / TE-only / конфліктний CL / битий CL відхилено + lock pin 1.13.1); нотатка в `SECURITY.md`; цей handoff.
+- **Gate:** повний `cargo xtask gate` PASS 449.2 с (fmt 1.7 PASS, ratio 99.27% rust 89789/product 90452 stretch-96, deny 3.9 PASS обидва графи license/ban/advisory err 0, warn lic 1 ban 26 adv 0, clippy 156.2 PASS, test 287.3 PASS, **1267 passed / 0 failed / 11 ignored**), Linux toolchain `stable-x86_64-unknown-linux-gnu`, у копії дерева з іменем рівно `GSV` (у дереві `GSV-t9-hyper` 10 host-detect тестів падають від імені теки — середовище, не код).
+- **Чесні межі:** Windows/MSYS2 unverified у цій банді — re-gate на боксі власника pending, не заявлено як перевірене.
+- **Наступні тікети:** T10 agentportal connected, T11 wgpu 31, T14 Rig/Blaze watch; візуальна перевірка власником GSV shell і poolAI `/ui/*`; visual baselines PH-S37.
+
 ## 2026-12-28 (Muse Linux): T7 toolchain Rust 1.101.0 у GSV — один коміт
 - **Банда:** `band/t7-toolchain-1-101` від remote `main` `6ae736f` (верифіковано ls-remote, гілки не було), один коміт, 6 файлів, той самий snapshot у гілку і за зеленого gate у `main`; owner-gate і workflow не чіпались, RS27-5 не перевідкрито.
 - **Що змінено:** пін лишається плаваючим `stable-x86_64-pc-windows-gnu` (точного піна нема, MSRV не піднято); застарілі згадки 1.100 оновлено до 1.101 у `rust-toolchain.toml`, `AGENTS.md`, `README.md`; SECURITY.md T7-нотатка; контрактний тест `toolchain_floats_stable_gnu_without_fetch_override_t7` у `src/boxes/gate.rs`; цей handoff.
