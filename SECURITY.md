@@ -127,6 +127,16 @@ Scope: this repo at the `linux-port` branch head. `cargo-audit` is not
 installed on the audit machine; `cargo-deny 0.20.2` was run instead, per
 graph, exactly as `deny.toml` prescribes.
 
+**T3 update — 2026-12-28:** `.config/nextest.toml` pins
+`nextest-version = "0.9.150"`, the security floor for cargo-nextest
+(RUSTSEC-2026-0412 / GHSA-vc25-qg58-w57c: 0.9.125..=0.9.149 allow
+arbitrary code execution via a malicious portable recording under the
+experimental record feature; fixed in 0.9.150). Older nextest refuses
+to run in this repo (exit 92). A contract test in `src/boxes/gate.rs`
+pins the floor; it only moves up. sccache, if used, must be 0.23.0+
+(security release, dist not enabled before upgrade); sccache is not
+installed or configured by this repo.
+
 **T8 update — 2026-12-27:** tool pin is now `cargo-deny 0.22.3`
 (`cargo install cargo-deny --version 0.22.3 --locked`). 0.22.0 narrowed
 the `advisories.unmaintained` default from `all` to `workspace` and added
