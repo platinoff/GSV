@@ -397,6 +397,26 @@ mod tests {
     }
 
     #[test]
+    fn toolchain_floats_stable_gnu_without_fetch_override_t7() {
+        // T7: Rust 1.101.0 verified on Linux; the pin stays the floating
+        // stable-gnu channel (no exact version, MSRV not raised) and
+        // net.git-fetch-with-cli stays unset (cargo default libgit2).
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let toolchain =
+            std::fs::read_to_string(root.join("rust-toolchain.toml")).expect("toolchain file");
+        assert!(
+            toolchain.contains("channel = \"stable-x86_64-pc-windows-gnu\""),
+            "floating stable-gnu channel missing"
+        );
+        let cargo_config =
+            std::fs::read_to_string(root.join(".cargo/config.toml")).expect("cargo config");
+        assert!(
+            !cargo_config.contains("git-fetch-with-cli"),
+            "git-fetch-with-cli override must stay unset (T7)"
+        );
+    }
+
+    #[test]
     fn skip_never_fails_the_gate_but_fail_does() {
         let mk = |verdict| StepResult {
             step: Step::Deny,

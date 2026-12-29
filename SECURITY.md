@@ -127,6 +127,15 @@ Scope: this repo at the `linux-port` branch head. `cargo-audit` is not
 installed on the audit machine; `cargo-deny 0.20.2` was run instead, per
 graph, exactly as `deny.toml` prescribes.
 
+**T7 update — 2026-12-28:** Rust toolchain 1.101.0 verified on Linux
+(full `cargo xtask gate` green, numbers in the handoff). The pin stays
+the floating `stable-x86_64-pc-windows-gnu` channel — no exact-version
+pin, MSRV not raised. `net.git-fetch-with-cli` is not set in
+`.cargo/config.toml` (checked: no `[net]` section), so cargo keeps its
+default libgit2 fetch; a contract test in `src/boxes/gate.rs` pins the
+floating channel and the absent fetch override. Windows/MSYS2 re-gate
+on 1.101.0 is still pending on the owner box — not claimed here.
+
 **T3 update — 2026-12-28:** `.config/nextest.toml` pins
 `nextest-version = "0.9.150"`, the security floor for cargo-nextest
 (RUSTSEC-2026-0412 / GHSA-vc25-qg58-w57c: 0.9.125..=0.9.149 allow
