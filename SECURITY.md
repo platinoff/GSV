@@ -127,6 +127,18 @@ Scope: this repo at the `linux-port` branch head. `cargo-audit` is not
 installed on the audit machine; `cargo-deny 0.20.2` was run instead, per
 graph, exactly as `deny.toml` prescribes.
 
+**T9 update — 2026-12-28:** hyper 1.13.0 → 1.13.1 in `Cargo.lock`
+(transitive via axum/reqwest; lock diff is the hyper entry only, a
+contract test pins 1.13.1). The hub serve loop is the documented
+hand-rolled HTTP/1 exception to the hyper substrate, and it had no
+ambiguous-framing guard: `Transfer-Encoding` was ignored and an
+unparseable `Content-Length` silently became 0. `parse_head` now
+rejects any `Transfer-Encoding`, conflicting duplicate
+`Content-Length`, and unparseable `Content-Length` (connection
+closed, no response); raw-socket contracts in
+`tests/gsv_hyper_framing_contracts.rs` pin all four shapes plus a
+served control request. Windows/MSYS2 not checked in this band.
+
 **T7 update — 2026-12-28:** Rust toolchain 1.101.0 verified on Linux
 (full `cargo xtask gate` green, numbers in the handoff). The pin stays
 the floating `stable-x86_64-pc-windows-gnu` channel — no exact-version
