@@ -127,6 +127,19 @@ Scope: this repo at the `linux-port` branch head. `cargo-audit` is not
 installed on the audit machine; `cargo-deny 0.20.2` was run instead, per
 graph, exactly as `deny.toml` prescribes.
 
+**T14 update — 2026-12-28:** Rig/Blaze watch re-read, RS27-5 defer
+stands for both. Rig is unchanged (0.47.2 stable 2026-12-02,
+0.48.0-rc.3 2026-12-21, still pre-1.0 with breaking minor
+releases); no `rig`/`rig-*` dependency or lock package enters the
+hub. Blaze moved to the 0.20261222.2 line and now ships Linux
+x86_64, but there is still no Windows artifact and it builds with
+its own nightly whatever the project pins, so it stays uninstalled
+and out of CI/toolchain pins. Contract tests
+(`tests/gsv_rig_blaze_watch_contracts.rs`, 3 tests) pin the absence
+of both and the watch record with its re-open triggers in
+`docs/gsv/GSV_RUST_STANDARDS_2027.md`. No dependency, install, or
+CI change. Windows/MSYS2 not checked in this band.
+
 **T13 update — 2026-12-28:** Topcoat stays exactly pinned `=0.12.1`
 in `Cargo.toml` (RS27-5: Topcoat partial, exact pin `=0.12.x` per
 repo); all 26 `topcoat*` packages in `Cargo.lock` are 0.12.1. A

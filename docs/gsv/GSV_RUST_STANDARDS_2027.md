@@ -39,7 +39,7 @@ recommendation for every tool:
 | Topcoat | **partial** | Hub default stands (GSV-UI-4); each plugin flips only after its own parity band. No default change now. |
 | Moka | **partial** | Keep `chunk-cache-moka` optional; no default flip (LRU wins at the production budget). |
 | Rig | **defer** | No dependency; adopt the idea only if agentic tool-calling lands. |
-| Blaze | **defer/blocked** | No install, no CI; re-open RS27-4 when an x86_64 artifact exists. |
+| Blaze | **defer/blocked** | No install, no CI; Linux x86_64 exists since the T14 re-read, re-open RS27-4 only when a Windows artifact exists and the owner gates a measure band. |
 
 RS27 itself flipped no defaults; the one flip so far is Topcoat in the GSV
 hub, a separate owner decision (GSV-UI-4, 2026-12-17,
@@ -81,6 +81,38 @@ every row is unchanged - Topcoat 0.12.1, Moka 0.12.16, Rig 0.47.2 stable /
 only). The local pin inventory across all products also matches: `topcoat
 =0.12.1` in every wrapped tree, `moka =0.12.16` optional in GSV, `rig-core
 =0.47.2` only in the poolAI sandbox. No RS27 decision changes.
+
+### T14 watch re-read 2026-12-28 (Rig/Blaze, RS27-5 defer stands)
+
+- **Rig:** unchanged — **0.47.2** stable (2026-12-02), **0.48.0-rc.3**
+  (2026-12-21) still a release candidate, no 1.0. Pre-1.0 churn is
+  documented upstream (breaking minor releases, per-release migration
+  sections), so the defer reason stands verbatim. Ecosystem state
+  unchanged: `rig-core =0.47.2` only in the poolAI sandbox, no
+  production wiring, nothing in the GSV hub (pinned by
+  `tests/gsv_rig_blaze_watch_contracts.rs`). **Re-open trigger:** Rig
+  ships a stable 1.0 (or an owner-gated agentic tool-calling surface
+  lands) — then one sandbox measure band with an exact pin, never a
+  silent dependency.
+- **Blaze:** moved — the current release line is **0.20261222.2** and
+  the installer now covers `macOS(arm64) | Linux(arm64 | x86_64)`, so
+  the 2026-12-22 "aarch64 assets only, no x86_64" blocker is gone for
+  Linux. **Windows is still not supported** ("Windows. It comes with
+  the next release" — upstream README, read 2026-12-28), there is no
+  Windows artifact, and Blaze still builds with its own nightly
+  whatever the project pins, which would silently replace the owner's
+  `stable-x86_64-pc-windows-gnu` toolchain. Verdict unchanged:
+  defer/blocked, not installed, never the CI default. **Re-open
+  trigger:** a Windows artifact exists **and** the owner gates an
+  RS27-4 measure band (one repo, full test suite, rollback = restore
+  the toolchain pin). A Linux-only trial on this VM is possible
+  earlier only by the owner's word; it proves nothing for the
+  Windows box.
+
+Sources read 2026-12-28: Rig release listings (0.47.2 stable
+2026-12-02, 0.48.0-rc.3 2026-12-21) and the Blaze repository README
+(`indexable-inc/blaze`, platforms and "Not yet" list). No dependency,
+install, or CI change in this band.
 
 ## Rules
 
