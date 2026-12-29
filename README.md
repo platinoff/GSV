@@ -57,7 +57,7 @@ The hero / quickstart / ecosystem / architecture tiles are **animated SMIL SVG**
 ### 1. Prereqs (once)
 
 - [MSYS2](https://www.msys2.org/) UCRT64
-- [rustup](https://rustup.rs/) — this repo pins the **floating** `stable-x86_64-pc-windows-gnu` channel in [`rust-toolchain.toml`](rust-toolchain.toml) (currently 1.100.x; 1.100.1 is available upstream). Keep the full `-pc-windows-gnu` triple: a channel-only version like `1.100.0` follows rustup’s **msvc** host and breaks the MSYS2 linker. Never export `RUSTUP_TOOLCHAIN` locally.
+- [rustup](https://rustup.rs/) — this repo pins the **floating** `stable-x86_64-pc-windows-gnu` channel in [`rust-toolchain.toml`](rust-toolchain.toml) (currently 1.101.x; 1.101.0 verified on Linux 2026-12-28, MSYS2 re-gate pending). Keep the full `-pc-windows-gnu` triple: a channel-only version like `1.101.0` follows rustup’s **msvc** host and breaks the MSYS2 linker. Never export `RUSTUP_TOOLCHAIN` locally.
 
 ```bash
 # UCRT64 terminal

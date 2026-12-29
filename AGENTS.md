@@ -21,7 +21,7 @@ drain target is GSV — the skill asks first.
 # (broken) and PATH falls back to /ucrt64/bin cargo (1.87), bypassing the pin
 # in rust-toolchain.toml entirely.
 export PATH="/c/Users/plati/.cargo/bin:$HOME/.cargo/bin:/ucrt64/bin:/usr/bin:$PATH"
-# rust-toolchain.toml pins stable-x86_64-pc-windows-gnu (floats 1.99.1 -> 1.100). Do NOT export
+# rust-toolchain.toml pins stable-x86_64-pc-windows-gnu (floats 1.99.1 -> 1.100 -> 1.101). Do NOT export
 # RUSTUP_TOOLCHAIN here — it overrides the pin.
 unset RUSTUP_TOOLCHAIN
 cd /s/rust/GSV || cd "S:/rust/GSV"

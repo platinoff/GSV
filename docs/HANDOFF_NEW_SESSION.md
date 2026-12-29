@@ -1,5 +1,12 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-28 (Muse Linux): T7 toolchain Rust 1.101.0 у GSV — один коміт
+- **Банда:** `band/t7-toolchain-1-101` від remote `main` `6ae736f` (верифіковано ls-remote, гілки не було), один коміт, 6 файлів, той самий snapshot у гілку і за зеленого gate у `main`; owner-gate і workflow не чіпались, RS27-5 не перевідкрито.
+- **Що змінено:** пін лишається плаваючим `stable-x86_64-pc-windows-gnu` (точного піна нема, MSRV не піднято); застарілі згадки 1.100 оновлено до 1.101 у `rust-toolchain.toml`, `AGENTS.md`, `README.md`; SECURITY.md T7-нотатка; контрактний тест `toolchain_floats_stable_gnu_without_fetch_override_t7` у `src/boxes/gate.rs`; цей handoff.
+- **git-fetch-with-cli перевірка:** у `.cargo/config.toml` секції `[net]` нема, `net.git-fetch-with-cli` не встановлено — cargo лишається на дефолтному libgit2 fetch; тест пінить відсутність override.
+- **Gate:** повний `cargo xtask gate` PASS 408.4 с холодний (fmt 1.3, ratio PASS stretch-96, deny 5.0 обидва графи, clippy 154.1, test 247.8), Linux rustc/cargo 1.101.0, у копії дерева з іменем `GSV`. Windows/MSYS2 re-gate на 1.101.0 досі pending на боксі власника — чесно не заявлено.
+- **Наступні тікети:** T9 Hyper ambiguous framing, T10 agentportal connected, T11 wgpu 31, T14 Rig/Blaze watch; візуальна перевірка власником GSV shell і poolAI `/ui/*`; visual baselines PH-S37. Реєстр 16 = 10 доступних + 6 owner-gate/read-only окремо.
+
 ## 2026-12-28 (Muse Linux): T3 nextest security поріг у GSV — один коміт
 - **Банда:** `band/t3-nextest-threshold` від remote `main` `7832ebd` (верифіковано ls-remote, гілки не було), один коміт, 4 файли, той самий snapshot у гілку і за зеленого gate у `main`; owner-gate і workflow не чіпались, RS27-5 не перевідкрито.
 - **Що змінено:** `.config/nextest.toml` — `nextest-version = "0.9.150"` (RUSTSEC-2026-0412/GHSA-vc25-qg58-w57c, 0.9.125..=0.9.149 arbitrary code execution через malicious portable recording, фікс 0.9.150; старіший nextest відмовляє exit 92); контрактний тест `nextest_config_pins_security_floor_t3` у `src/boxes/gate.rs`; SECURITY.md T3-нотатка (sccache тільки 0.23.0+, у репо не встановлюється); цей handoff. Поріг тільки вгору.
