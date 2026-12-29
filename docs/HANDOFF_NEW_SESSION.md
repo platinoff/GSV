@@ -1,5 +1,12 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-28 (Muse Linux): T13 Topcoat pin =0.12.1 контрактний тест у GSV — один коміт
+- **Банда:** `band/t13-topcoat-pin` від remote `main` `a32be8c` (верифіковано ls-remote, гілки не було), один коміт, 3 файли, той самий snapshot у гілку і за зеленого gate у `main`; owner-gate і workflow не чіпались, RS27-5 не перевідкрито (Topcoat partial). Реєстр 16 = 10 доступних + 6 owner-gate/read-only окремо.
+- **Що змінено:** пін уже був точний `topcoat = { version = "=0.12.1", … }` у `Cargo.toml` — версію не міняли; додано контрактний тест `topcoat_pin_exact_0_12_1_t13` у `tests/gsv_topcoat_contracts.rs` (пінить точну вимогу `=0.12.1` і кожен `topcoat*` запис у `Cargo.lock` на 0.12.1, усього 26 пакетів); нотатка в `SECURITY.md`; цей handoff. Наступний апгрейд Topcoat — окрема банда з upstream upgrade guide і візуальною перевіркою shell власником.
+- **Gate:** повний `cargo xtask gate` PASS 450.6 с (fmt 1.9 PASS, ratio 99.27% rust 89934/product 90597 stretch-96, deny 3.4 PASS обидва графи license/ban/advisory err 0, warn lic 1 ban 26 adv 0, clippy 156.9 PASS, test 288.3 PASS, **1268 passed / 0 failed / 11 ignored**), Linux toolchain `stable-x86_64-unknown-linux-gnu`, у копії дерева з іменем рівно `GSV` (host-детект за іменем теки, як у T8/T9).
+- **Чесні межі:** Windows/MSYS2 unverified у цій банді — re-gate на боксі власника pending, не заявлено як перевірене.
+- **Наступні тікети:** T10 agentportal connected, T11 wgpu 31, T14 Rig/Blaze watch; візуальна перевірка власником GSV shell і poolAI `/ui/*`; visual baselines PH-S37.
+
 ## 2026-12-28 (Muse Linux): T9 Hyper 1.13.1 + ambiguous-framing guard у GSV — один коміт
 - **Банда:** `band/t9-hyper` від remote `main` `d1abd00` (верифіковано ls-remote, гілки не було), один коміт, 5 файлів, той самий snapshot у гілку і за зеленого gate у `main`; owner-gate і workflow не чіпались, RS27-5 не перевідкрито. Реєстр 16 = 10 доступних + 6 owner-gate/read-only окремо.
 - **Що змінено:** hyper 1.13.0 → 1.13.1 у `Cargo.lock` (transitive via axum/reqwest, lock diff — тільки hyper entry); guard ambiguous framing у власному HTTP/1 loop (`src/server/serve.rs::parse_head`, документований виняток із hyper substrate): reject будь-який `Transfer-Encoding`, конфліктні дубль-`Content-Length`, непарсабельний `Content-Length` (раніше TE ігнорувався, битий CL мовчки ставав 0); контрактні тести `tests/gsv_hyper_framing_contracts.rs` 2/2 (raw-socket: control served, CL+TE / TE-only / конфліктний CL / битий CL відхилено + lock pin 1.13.1); нотатка в `SECURITY.md`; цей handoff.

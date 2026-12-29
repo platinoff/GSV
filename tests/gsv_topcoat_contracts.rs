@@ -792,3 +792,39 @@ async fn shell_group_switch_fast_feedback() {
         assert!(js.contains(marker), "render-complete signal: {marker}");
     }
 }
+
+/// T13: Topcoat stays exactly pinned. RS27-5 keeps Topcoat partial, so
+/// the pin only moves in a dedicated upgrade band with the upstream
+/// upgrade guide and the owner's visual shell check — never by a
+/// floating requirement or a lockfile drift.
+#[test]
+fn topcoat_pin_exact_0_12_1_t13() {
+    let root = common::kit_root();
+    let toml = std::fs::read_to_string(root.join("Cargo.toml")).expect("Cargo.toml");
+    let dep = toml
+        .lines()
+        .find(|l| l.starts_with("topcoat = {"))
+        .expect("topcoat dependency line in Cargo.toml");
+    assert!(
+        dep.contains("version = \"=0.12.1\""),
+        "topcoat must stay exactly pinned =0.12.1 (T13), dep line: {dep}"
+    );
+    let lock = std::fs::read_to_string(root.join("Cargo.lock")).expect("Cargo.lock");
+    let mut pinned = 0usize;
+    for pkg in lock.split("[[package]]") {
+        let Some(name) = pkg.lines().find_map(|l| {
+            l.strip_prefix("name = \"")
+                .and_then(|r| r.strip_suffix('"'))
+        }) else {
+            continue;
+        };
+        if name == "topcoat" || name.starts_with("topcoat-") {
+            pinned += 1;
+            assert!(
+                pkg.contains("version = \"0.12.1\""),
+                "{name} must be 0.12.1 in Cargo.lock (T13), lock entry:\n{pkg}"
+            );
+        }
+    }
+    assert!(pinned >= 1, "topcoat package present in Cargo.lock");
+}
