@@ -1,5 +1,28 @@
 # Промпт наступної сесії (GSV)
 
+## Промпт на наступну сесію (оновлено 2026-12-29: стан синхронізовано, T-черга Muse прийнята, борд/план/handoff узгоджено)
+
+Reality-first: у GSV `git fetch origin` → `git status -sb` → `git log --oneline -5`, потім `cargo xtask products --state` і звір зі списком нижче. S0: `df -h /s` (мін 12G вільно; інакше `cargo xtask disk --clean` + чистка `target/debug/incremental` по деревах) + останній вердикт CI по poolAI (`cargo run --quiet --bin gsv-gh -- run list --repo platinoff/poolAI --limit 3`).
+
+- **Що зроблено 2026-12-29 (синк після Muse):**
+  - усі 10 доступних репозиторіїв fast-forwarded до remote (ahead/behind 0); dirty лише owner-рядки: poolAI `.gitignore`, llama-rs `vendor/`, mesh-node owner-gate; GSV — цей docs-коміт;
+  - Muse T-банди прийнято: GSV `c367e2b` реєстр 16 + плани, `a4022cc` T8 cargo-deny 0.22.3, `7832ebd` Rattle/Blood docs, `6ae736f` T3 nextest 0.9.150, `d1abd00` T7 toolchain 1.101.0, `a32be8c` T9 hyper 1.13.1 + ambiguous-framing guard, `63b4295` T13 Topcoat пін `=0.12.1`, `65bd158` T14 Rig/Blaze watch; Linux CI runs 109..113 success;
+  - T8 cargo-deny 0.22.3 (`unmaintained = "all"`, `unsound = "all"`) тепер у **10/10** доступних: GSV, poolAI `498611dd3`, LinFS `0416ce2`, telenetis `def9436`, llama-rs `5bffb89`, rebook `f09fba1`, ORR_DESKTOP `3a1abde`, rusty-engine `99bcc1c` + `4b03a81`/`4dd71cc`, gsv-fruttyfly `5d6bd96`, adoreble_wifi `abb30e1`;
+  - poolAI main `c89370b77`: TC-9b інтеграція, TC-9d 301-редиректи `/ui/admin/*` → `/admin/*`, легасі admin викомпільовано, admin libs+raid на Topcoat, i18n слайси 1–4; CI run `52411566558` (1819): 15/16 job success — **Pa11y зелений**, Test Suite ubuntu+windows зелені, єдиний failure — Playwright admin E2E; розбір логу: smoke 1/0, admin 28/0, a11y 26/0 **зелені**, червона лише visual-фаза 5 passed / 24 failed (старі еталони 1020×1920 проти Topcoat 1248×…, 58–74% пікселів) — це застарілі visual-baselines, не функціональний регрес;
+  - борд синхронізовано: закрито TC-9 (`t-1797386652025751000`) + 3 progress-тікети; відкрито backlog: T3 follow-up `t-1798592551708266700`, T11 wgpu 31 `t-1798592551970110900`, Playwright visual `t-1798592552214059700`, Rattle/Blood `t-1798592552550306900`, T10 agentportal `t-1798592552759313000`;
+  - канон оновлено: [`gsv/PLANS_ECOSYSTEM_2026-12-29.md`](gsv/PLANS_ECOSYSTEM_2026-12-29.md) + HANDOFF блок 2026-12-29; живий хаб `:9999` перевірено в браузері (`/` shell і `/sys` монітор рендеряться, версія 0.249.0, uptime ~167 год, mesh 0/2 alive, диск 15.4 GiB free).
+- **Сталі стани (2026-12-29, перед стартом перезвірити):** GSV `65bd158` + цей docs-коміт · poolAI `c89370b77` · LinFS `0416ce2` · telenetis `def9436` · llama-rs `5bffb89` · rebook `f09fba1` · ORR_DESKTOP `3a1abde` · rusty-engine `4dd71cc` · gsv-fruttyfly `5d6bd96` · adoreble_wifi `abb30e1` · owner-gate: omniroute `b6347a2`, coreboard `f35032e`, sport-forcast `ee4d9df`, gsv-wgpu `4ca98f9`, mesh-node `53bf494`, gsv-agentportal repo немає (built, NOT connected). Keep-live: gsv `:9999` up (live `target/live/gsv-server.exe` від 2026-12-22, PID 6576) · telenetis up · llama-rs/rusty down · omniroute policy-down · poolAI `:8091` down (owner-gated).
+- **Черга (зверху вниз; [auto] = агент сам, [owner] = лише за словом власника):**
+  1. **[auto] poolAI Playwright visual baseline** (`t-1798592552214059700`): функціональні фази вже зелені; оновити 24 visual-еталони після візуальної перевірки власником (PH-S11/PH-S12), один poolAI коміт + push, без послаблення `toHaveScreenshot`.
+  2. **[auto] T3 follow-up по 9 доступних** (`t-1798592551708266700`): nextest floor `0.9.150` (RUSTSEC-2026-0412) + sccache лише `0.23.0+` документацією, по одному проєкту на банду.
+  3. **[auto] Rattle/Blood proof prototype** (`t-1798592552550306900`): чиста Rust-функція без I/O + специфікація + Kani harness, `cargo xtask gate` цифрами, один коміт + push.
+  4. **[auto] T11 wgpu 31** (`t-1798592551970110900`): інвентаризація breaking changes окремою бандою; GSV-WGPU owner-gated не чіпати без слова.
+  5. **[owner] Візуальна перевірка:** GSV shell `/?group=ops|vision|sprint|studio|all` і poolAI `/ui/*` на живому сервері; після неї закривати visual-хвіст.
+  6. **[owner] T10 agentportal** (`t-1798592552759313000`): створити repo `platinoff/gsv-agentportal` + OAuth-клієнт; built ≠ connected.
+  7. **[owner] Owner-gated рядки:** UIX-8.8 (блокує UIX-8.1/8.2), QWEN4-OWNER-14, telenetis bot token rotate + group reply ownership, telenetis license, rebook genpdf, TLS/mkcert, API keys, ORR MPL, poolAI `:8091` (ECO-8.4), cargo-deny на Windows-боксі, видалення застарілих гілок `linux-port`/band-*.
+- **Канон 2027:** RS27-5 вирішено і не перевідкривається (Serde/Hyper adopt, Topcoat/Moka partial, Rig/Blaze defer). [`gsv/GSV_RUST_STANDARDS_2027.md`](gsv/GSV_RUST_STANDARDS_2027.md).
+- **Не чіпати:** owner-рядки (poolAI `.gitignore`, llama-rs `vendor/`, mesh-node untracked файл), `data/*`, `.env*`, ключі; `git add -A` заборонено; owner-gate 6 без доступу і слова власника.
+
 ## Промпт на наступну сесію (оновлено 2026-12-23 ніч: перф-черга GSV закрита, TC-9b workers зроблено, live оновлено)
 
 Reality-first: у GSV `git fetch origin` → `git status -sb` → `git log --oneline -5`, потім `cargo xtask products --state` і звір зі списком нижче. S0: `df -h /s` (мін 12G вільно; інакше `cargo xtask disk --clean` + чистка `target/debug/incremental` по деревах) + останній вердикт CI по poolAI (`cargo run --quiet --bin gsv-gh -- run list --repo platinoff/poolAI --limit 5`).

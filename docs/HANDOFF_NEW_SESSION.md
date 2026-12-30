@@ -1,5 +1,62 @@
 # Передача контексту новій сесії (GSV)
 
+## 2026-12-29 (агент, OpenCode Windows): сталий стан синхронізовано, T-черга Muse прийнята, борд/план/handoff, локальний gate + браузер
+
+- **Що зроблено:** усі 10 доступних репозиторіїв fast-forwarded до remote
+  (ahead/behind 0; dirty лише owner: poolAI `.gitignore`, llama-rs
+  `vendor/`, mesh-node owner-gate). Muse T-банди прийнято: GSV `c367e2b`
+  реєстр 16 + плани · `a4022cc` T8 cargo-deny 0.22.3 · `7832ebd`
+  Rattle/Blood docs · `6ae736f` T3 nextest 0.9.150 · `d1abd00` T7
+  toolchain 1.101.0 · `a32be8c` T9 hyper 1.13.1 + ambiguous-framing guard ·
+  `63b4295` T13 Topcoat пін `=0.12.1` · `65bd158` T14 Rig/Blaze watch.
+  GSV Linux CI runs 109..113 success.
+- **T8 по екосистемі 10/10 доступних:** GSV, poolAI `498611dd3`, LinFS
+  `0416ce2` (gate PASS 406.2 с холодний, 59/0/0, ratio 96%), telenetis
+  `def9436`, llama-rs `5bffb89`, rebook `f09fba1` (PASS 147.6 с, 173/0/0),
+  ORR_DESKTOP `3a1abde` (PASS 16/0/2), rusty-engine `99bcc1c` +
+  `4b03a81`/`4dd71cc` (PASS 36.74 с, 418/0+47 ignored), gsv-fruttyfly
+  `5d6bd96`, adoreble_wifi `abb30e1`.
+- **poolAI main `c89370b77`:** TC-9b інтеграція, TC-9d 301-редиректи
+  `/ui/admin/*` → `/admin/*`, легасі admin викомпільовано, admin libs+raid
+  на Topcoat, i18n слайси 1–4. CI run `52411566558` (1819): **15/16 job
+  success** — Pa11y WCAG 2.2 зелений, Test Suite ubuntu+windows зелені;
+  єдиний failure — Playwright admin E2E (job `162124718159`), у лозі:
+  smoke 1/0, admin 28/0, a11y 26/0 **зелені**, visual 5 passed / 24
+  failed (`toHaveScreenshot`: старі еталони 1020×1920 vs Topcoat
+  1248×…, 58–74% пікселів) — застарілі visual-baselines, не функціональний
+  регрес. Чесно: потрібне оновлення еталонів після візуальної перевірки
+  власником (PH-S11/PH-S12), не послаблювати тест. Попередній run 1818
+  на `498611dd3` був повністю success.
+- **Борд синхронізовано:** закрито TC-9 (`t-1797386652025751000`) + 3
+  progress-тікети; відкрито backlog: T3 follow-up `t-1798592551708266700`,
+  T11 wgpu 31 `t-1798592551970110900`, Playwright visual
+  `t-1798592552214059700`, Rattle/Blood `t-1798592552550306900`, T10
+  agentportal `t-1798592552759313000`. Owner-gated лишаються UIX-8.8,
+  QWEN4-OWNER-14, telenetis bot token rotate + group reply ownership.
+- **Канон:** [`gsv/PLANS_ECOSYSTEM_2026-12-29.md`](gsv/PLANS_ECOSYSTEM_2026-12-29.md)
+  (сталевий стан 16, прогрес, черга) + [`HANDOFF_MUSE_GSV_2026-12-25.md`](gsv/HANDOFF_MUSE_GSV_2026-12-25.md)
+  переміщено під `docs/gsv/`; NEXT верхній блок оновлено.
+- **Локальний gate GSV:** `cargo xtask gate` **PASS 231.5 с** на
+  `65bd158` + docs-синк: fmt 5.2 с · ratio 99.27% (rust 90024 / product
+  90687, stretch-96) · deny 23.5 с обидва графи err 0 (warn lic 1 ban 26
+  adv 0) · clippy 7.5 с · test 195.1 с — **1270 passed / 0 failed /
+  11 ignored**, Windows MSYS2, `stable-x86_64-pc-windows-gnu`. Перший
+  холодний прогін перевищив ліміт shell (компіляція 381 с + lib 132 с);
+  `CARGO_BUILD_JOBS=2` + `RUST_TEST_THREADS=2`, теплий повтор зелений.
+- **Живий хаб/браузер:** `http://192.168.2.238:9999/` — shell рендерить
+  ліву навігацію з іконками + 40 боксів (Ops 20 / Vision 4 / Sprint 5 /
+  Studio 11), feed PH-S1987..PH-S1983, версія 0.249.0, uptime ~167 год,
+  next PH-S3139, коміт 65bd158; `/sys` Ecosystem Monitor — hub CPU 79.8%,
+  RAM 93% (6.9/7.4 GiB), disk 15.4 GiB free, mesh 0/2 alive, версія
+  0.249.0. Хаб — стара live-збірка від 2026-12-22 (PID 6576, bind
+  `192.168.2.238:9999`; `127.0.0.1:9999` тримає svchost portproxy PID
+  6016); live swap не робився, поточний main перевірено gate.
+- **Наступні тікети:** Playwright visual `t-1798592552214059700`; T3
+  follow-up `t-1798592551708266700`; Rattle/Blood `t-1798592552550306900`;
+  T11 wgpu 31 `t-1798592551970110900`; T10 agentportal (owner-gated)
+  `t-1798592552759313000`; візуальна перевірка власником GSV shell і
+  poolAI `/ui/*`; owner-gated рядки без змін.
+
 ## 2026-12-28 (Muse Linux): T14 Rig/Blaze watch у GSV — один коміт, defer стоїть
 - **Банда:** `band/t14-rig-blaze-watch` від remote `main` `63b4295` (верифіковано ls-remote, гілки не було), один коміт, 4 файли, той самий snapshot у гілку і за зеленого gate у `main`; owner-gate і workflow не чіпались, RS27-5 не перевідкрито (Rig defer, Blaze defer/blocked). Реєстр 16 = 10 доступних + 6 owner-gate/read-only окремо. Тікетів на впровадження нема — це watch, залежностей не додано.
 - **Ресерч 2026-12-28:** Rig без змін — 0.47.2 stable (2026-12-02), 0.48.0-rc.3 (2026-12-21), 1.0 нема, pre-1.0 churn задокументований upstream; у хабі Rig нема, єдиний в екосистемі — poolAI sandbox `=0.47.2` без production wiring. Blaze рушив: лінія 0.20261222.2, інсталятор уже `macOS(arm64) | Linux(arm64 | x86_64)` — блокер «aarch64 only, no x86_64» з 2026-12-22 знято для Linux; але Windows досі нема («Windows. It comes with the next release», README indexable-inc/blaze), Windows-артефакту нема, збирає власним nightly в обхід піна проєкту — вердикт defer/blocked без змін, не встановлено, не CI.
