@@ -2,6 +2,8 @@
 
 ## Промпт на наступну сесію (оновлено 2026-12-29: стан синхронізовано, T-черга Muse прийнята, борд/план/handoff узгоджено)
 
+Самодостатній авто-хендофф промт для вставки: [`gsv/NEXT_SESSION_PROMPT_2026-12-29.md`](gsv/NEXT_SESSION_PROMPT_2026-12-29.md).
+
 Reality-first: у GSV `git fetch origin` → `git status -sb` → `git log --oneline -5`, потім `cargo xtask products --state` і звір зі списком нижче. S0: `df -h /s` (мін 12G вільно; інакше `cargo xtask disk --clean` + чистка `target/debug/incremental` по деревах) + останній вердикт CI по poolAI (`cargo run --quiet --bin gsv-gh -- run list --repo platinoff/poolAI --limit 3`).
 
 - **Що зроблено 2026-12-29 (синк після Muse):**
