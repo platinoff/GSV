@@ -23,6 +23,7 @@ pub mod boxes;
 pub mod log;
 pub mod mcp;
 pub mod net;
+pub mod proof_prototype;
 pub mod security;
 pub mod server;
 pub mod state;

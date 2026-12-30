@@ -178,6 +178,9 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"
 [lints.cargo]
 unused_dependencies = "warn"
 
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
 [dev-dependencies]
 # Integration tests only (contracts + update flow)
 tokio = { version = "1.49", features = ["rt-multi-thread", "io-util", "io-std", "net", "time", "fs", "macros", "sync"] }
