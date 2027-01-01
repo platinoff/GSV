@@ -123,6 +123,14 @@ Ahead/behind 0 до upstream у всіх з remote.
 >   (gate deny PASS; але 0.22-специфічний `unsound` scope може бути неактивний —
 >   вирівняти `cargo install cargo-deny --version 0.22.3 --locked`); nextest-бінарник
 >   локально не встановлений (працює конфіг-підлога 0.9.150 + contract test).
+> - **Диск після гейта (важливо наступній сесії):** холодний gate (clippy + test +
+>   `record-rust` + повторні контракт-прогони) відростив `target/debug/build` до **23G**
+>   (GSV target 10.8→**35G**) і впустив вільне місце до **9.4G (<12G, хаб показав
+>   `disk_ok:false`)**; proxifyre додав ще ~2.1G. Після завершення всіх перевірок
+>   повторно запущено `gsv-xtask disk --clean` (+ той самий cache-clean у proxifyre):
+>   GSV target **35→10G**, вільно **9.4→32G**, хаб знову `disk_ok:true` (31 GiB).
+>   Висновок: після холодного гейта на цьому боксі чисти `target/debug/{build,incremental}`
+>   ще раз; `target/live` і `target/release` не чіпати.
 
 ### B1 · P3: T3 ecosystem audit 10/10 (тікет `t-1798597737735315200`)
 Реалізація вже в комітах 12-29 у 9 продуктах (див. таблицю). Аудит без
