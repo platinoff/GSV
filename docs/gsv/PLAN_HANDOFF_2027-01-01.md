@@ -67,7 +67,7 @@ Ahead/behind 0 до upstream у всіх з remote.
 | Kani | latest **0.69.0** (2026-12-22); готові бандли лише Linux/macOS, Windows — збірка з сорсів | https://github.com/model-checking/kani/releases/tag/kani-0.69.0 |
 | sccache | floor **0.23.0** (security GHSA-cq5h-xgh7-v798 / GHSA-gr75-9mh4-3p26); у репо не встановлюється | https://github.com/mozilla/sccache/releases/tag/v0.23.0 |
 | ProxiFyre | latest **v2.13.1** (2026-12-27, два GUI-fix; schema конфіга без змін) — встановлена саме 2.13.1 | https://github.com/wiresock/proxifyre/releases/latest |
-| SOCKS5-джерела | реєстр proxifyre оновлено до **11** 01-01: proxy-free видалено (429, 10/день), додано proxy-monster (~15 хв) + FusionProxies (~30 хв); mzyui 3.69 MB/197k — важкий для 30-хв циклу | [`../../proxifyre/docs/RESEARCH_PROXY_AUTOFETCH_2027-01-01.md`](../../proxifyre/docs/RESEARCH_PROXY_AUTOFETCH_2027-01-01.md) |
+| SOCKS5-джерела | реєстр proxifyre оновлено до **11** 01-01: proxy-free видалено (429, 10/день), додано proxy-monster (~15 хв) + FusionProxies (~30 хв); mzyui 3.69 MB/197k — важкий для 30-хв циклу | [`../../proxifyre/docs/RESEARCH_PROXY_AUTOFETCH_2027-01-01.md`](../../../proxifyre/docs/RESEARCH_PROXY_AUTOFETCH_2027-01-01.md) |
 
 ---
 
@@ -147,7 +147,7 @@ changelog (path syntax, rejection/Query/Json сигнатури, сумісні 
 (`cargo check` з оновленим axum у окремому коміті/гілці): якщо Topcoat
 тримає axum 0.7 через TowerRoute — **не форсувати**, залишити 0.7.9 і
 зафіксувати блокер + дату перевірки в тікеті та
-[`../../proxifyre/docs/HANDOFF_NEW_SESSION.md`](../../proxifyre/docs/HANDOFF_NEW_SESSION.md).
+[`../../proxifyre/docs/HANDOFF_NEW_SESSION.md`](../../../proxifyre/docs/HANDOFF_NEW_SESSION.md).
 Якщо сумісно — повний gate, один коміт, GSV PRODUCTS.
 
 ### B7 · proxifyre якість пулу (backlog-специфікація, тікет створити якщо беруть)
