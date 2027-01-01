@@ -9,6 +9,16 @@
 
 Пов'язаний борт-тікет плану: `t-1798597728998298500` (PLAN-12-30).
 
+> **Оновлення пізньої сесії 2027-01-01 (OpenCode / Crux-Alpha): B0 і B1 — done.**
+> B0: Rust **1.101.0**, GSV gate **1272/0/11** + proxifyre **56/0**, диск **32G**;
+> коміт `0320b00`. B1: T3-аудит **10/10**, звіт
+> [`reports/T3_NEXTEST_SCCACHE_AUDIT_2027-01-01.md`](reports/T3_NEXTEST_SCCACHE_AUDIT_2027-01-01.md).
+> **B4 уже закрито** раніше: інвентар —
+> [`WGPU_31_MIGRATION_INVENTORY_2026-12-29.md`](WGPU_31_MIGRATION_INVENTORY_2026-12-29.md)
+> (коміт `1c40a1e`, `fm_ref t11-wgpu31-inventory`); рядок B4 нижче — застарілий дублікат,
+> роботу не повторювати. Наступна черга: **B2** (Rattle/Blood Kani) → **B3** (Rig/Blaze watch)
+> → proxifyre **B5/B6**; owner-gate рядки без змін.
+
 ---
 
 ## 1. Сталевий стан (знято 2027-01-01 ~08:10, MSYS2)
@@ -125,6 +135,17 @@ Ahead/behind 0 до upstream у всіх з remote.
 - nextest 0.9.155 — лише спостереження: безпековий floor уже 0.9.150,
   масовий bump піна без нової вразливості не робити;
 - закрити тікет evidence-таблицею.
+
+> **✅ B1 виконано (та сама пізня сесія).** Аудит **10/10** — повна таблиця
+> `product · HEAD · pin-коміт · nextest pin · SECURITY note`, живі версії та
+> чесні межі: окремий звіт
+> [`reports/T3_NEXTEST_SCCACHE_AUDIT_2027-01-01.md`](reports/T3_NEXTEST_SCCACHE_AUDIT_2027-01-01.md).
+> Коротко: усі 10 репо (GSV + 9) мають закомічений `nextest-version = "0.9.150"`
+> і SECURITY-нотатку RUSTSEC-2026-0412 + sccache 0.23.0; обидва файли чисті
+> (`git status -- .config/nextest.toml SECURITY.md` = 0). Floor лишається
+> **0.9.150** (latest 0.9.155 — без нового advisory; масовий bump не робимо).
+> Знайдено лише прогалину **proxifyre** (пін `ae90c56` є, SECURITY-нотатки нема)
+> — винести в окрему proxifyre-доку / B5-B6 банду, не мішати в GSV-коміт.
 
 ### B2 · P1: Rattle/Blood proof band 2 (тікет `t-1798597737532242700`, GSV)
 Чистa функція планування шардів (`shard_range`/`weights_shard_range`) +
