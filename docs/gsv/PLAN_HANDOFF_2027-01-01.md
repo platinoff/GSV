@@ -17,7 +17,7 @@
 
 | Продукт | HEAD | dirty | Примітка |
 |---|---|---:|---|
-| GSV | `d7eb8e2` | 3 (owner/борд) | dirty лише `docs/gsv/tickets.jsonl` (борд), `gsv.code-workspace`, untracked `query` — **не стейджити** |
+| GSV | `1cd66cc` (зріз 08:10: `d7eb8e2`) | 3 (owner/борд) | dirty лише `docs/gsv/tickets.jsonl` (борд), `gsv.code-workspace`, untracked `query` — **не стейджити**; пізня сесія додала plan-коміти `e2faa6b`+`1cd66cc` |
 | proxifyre | `14fd439` | 0 | 35 банд PROX-CANON-1..35; **без remote**; gate 48 lib tests, ratio 95.59% |
 | poolAI | `bc6a0231d` | 1 (owner `.gitignore`) | T3 nextest/sccache коміт 12-29; візуальні baseline owner-gate |
 | LinFS | `188d29c` | 0 | T3 12-29 |
@@ -87,6 +87,32 @@ Ahead/behind 0 до upstream у всіх з remote.
    першу помилку окремим тікетом, не послаблювати гейт.
 4. Evidence у тікет: до/після disk, версії, gate totals, commit лише якщо
    змінились файли (інакше тікет done з evidence без коміту).
+
+> **✅ B0 виконано (пізня сесія 2027-01-01, OpenCode / Crux-Alpha).**
+> - **Диск:** 20G free (89%) → **32G free (82%)** після точкового чищення
+>   `target/debug/{build,incremental,examples}` + `target/tmp` у GSV/poolAI/proxifyre
+>   (GSV через `gsv-xtask disk --clean`: target 17.8→10.8 GiB, `kept_live=true`;
+>   `target/live` не торканий, живий хаб PID 6576).
+> - **Тулчейн:** `rustc/cargo/clippy/rustfmt 1.100.1` → **1.101.0** (маніфест
+>   2026-12-24; прикидка плану «1.102.x» не справдилась — `rustup` показав 1.101.0);
+>   `RUSTUP_TOOLCHAIN` не експортовано, пін floating `stable-gnu`; таргети
+>   wasm32/linux-gnu збережені. Усі 11 HEAD таблиці перезвірені з живим git.
+> - **GSV gate** (`CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 cargo xtask gate`):
+>   **PASS 805.4 s** — fmt 5.4 · ratio 0.2 (**99.27%**, rust 90163 / product 90826,
+>   stretch-96) · deny 30.7 (windows+linux графи err 0/0/0; warn lic 1 · ban 26 · adv 0)
+>   · clippy 185.6 (0 warnings під `-D warnings`, нових лінтів 1.101) · test 583.4 —
+>   **1272 passed / 0 failed / 11 ignored** (lib 663 + integration 609).
+> - **proxifyre gate** (`bash target/gate.sh`, той самий тулчейн): **GATE OK** —
+>   fmt · clippy `-D warnings` (2m49s) · test **56 passed / 0 failed** (48 lib +
+>   5 canon + 2 loc-audit + 1 api) · loc ratio **95.59%** (rust 4463 / product 4669)
+>   · `--no-default-features` check PASS.
+> - **Записи:** `record-rust` оновив `docs/vision/rust_diagnostics.json`
+>   (warnings=0 errors=0, head `1cd66cc`, history 32); `record-speed --skip-run`
+>   лише надрукував індекс (без дифу); `sync` — no-op (rev 516, next PH-S3139).
+> - **Чесні нюанси:** локальний `cargo-deny` **0.20.2** проти канон-піна **0.22.3**
+>   (gate deny PASS; але 0.22-специфічний `unsound` scope може бути неактивний —
+>   вирівняти `cargo install cargo-deny --version 0.22.3 --locked`); nextest-бінарник
+>   локально не встановлений (працює конфіг-підлога 0.9.150 + contract test).
 
 ### B1 · P3: T3 ecosystem audit 10/10 (тікет `t-1798597737735315200`)
 Реалізація вже в комітах 12-29 у 9 продуктах (див. таблицю). Аудит без
